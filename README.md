@@ -20,7 +20,7 @@ Baritone 是硬依赖，缺少时 Fabric 会阻止启动。Xaero 地图和 Quick
 ## 安装
 
 1. 准备一个 **26.2 Fabric** 实例，配置 Java 25、Fabric Loader 和 Fabric API，并把上面的 Baritone JAR 放入 `mods`。[Fabric 安装器](https://fabricmc.net/use/installer/)；[Fabric API 26.2 发布](https://modrinth.com/mod/fabric-api/versions?g=26.2&l=fabric)。
-2. 把构建好的 `stashroute-0.5.2.jar` 放入 `mods`，不要安装 `*-sources.jar`。升级前先停用旧版 StashRoute，并备份旧 JAR 与 `config/stashroute/`；配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。
+2. 从 [Releases](https://github.com/csforganization/stash-route/releases/tag/v0.5.2) 下载 `stashroute-0.5.2.jar` 并放入 `mods`，不要安装 `*-sources.jar`。升级前先停用旧版 StashRoute，并备份旧 JAR 与 `config/stashroute/`；配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。
 3. 从源码构建时，确认 `java -version` 为 25，在项目根目录运行：
 
    ```sh
@@ -35,6 +35,18 @@ Baritone 是硬依赖，缺少时 Fabric 会阻止启动。Xaero 地图和 Quick
 2. **划定区域（可选）**：关闭界面后按 **F9**，在坐标编辑器中点「新建区域」；也可在 Xaero 世界地图上点「划定仓库」。
 3. **排队**：在生存背包点「仓库」，从缓存和背包中选择物品、数量，右侧形成待执行列表。
 4. **执行**：松开潜行、确认鼠标光标为空，点「开始存取」；按 **F8** 随时停止。
+
+## 界面预览
+
+| 仓库面板 | 容器描边与 HUD |
+| --- | --- |
+| ![仓库面板：库存缓存、背包与待执行队列](docs/images/warehouse-panel.png) | ![容器描边与 HUD：状态颜色、分类规则和库存](docs/images/container-markers.png) |
+| 左侧是库存缓存，下方是背包，右侧是待执行队列；支持搜索、排序和 Shift 批量选择。 | 容器按状态显示描边，准星指向时显示规则和库存；右上角为可选的 Xaero 小地图。 |
+
+| 地图选区 | 批量分类 |
+| --- | --- |
+| ![在 Xaero 世界地图上划定仓库区域](docs/images/map-region.png) | ![批量分类：选择规则](docs/images/batch-classification.png) |
+| 在当前世界的 Xaero 世界地图上点「划定仓库」，选择矩形两角；也可用 F9 编辑区域。 | 先设置分类规则，再回到世界选择容器；支持预览、应用和撤销。 |
 
 ## 功能说明
 
