@@ -1,0 +1,62 @@
+# StashRoute
+
+StashRoute is a **client-side warehouse manager** for Minecraft Java Edition **26.2 / Fabric**. Classify your chests, barrels and placed shulker boxes, keep a local catalogue of what is stored where, then queue deposits and withdrawals and let Baritone walk you to the right container. The server and other players do not need to install anything.
+
+**Baritone 1.19.0 is a hard dependency.** Fabric refuses to start StashRoute without it. Baritone is not distributed on Modrinth — download `baritone-api-fabric-1.19.0.jar` from its [GitHub release](https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar) and put it in your `mods` folder.
+
+## Requirements
+
+| | |
+| --- | --- |
+| Minecraft Java Edition | **26.2** — not 26.1, 26.3 or any other version |
+| Java | **25** |
+| Fabric Loader | **0.19.5** or newer |
+| Fabric API | **0.161.0+26.2** or newer |
+| Baritone | **[API for Fabric 1.19.0](https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar)** — required, GitHub download |
+| Side | Client only — do not install on a server |
+
+## Features
+
+**Container classification** — Chests (including trapped and double chests), barrels and placed shulker boxes of any colour are classified with a whitelist, a blacklist, a maximum stack size (64 / 16 / 1) or a creative-tab category. Classification only constrains automatic deposits; withdrawals are never filtered. Double chests merge into one 54-slot catalogue entry and share a single outline.
+
+**Outlines and HUD** — Classified containers that are loaded show a soft outline and crystal faces on surfaces facing the camera, coloured by state: untracked, empty, has stock, completely full, and a warm gold for the container currently targeted. Hovering a container shows its rule and merged stock in the HUD.
+
+**Warehouse regions** — Press **F9** to create, edit or delete rectangular regions (X/Z inclusive, any height), or draw one directly on the Xaero world map. When regions exist, only containers inside them belong to the warehouse; with no regions, every loaded classified container is available.
+
+**Warehouse panel and catalogue** — Browse the local stock cache, search by item name, custom name or registry ID, sort by original order, amount, name, mod group or creative-tab order. Shift-click or drag to select whole stacks, then build a transfer queue on the right. Editing the queue only changes the plan; it never moves items by itself.
+
+**Region stock scanning** — From the warehouse panel, scan un-scanned containers or rescan everything. StashRoute walks to each container, opens it normally and reads the menu once per double chest. It never clicks slots, and containers it cannot open keep their previous cache.
+
+**Batch classification** — Select containers in the world with sneak + right-click (no chest opens, no item is used), preview the changes with **H**, apply, and undo the last batch. The purple outline marks selected containers; **F10** leaves selection mode.
+
+**Shulker packing** — With [Quick Shulker 3.1.0](https://github.com/MoRanpcy/quickshulker) installed and supported by the server, switch the warehouse panel between normal transfer, pack into shulkers and unpack from shulkers. Quick Shulker is GitHub-distributed, not on Modrinth.
+
+**Baritone navigation** — StashRoute only supplies the destination; Baritone does all pathfinding and movement. Unloaded targets use a plain `goto X Z` first, then a `GoalGetToBlock` once the chunk is loaded, with up to three fallback standing positions. Baritone's dig and place settings are disabled temporarily and restored afterwards. **F8** stops the current transfer.
+
+**Optional Xaero integration** — Verified with Xaero's World Map 1.47.2, Xaero's Minimap 26.6.2 and XaeroPlus 2.37.2. All three are separate downloads and are not bundled.
+
+## Installation
+
+1. Install a **26.2 Fabric** instance with Java 25, Fabric Loader and Fabric API.
+2. Put `baritone-api-fabric-1.19.0.jar` in your `mods` folder.
+3. Put `stashroute-0.5.2.jar` in `mods`. Do **not** install the `-sources.jar`.
+4. Optional: add Xaero's World Map / Minimap / XaeroPlus and Quick Shulker for the integrations listed above.
+5. Launch. Before upgrading, disable the old StashRoute jar and back up `config/stashroute/`; the new version reads old settings and caches, but old versions do not understand rules written by newer ones.
+
+## Good to know
+
+- StashRoute is a client-side mod. The cache is not a live server index: other players, hoppers and chunk unloading all make it drift, and reopening or rescanning a container refreshes it.
+- It only uses normal block interaction and the real menus the server sends. It does not open containers remotely, force-load chunks or decide what the server has.
+- Vanilla "open container" messages carry no block coordinates, so StashRoute cannot tell when a server plugin swaps in a same-shaped menu. Do not enable automatic transfers on such containers.
+- The mod is intended for single-player, or for multiplayer servers that explicitly allow client-side automation and do not run anti-cheat. It does not try to hide from or bypass anti-cheat.
+- Keep an eye on the final state: if a transfer was interrupted, check the open menu, your cursor and the transit slot yourself. StashRoute does not resend, roll back or drop items on your behalf.
+
+## Links
+
+- Source code and issue tracker: https://github.com/csforganization/stash-route
+- Latest release: https://github.com/csforganization/stash-route/releases/tag/v0.5.2
+- Baritone: https://github.com/cabaletta/baritone
+
+## License
+
+MIT. See the LICENSE file in the source repository.

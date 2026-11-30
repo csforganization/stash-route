@@ -1,0 +1,68 @@
+# StashRoute — CurseForge 发布清单（0.5.2）
+
+上传需要用你自己的 CurseForge 账号完成。下面是 2026-12-01 用项目 ID 实查后的状态与剩余步骤。
+
+## 0. 现状
+
+项目已创建并公开可见：
+
+- URL：<https://www.curseforge.com/minecraft/mc-mods/stashroute>
+- Project ID：`1842539`
+- 所有者：`limao996`
+
+**已完成**
+
+| 项 | 状态 |
+| --- | --- |
+| 标题 / Slug | `StashRoute` / `stashroute` |
+| 摘要 | 已发布（118 字符，与 `metadata.json` 一致） |
+| 简介 | 已发布，包含全部小节和 4 张截图 |
+| 分类 | `Storage` + `Utility & QoL`（CurseForge 的实际分类名是 Utility & QoL，保持不动） |
+| 图标 | 已设置（256×256 缩略图正常）；横幅 `docs/images/banner-3x2.png` 可加进 Gallery 第一张 |
+
+**待完成**
+
+| 项 | 现状 | 下一步 |
+| --- | --- | --- |
+| 许可证 | 项目 API 返回的 license 为空 | 见第 1 节 |
+| 发布文件 | 文件列表为空（0 个文件，版本列表也为空） | 见第 2 节 |
+| 依赖关系 | 未设置 | 见第 3 节 |
+
+## 1. 补许可证
+
+项目 → **Settings / Edit project** → License 选 **MIT**，与仓库 `LICENSE` 一致。CurseForge 允许自定义许可证文本，直接把 `LICENSE` 内容粘进去也可以，但下拉里有标准 MIT 就先用标准项。
+
+许可证为空不会阻止上传文件，但页面会显示成未授权状态，别人无法判断能不能整合进整合包。
+
+## 2. 上传 0.5.2
+
+项目页 → **Files** → **Upload File**。
+
+| 字段 | 填写值 |
+| --- | --- |
+| File | `build/libs/stashroute-0.5.2.jar` |
+| Display name | `StashRoute 0.5.2` |
+| Release type | **Release** |
+| Game version | 勾选 **26.2**（若列表没有，先在项目的 Game Versions 里启用 26.2） |
+| Mod loader | **Fabric** |
+| Changelog | 粘贴 `changelog-0.5.2.md` 全文 |
+
+上传前核对文件：SHA-256 `9197f45f050359d303e68e7cea8dee3272cb72f5b1584e145d2c4025f7e4ae44`，即 `fabric.mod.json` 内版本 0.5.2、字节码 Java 25 的那一份。**不要**上传 `-sources.jar`。
+
+新文件可能需要短暂审核才对外可见，上传后文件列表为空属正常，等审核通过再自查。
+
+## 3. 依赖关系
+
+StashRoute 的 `fabric.mod.json` 把 Baritone 写成硬依赖，缺了 Fabric 会直接阻止启动，但 CurseForge 的依赖条目只能指向 CurseForge 上的项目：
+
+- **Fabric API**：加为 **Required dependency**（CurseForge 上有官方 Fabric API 项目，注意别选到同名的其他项目）。
+- **Baritone**：官方只在 GitHub 发布，CurseForge 上以 Baritone 为名的项目都是第三方上传，且版本不一定是 1.19.0。**不要**加成依赖，简介里已经有显眼的 GitHub 下载链接和 "hard dependency" 说明。
+- Quick Shulker 同理：3.1.0 是 GitHub 分支版本，不加依赖。
+
+## 4. 发布后自检
+
+1. 无痕窗口打开项目页：简介、4 张截图、分类、许可证都在。
+2. 文件区能看到 `StashRoute 0.5.2`，标签为 **26.2 / Fabric / Release**，下载后 SHA-256 与上表一致。
+3. 用 CurseForge App 或第三方启动器搜索 `StashRoute`，确认能搜到、能安装。
+4. 把 File ID 回填进 `metadata.json` 的 `release.fileId`，以后版本可以走 API 自动化（Token 只放在你自己的环境变量里）。
+5. 与 GitHub Release v0.5.2、Modrinth 的版本号保持一致，以 `gradle.properties` 的 `version` 为准。

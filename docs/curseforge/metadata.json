@@ -1,0 +1,49 @@
+{
+  "platform": "curseforge",
+  "game": "Minecraft",
+  "projectType": "mods",
+  "name": "StashRoute",
+  "slug": "stashroute",
+  "projectId": 1842539,
+  "summary": "Client-side warehouse catalogue and confirmed container transfers for Minecraft 26.2 Fabric, with Baritone navigation.",
+  "descriptionFile": "description.md",
+  "license": "MIT",
+  "category": "Storage",
+  "secondaryCategories": [
+    "Utility & QoL"
+  ],
+  "environment": "client",
+  "icon": "src/main/resources/assets/stashroute/icon.png",
+  "repository": "https://github.com/csforganization/stash-route",
+  "release": {
+    "displayName": "StashRoute 0.5.2",
+    "file": "build/libs/stashroute-0.5.2.jar",
+    "sha256": "9197f45f050359d303e68e7cea8dee3272cb72f5b1584e145d2c4025f7e4ae44",
+    "releaseType": "release",
+    "gameVersion": "26.2",
+    "modLoader": "Fabric",
+    "java": 25,
+    "changelogFile": "changelog-0.5.2.md",
+    "fileId": null
+  },
+  "dependencies": {
+    "fabric-loader": ">=0.19.5",
+    "fabric-api": ">=0.161.0+26.2",
+    "baritone": {
+      "version": "1.19.0",
+      "required": true,
+      "curseforgeProject": null,
+      "external": "https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar"
+    }
+  },
+  "optionalIntegrations": {
+    "xaeros-world-map": "1.47.2",
+    "xaeros-minimap": "26.6.2",
+    "xaeroplus": "2.37.2",
+    "quick-shulker": "3.1.0"
+  },
+  "projectUrl": "https://www.curseforge.com/minecraft/mc-mods/stashroute",
+  "categories": [
+    "Storage"
+  ]
+}

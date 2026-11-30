@@ -1,0 +1,68 @@
+{
+  "platform": "mcmod",
+  "site": "https://www.mcmod.cn",
+  "kind": "wiki-entry",
+  "nameZh": "聚合仓储",
+  "nameEn": "StashRoute",
+  "shortName": "StashRoute",
+  "classId": null,
+  "url": null,
+  "status": "ready-to-submit",
+  "note": "GitHub release is a valid public source, but reviewers usually expect a reachable CurseForge/Modrinth page; both are currently without a public file, so waiting is safer.",
+  "summaryZh": "面向 Minecraft 26.2 Fabric 的纯客户端仓库管理：容器分类、区域库存缓存、排队存取，Baritone 带路。",
+  "summaryZhShort": "Minecraft 26.2 Fabric 纯客户端仓库管理与自动存取模组。",
+  "summaryEn": "Client-side warehouse catalogue and confirmed container transfers for Minecraft 26.2 Fabric, with Baritone navigation.",
+  "summaryFile": "summary-zh.md",
+  "cover": "docs/images/banner-3x2.png",
+  "icon": "src/main/resources/assets/stashroute/icon.png",
+  "category": "实用",
+  "modLoader": "Fabric",
+  "environment": "client-only",
+  "gameVersions": [
+    "26.2"
+  ],
+  "authors": [
+    "limao996"
+  ],
+  "team": "csforganization",
+  "license": "MIT",
+  "bodyFile": "intro-zh.md",
+  "links": {
+    "github": "https://github.com/csforganization/stash-route",
+    "curseforge": "https://www.curseforge.com/minecraft/mc-mods/stashroute",
+    "modrinth": "https://modrinth.com/mod/stashroute"
+  },
+  "relations": {
+    "required": [
+      {
+        "name": "Baritone",
+        "classId": 3136,
+        "url": "https://www.mcmod.cn/class/3136.html",
+        "version": "1.19.0"
+      }
+    ],
+    "optional": [
+      {
+        "name": "Quick Shulker",
+        "classId": 4322,
+        "url": "https://www.mcmod.cn/class/4322.html",
+        "version": "3.1.0"
+      },
+      {
+        "name": "Xaero's World Map",
+        "classId": null,
+        "version": "1.47.2"
+      },
+      {
+        "name": "Xaero's Minimap",
+        "classId": null,
+        "version": "26.6.2"
+      },
+      {
+        "name": "XaeroPlus",
+        "classId": null,
+        "version": "2.37.2"
+      }
+    ]
+  }
+}

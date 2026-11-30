@@ -1,0 +1,108 @@
+{
+  "platform": "modrinth",
+  "projectType": "mod",
+  "name": "StashRoute",
+  "slug": "stashroute",
+  "projectId": "U8I9wFLG",
+  "summary": "Client-side warehouse catalogue and confirmed container transfers for Minecraft 26.2 Fabric, with Baritone navigation.",
+  "descriptionFile": "description.md",
+  "license": "MIT",
+  "categories": [
+    "storage",
+    "management",
+    "utility"
+  ],
+  "environment": {
+    "client": "required",
+    "server": "unsupported"
+  },
+  "sourceUrl": "https://github.com/csforganization/stash-route",
+  "issuesUrl": "https://github.com/csforganization/stash-route/issues",
+  "release": {
+    "name": "StashRoute 0.5.2",
+    "versionNumber": "0.5.2",
+    "file": "build/libs/stashroute-0.5.2.jar",
+    "sha256": "9197f45f050359d303e68e7cea8dee3272cb72f5b1584e145d2c4025f7e4ae44",
+    "channel": "release",
+    "loaders": [
+      "fabric"
+    ],
+    "gameVersions": [
+      "26.2"
+    ],
+    "java": 25,
+    "changelogFile": "changelog-0.5.2.md",
+    "versionId": "m1Wg1UVR"
+  },
+  "dependencies": {
+    "required": [
+      {
+        "project": "fabric-api",
+        "id": "P7dR8mSH"
+      }
+    ],
+    "optional": [
+      {
+        "project": "xaeros-world-map",
+        "id": "NcUtCpym"
+      },
+      {
+        "project": "xaeros-minimap",
+        "id": "1bokaNcj"
+      },
+      {
+        "project": "xaeroplus",
+        "id": "EnPUzSTg"
+      }
+    ],
+    "modrinthUnavailable": [
+      {
+        "name": "Baritone",
+        "version": "1.19.0",
+        "required": true,
+        "reason": "not published on Modrinth; GitHub release only",
+        "external": "https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar"
+      },
+      {
+        "name": "Quick Shulker",
+        "version": "3.1.0",
+        "required": false,
+        "reason": "required 3.1.0 is the MoRanpcy GitHub fork; Modrinth projects max out at 1.0.2 / 1.4.0-1.20",
+        "external": "https://github.com/MoRanpcy/quickshulker"
+      }
+    ]
+  },
+  "gallery": [
+    {
+      "file": "docs/images/banner-16x9.png",
+      "title": "StashRoute — 26.2 Fabric client-side warehouse",
+      "featured": true
+    },
+    {
+      "file": "docs/images/warehouse-panel.png",
+      "title": "Warehouse panel with stock cache and transfer queue",
+      "featured": false
+    },
+    {
+      "file": "docs/images/container-markers.png",
+      "title": "Container outlines, HUD and classification rule",
+      "featured": false
+    },
+    {
+      "file": "docs/images/map-region.png",
+      "title": "Drawing a warehouse region on the Xaero world map",
+      "featured": false
+    },
+    {
+      "file": "docs/images/batch-classification.png",
+      "title": "Batch classification rule selection",
+      "featured": false
+    }
+  ],
+  "verification": {
+    "checkedAt": "2026-12-01T01:05+08:00",
+    "method": "unauthenticated Modrinth API v2",
+    "publicApiVisible": false,
+    "detail": "Moderator review pending (maintainer-confirmed). Unapproved projects are invisible to the public API v2 and to search; re-run the checklist script once approved."
+  }
+}
