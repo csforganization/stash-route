@@ -5,6 +5,7 @@
   "name": "StashRoute",
   "description": "Client-side warehouse catalog and confirmed container transfers for Minecraft 26.2.",
   "license": "MIT",
+  "icon": "assets/stashroute/icon.png",
   "environment": "client",
   "entrypoints": {
     "client": ["dev.stashroute.client.StashRouteClient"]

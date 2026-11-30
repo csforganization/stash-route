@@ -1,6 +1,8 @@
-# StashRoute
+<img src="src/main/resources/assets/stashroute/icon.png" width="96" align="right" alt="聚合仓储图标">
 
-StashRoute 是 Minecraft Java Edition **26.2 / Fabric** 的纯客户端仓库管理模组：给箱子、木桶和已放置的潜影盒分类，按区域汇总本地库存缓存，再从仓库面板排队存取，由 Baritone 把玩家带到容器旁。服务器和其他玩家都不需要安装。
+# StashRoute（聚合仓储）
+
+StashRoute（聚合仓储）是 Minecraft Java Edition **26.2 / Fabric** 的纯客户端仓库管理模组：给箱子、木桶和已放置的潜影盒分类，按区域汇总本地库存缓存，再从仓库面板排队存取，由 Baritone 把玩家带到容器旁。服务器和其他玩家都不需要安装。
 
 适用于单人世界，或明确允许客户端自动化、未部署反作弊的多人服务器。模组只使用正常的方块交互和服务器发来的真实菜单；不远程开箱、不强制加载区块，也不替服务器判断库存。
 
