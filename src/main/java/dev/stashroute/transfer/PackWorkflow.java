@@ -1,0 +1,386 @@
+package dev.stashroute.transfer;
+
+import dev.stashroute.panel.PackRequest;
+import dev.stashroute.panel.TransferOrder;
+import dev.stashroute.storage.Rule;
+import dev.stashroute.storage.StackEquivalence;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
+
+/** One confirmed warehouse visit and one confirmed portable-menu visit per group of reserved slots. */
+public final class PackWorkflow {
+    private enum Leg { NEXT, TAKE_STOCK, FILL_BOX, TAKE_BOX, DEPOSIT, RETURN }
+    private record Chunk(int order, PortableShulker.Task task) {}
+    public record Summary(boolean packing, long moved, long requested, int staged, TransferController.Reason reason) {}
+
+    private final Minecraft client;
+    private final TransferController warehouse;
+    private final PortableShulker portable;
+    private final Supplier<TransferController.Scope> scope;
+    private final Supplier<Rule.CategoryMembership> categories;
+    private final BooleanSupplier openFence;
+    private PackRequest request;
+    private TransferController.Scope initial;
+    private ClientLevel level;
+    private ClientPacketListener connection;
+    private LocalPlayer player;
+    private ItemStack[] expected;
+    private List<Integer> stages = List.of();
+    private long[] remaining;
+    private final List<ItemStack> skippedTypes = new ArrayList<>();
+    private List<Chunk> batch = List.of();
+    private List<PortableShulker.Task> tasks = List.of();
+    private Leg leg, waitingLeg;
+    private boolean waitingInsert, hadUnplaced;
+    private int box, fenceWait;
+    private long moved, requested;
+    private Summary summary;
+    private TransferController.Reason stop, shortfall;
+
+    public PackWorkflow(Minecraft client, TransferController warehouse, PortableShulker portable,
+                        Supplier<TransferController.Scope> scope, Supplier<Rule.CategoryMembership> categories,
+                        BooleanSupplier openFence) {
+        this.client = client;
+        this.warehouse = warehouse;
+        this.portable = portable;
+        this.scope = scope;
+        this.categories = categories;
+        this.openFence = openFence;
+    }
+
+    public boolean start(PackRequest job) {
+        if (active() || warehouse.status().active() || portable.active() || !portable.available()
+                || job.boxes().isEmpty() || job.intoBox() != !job.orders().isEmpty() || !client.isWindowActive()) return false;
+        var p = client.player;
+        var at = scope.get();
+        if (p == null || client.level == null || client.getConnection() == null || at == null || at.allowedKeys().isEmpty()
+                || p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()
+                || !p.isAlive() || p.getAbilities().instabuild || p.isSpectator() || p.isShiftKeyDown()
+                || !p.getMainHandItem().isEmpty() || !p.getOffhandItem().isEmpty()) return false;
+        var used = new HashSet<Integer>();
+        var boxes = new ItemStack[job.boxes().size()];
+        for (int i = 0; i < boxes.length; i++) {
+            var selection = job.boxes().get(i);
+            if (selection.slot() < 0 || selection.slot() >= 36 || !used.add(selection.slot())) return false;
+            var live = p.getInventory().getItem(selection.slot());
+            if (!PackRequest.isBox(live) || !StackEquivalence.matches(live, selection.expected())) return false;
+            boxes[i] = live.copy();
+        }
+        for (var pick : job.orders()) if (pick.direction() != TransferOrder.Direction.WITHDRAW) return false;
+        var empty = new ArrayList<Integer>();
+        for (int i = 0; i < 36 && empty.size() < 27; i++) {
+            int slot = (i + 9) % 36;
+            if (!used.contains(slot) && slot != p.getInventory().getSelectedSlot() && p.getInventory().getItem(slot).isEmpty()) empty.add(slot);
+        }
+        if (empty.isEmpty()) return false;
+        request = job;
+        initial = at;
+        level = client.level;
+        connection = client.getConnection();
+        player = p;
+        stages = List.copyOf(empty);
+        expected = boxes;
+        box = 0;
+        moved = 0;
+        remaining = job.orders().stream().mapToLong(TransferOrder::amount).toArray();
+        requested = job.intoBox() ? java.util.Arrays.stream(remaining).reduce(0, PackWorkflow::sum)
+                : job.boxes().stream().flatMap(b -> contents(b.expected()).stream()).mapToLong(ItemStack::getCount).sum();
+        leg = Leg.NEXT;
+        waitingLeg = null;
+        stop = shortfall = null;
+        hadUnplaced = false;
+        summary = null;
+        skippedTypes.clear();
+        return true;
+    }
+
+    private static long sum(long a, long b) { return a > Long.MAX_VALUE - b ? Long.MAX_VALUE : a + b; }
+    public boolean active() { return request != null; }
+    public Summary takeSummary() { var value = summary; summary = null; return value; }
+    public long moved() { return moved; }
+    public long requested() { return requested; }
+    public void cancel() { stop(TransferController.Reason.CANCELLED); }
+
+    /** A competing action that actually goes to the server invalidates pending evidence. */
+    public void onManualInteraction() {
+        if (!active()) return;
+        if (stop == null) stop = TransferController.Reason.INTERFERENCE;
+        warehouse.onManualInteraction();
+        portable.invalidate();
+    }
+
+    private void stop(TransferController.Reason cause) {
+        if (!active() || stop != null) return;
+        stop = cause;
+        warehouse.requestStop(cause);
+        portable.requestStop(cause);
+    }
+
+    public void tick() {
+        if (!active()) return;
+        if (client.getConnection() != connection || client.player != player || client.level != level) stop(TransferController.Reason.DIMENSION_CHANGED);
+        else if (!client.isWindowActive()) stop(TransferController.Reason.FOCUS_LOST);
+        else if (!validScope()) stop(TransferController.Reason.SCOPE_CHANGED);
+        if (warehouse.status().active() || portable.active()) return;
+        if (stop != null) { finish(stop); return; }
+        if (client.gui.screen() != null || player.containerMenu != player.inventoryMenu || !player.inventoryMenu.getCarried().isEmpty()) {
+            // Preserve the portable failure reason if its open had already failed.
+            var result = portable.result();
+            finish((leg == Leg.FILL_BOX || leg == Leg.TAKE_BOX || leg == Leg.RETURN) && result != null
+                    && result.reason() != TransferController.Reason.COMPLETED ? result.reason() : TransferController.Reason.INTERFERENCE);
+            return;
+        }
+        if (waitingLeg != null) {
+            if (openFence.getAsBoolean()) {
+                var next = waitingLeg;
+                waitingLeg = null;
+                portableMove(waitingInsert, next);
+            } else if (--fenceWait <= 0) finish(TransferController.Reason.OPEN_FENCE);
+            return;
+        }
+        switch (leg) {
+            case NEXT -> {
+                if (!liveBoxes() || stagedUnits() != 0) finish(TransferController.Reason.SOURCE_CHANGED);
+                else if (request.intoBox()) nextPack();
+                else nextUnpack();
+            }
+            case TAKE_STOCK -> stockTaken();
+            case FILL_BOX -> boxFilled();
+            case TAKE_BOX -> boxTaken();
+            case DEPOSIT -> deposited();
+            case RETURN -> returned();
+        }
+    }
+
+    private void nextPack() {
+        if (java.util.Arrays.stream(remaining).noneMatch(n -> n > 0)) {
+            finish(shortfall == null ? TransferController.Reason.COMPLETED : shortfall);
+            return;
+        }
+        batch = List.of();
+        for (box = 0; box < expected.length; box++) {
+            batch = planPacking();
+            if (!batch.isEmpty()) break;
+        }
+        if (batch.isEmpty()) { finish(TransferController.Reason.CONTAINER_FULL); return; }
+        var orders = batch.stream().map(chunk -> new TransferOrder(TransferOrder.Direction.WITHDRAW, -1,
+                chunk.task().item(), chunk.task().amount())).toList();
+        if (!warehouse.start(orders, batch.stream().map(c -> c.task().stagingSlot()).toList())) {
+            finish(TransferController.Reason.INTERFERENCE);
+            return;
+        }
+        leg = Leg.TAKE_STOCK;
+    }
+
+    private List<Chunk> planPacking() {
+        var simulated = contents(expected[box]);
+        var planned = new ArrayList<Chunk>();
+        for (int i = 0; i < remaining.length && planned.size() < stages.size(); i++) {
+            if (remaining[i] <= 0) continue;
+            var item = request.orders().get(i).item();
+            long left = remaining[i];
+            while (left > 0 && planned.size() < stages.size()) {
+                int n = (int) Math.min(left, Math.min(item.getMaxStackSize(), PackCapacity.room(item, simulated)));
+                if (n == 0) break;
+                PackCapacity.reserve(item, simulated, n);
+                planned.add(new Chunk(i, new PortableShulker.Task(stages.get(planned.size()), item, n)));
+                left -= n;
+            }
+        }
+        return List.copyOf(planned);
+    }
+
+    private void stockTaken() {
+        var results = warehouse.results();
+        if (results.size() != batch.size() || !liveBoxes()) { finish(TransferController.Reason.SOURCE_CHANGED); return; }
+        var ready = new ArrayList<PortableShulker.Task>();
+        for (int i = 0; i < batch.size(); i++) {
+            var chunk = batch.get(i);
+            var task = chunk.task();
+            var result = results.get(i);
+            if (!safeWarehouse(result.reason())) { finish(result.reason()); return; }
+            if (!exactStage(task, (int) result.confirmed())) { finish(TransferController.Reason.SOURCE_CHANGED); return; }
+            if (result.confirmed() > 0) ready.add(new PortableShulker.Task(task.stagingSlot(), task.item(), (int) result.confirmed()));
+            remaining[chunk.order()] = Math.max(0, remaining[chunk.order()] - result.confirmed());
+            if (result.confirmed() < task.amount()) {
+                remaining[chunk.order()] = 0;
+                if (shortfall == null) shortfall = result.reason();
+            }
+        }
+        if (ready.isEmpty()) { leg = Leg.NEXT; return; }
+        tasks = List.copyOf(ready);
+        portableMove(true, Leg.FILL_BOX);
+    }
+
+    private void boxFilled() {
+        var result = portable.result();
+        if (result != null) moved += result.moved();
+        if (!acceptBoxResult(result)) return;
+        if (!stagesEmpty(tasks)) { finish(TransferController.Reason.CONTAINER_FULL); return; }
+        leg = Leg.NEXT;
+    }
+
+    private void nextUnpack() {
+        while (box < expected.length) {
+            var ready = new ArrayList<PortableShulker.Task>();
+            for (var stack : contents(expected[box])) {
+                if (stack.isEmpty() || skippedTypes.stream().anyMatch(skip -> StackEquivalence.sameItem(skip, stack))) continue;
+                if (!canDeposit(stack)) { skippedTypes.add(stack); hadUnplaced = true; continue; }
+                ready.add(new PortableShulker.Task(stages.get(ready.size()), stack, Math.min(stack.getCount(), stack.getMaxStackSize())));
+                if (ready.size() == stages.size()) break;
+            }
+            if (!ready.isEmpty()) {
+                tasks = List.copyOf(ready);
+                portableMove(false, Leg.TAKE_BOX);
+                return;
+            }
+            box++;
+            skippedTypes.clear();
+        }
+        finish(hadUnplaced ? TransferController.Reason.CONTAINER_FULL : TransferController.Reason.COMPLETED);
+    }
+
+    private boolean canDeposit(ItemStack stack) {
+        var at = scope.get();
+        if (at == null) return false;
+        for (var key : at.allowedKeys()) {
+            var entry = at.bucket().entry(key);
+            if (entry != null && entry.rule().accepts(stack, categories.get())
+                    && (!entry.scanned() || TransferInventory.cacheRank(TransferOrder.Direction.DEPOSIT, entry, stack, categories.get()) == 0)) return true;
+        }
+        return false;
+    }
+
+    private void boxTaken() {
+        if (!acceptBoxResult(portable.result())) return;
+        if (tasks.stream().anyMatch(task -> !exactStage(task, task.amount()))) { finish(TransferController.Reason.SOURCE_CHANGED); return; }
+        var orders = tasks.stream().map(task -> new TransferOrder(TransferOrder.Direction.DEPOSIT, task.stagingSlot(),
+                task.item(), task.amount())).toList();
+        if (!warehouse.start(orders)) { finish(TransferController.Reason.INTERFERENCE); return; }
+        leg = Leg.DEPOSIT;
+    }
+
+    private void deposited() {
+        var results = warehouse.results();
+        if (results.size() != tasks.size() || !liveBoxes()) { finish(TransferController.Reason.SOURCE_CHANGED); return; }
+        var returns = new ArrayList<PortableShulker.Task>();
+        for (int i = 0; i < tasks.size(); i++) {
+            var task = tasks.get(i);
+            var result = results.get(i);
+            moved += result.confirmed();
+            if (!safeWarehouse(result.reason())) { finish(result.reason()); return; }
+            int residue = task.amount() - (int) result.confirmed();
+            if (!exactStage(task, residue)) { finish(TransferController.Reason.SOURCE_CHANGED); return; }
+            if (residue > 0) {
+                hadUnplaced = true;
+                skippedTypes.add(task.item());
+                returns.add(new PortableShulker.Task(task.stagingSlot(), task.item(), residue));
+            }
+        }
+        if (returns.isEmpty()) { leg = Leg.NEXT; return; }
+        tasks = List.copyOf(returns);
+        portableMove(true, Leg.RETURN);
+    }
+
+    private void returned() {
+        if (!acceptBoxResult(portable.result())) return;
+        if (!stagesEmpty(tasks)) { finish(TransferController.Reason.CONTAINER_FULL); return; }
+        leg = Leg.NEXT;
+    }
+
+    private void portableMove(boolean insert, Leg next) {
+        if (!portable.available()) { finish(portable.needsReconnect() ? TransferController.Reason.PORTABLE_RECONNECT : TransferController.Reason.OPEN_FAILED); return; }
+        if (!openFence.getAsBoolean()) {
+            waitingLeg = next;
+            waitingInsert = insert;
+            fenceWait = 100;
+            return;
+        }
+        if (!liveBoxes() || tasks.stream().anyMatch(task -> !exactStage(task, insert ? task.amount() : 0))) {
+            finish(TransferController.Reason.SOURCE_CHANGED);
+            return;
+        }
+        if (!portable.startBatch(request.boxes().get(box).slot(), expected[box], tasks, insert)) {
+            finish(TransferController.Reason.OPEN_FAILED);
+            return;
+        }
+        leg = next;
+    }
+
+    private boolean acceptBoxResult(PortableShulker.Result result) {
+        if (result == null || result.reason() != TransferController.Reason.COMPLETED) {
+            finish(result == null ? TransferController.Reason.INTERFERENCE : result.reason());
+            return false;
+        }
+        var live = player.getInventory().getItem(request.boxes().get(box).slot());
+        if (!PackRequest.isBox(live) || !ItemStack.isSameItem(live, expected[box])) {
+            finish(TransferController.Reason.SOURCE_CHANGED);
+            return false;
+        }
+        expected[box] = live.copy();
+        if (!liveBoxes()) { finish(TransferController.Reason.SOURCE_CHANGED); return false; }
+        return true;
+    }
+
+    private boolean stagesEmpty(List<PortableShulker.Task> checks) { return checks.stream().allMatch(t -> exactStage(t, 0)); }
+
+    private boolean exactStage(PortableShulker.Task task, int count) {
+        var live = player.getInventory().getItem(task.stagingSlot());
+        return count == 0 ? live.isEmpty() : live.getCount() == count && StackEquivalence.sameItem(live, task.item());
+    }
+
+    private int stagedUnits() {
+        return stages.stream().mapToInt(slot -> player.getInventory().getItem(slot).getCount()).sum();
+    }
+
+    private boolean liveBoxes() {
+        for (int i = 0; i < expected.length; i++) {
+            if (!StackEquivalence.matches(expected[i], player.getInventory().getItem(request.boxes().get(i).slot()))) return false;
+        }
+        return true;
+    }
+
+    private boolean validScope() {
+        var at = scope.get();
+        return player.isAlive() && !player.getAbilities().instabuild && !player.isSpectator()
+                && at != null && at.bucket() == initial.bucket() && at.identity().equals(initial.identity());
+    }
+
+    private static boolean safeWarehouse(TransferController.Reason reason) {
+        return switch (reason) {
+            case COMPLETED, CONTAINER_FULL, NO_MATCHING_CONTAINER, NO_STOCK, INVENTORY_FULL, APPROACH_MANUALLY, TARGET_CHANGED -> true;
+            default -> false;
+        };
+    }
+
+    private static List<ItemStack> contents(ItemStack box) {
+        var stacks = box.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).allItemsCopyStream()
+                .limit(27).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        while (stacks.size() < 27) stacks.add(ItemStack.EMPTY);
+        return stacks;
+    }
+
+    private void finish(TransferController.Reason reason) {
+        summary = new Summary(request.intoBox(), moved, requested, client.player == player ? stagedUnits() : 0, reason);
+        request = null;
+        player = null;
+        level = null;
+        connection = null;
+        initial = null;
+        expected = null;
+        stages = List.of();
+        batch = List.of();
+        tasks = List.of();
+        skippedTypes.clear();
+    }
+}

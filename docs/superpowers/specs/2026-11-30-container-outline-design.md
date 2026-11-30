@@ -1,0 +1,3 @@
+# Container outline design
+
+Replace floating diamonds with a depth-tested outline fitted to the live container’s shape bounds, combining both halves before drawing. Draw the camera-facing silhouette only, with a thin state-colored core and soft translucent halo; focus brightens it and a transfer target uses warm gold. A padded bounding volume is preferred over a screen post-process: no entity glow through walls, no shader-pack requirement. Keep F1, current-world validation, nearby range, inventory card and transfer behavior unchanged. Verify the outline on the chest itself, no floating glyph, wall occlusion, and removal in the existing client probe.

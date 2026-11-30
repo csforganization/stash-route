@@ -1,0 +1,87 @@
+// Appended to a TEMPORARY copy of the pinned root build by run-smoke.sh.
+// No StashRoute classes/resources are taken from the live source tree.
+def subject = file('stashroute-under-test.jar')
+def loopback = file('loopback.enabled').isFile()
+def scenarioFile = file('integration/scenario')
+def scenario = scenarioFile.isFile() ? scenarioFile.getText('UTF-8').trim() : ''
+
+fabricApi.configureTests {
+    createSourceSet = true
+    modId = 'stashroute-qa'
+    enableGameTests = false
+    enableClientGameTests = true
+    eula = false
+    username = 'StashRouteQA'
+    clearRunDirectory = false
+}
+
+def java25 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+tasks.named('runClientGameTest', JavaExec) {
+    def wrapper = layout.projectDirectory.file('headless-java.sh')
+    // Changing JavaExec.executable instead fails toolchain/arg-file validation.
+    javaLauncher = java25.map { real ->
+        [getExecutablePath: { wrapper }, getMetadata: { real.metadata }] as org.gradle.jvm.toolchain.JavaLauncher
+    }
+    doFirst {
+        environment 'QA_REAL_JAVA', java25.get().executablePath.asFile.absolutePath
+        environment 'QA_GRADLE_CACHE', new File(gradle.gradleUserHomeDir, 'caches').absolutePath
+        environment 'QA_SUBJECT', subject.isFile() ? subject.absolutePath : ''
+        environment 'QA_LOOPBACK', loopback.toString()
+    }
+    doLast {
+        if (loopback) {
+            def hostLog = new File(workingDir, 'host/logs/latest.log')
+            def guestLog = new File(workingDir, 'guest/logs/latest.log')
+            requireMarker(hostLog, 'STASHROUTE_QA_LOOPBACK_SERVER_PASS')
+            requireMarker(guestLog, 'STASHROUTE_QA_LOOPBACK_CLIENT_PASS')
+            if (subject.isFile()) requireMarker(guestLog, 'STASHROUTE_QA_MOD_DEDUP_PASS')
+            if (scenario == 'xaero') {
+                requireMarker(guestLog, 'STASHROUTE_QA_XAERO_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_XAERO_SERVER_PASS')
+            } else if (scenario == 'baritone') {
+                requireMarker(guestLog, 'STASHROUTE_QA_BARITONE_PASS')
+                requireMarker(guestLog, 'STASHROUTE_QA_BARITONE_SETTINGS_PASS')
+                requireMarker(guestLog, 'STASHROUTE_QA_BARITONE_CANCEL_PASS')
+                requireMarker(guestLog, 'STASHROUTE_QA_BARITONE_HANDOFF_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_BARITONE_SERVER_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_BARITONE_CANCEL_SERVER_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_BARITONE_HANDOFF_SERVER_PASS')
+            } else if (scenario == 'jei') {
+                requireMarker(guestLog, 'STASHROUTE_QA_JEI_PASS')
+            } else if (scenario == 'category') {
+                requireMarker(guestLog, 'STASHROUTE_QA_CATEGORY_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_CATEGORY_SERVER_PASS')
+                requireMarker(guestLog, 'ube=ubesdelight:')
+                requireMarker(hostLog, 'ube=ubesdelight:')
+            } else if (scenario == 'markers') {
+                requireMarker(guestLog, 'STASHROUTE_QA_MARKER_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_MARKER_SERVER_PASS')
+            } else if (scenario.isEmpty() && subject.isFile()) {
+                requireMarker(guestLog, 'STASHROUTE_QA_CACHE_REFRESH_PASS')
+                requireMarker(guestLog, 'Withdraw Iron Ingot: 41/41 confirmed · Completed')
+                requireMarker(guestLog, 'Withdraw Iron Ingot: 24/41 confirmed · Cancelled')
+                requireMarker(guestLog, 'STASHROUTE_QA_SHIFT_BATCH_PASS')
+                requireMarker(guestLog, 'Deposit Iron Ingot: 5/12 confirmed · No compatible space in the container')
+                requireMarker(hostLog, 'STASHROUTE_QA_TRANSFER_SERVER_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_CANCEL_SERVER_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_SINGLE_MENU_BATCH_SERVER_PASS opens=1 iron=12 gold=3')
+                requireMarker(hostLog, 'STASHROUTE_QA_MENU_RETURN_PASS sequence=A,A,B,A opensA=2 opensB=1')
+                requireMarker(hostLog, 'STASHROUTE_QA_CAPACITY_SERVER_PASS')
+                requireMarker(guestLog, 'STASHROUTE_QA_DIMENSION_PASS')
+                requireMarker(guestLog, 'Withdraw Iron Ingot: 11/11 confirmed · Completed')
+                requireMarker(hostLog, 'STASHROUTE_QA_WALK_SERVER_PASS')
+            }
+        } else {
+            def log = new File(workingDir, 'logs/latest.log')
+            requireMarker(log, 'STASHROUTE_QA_VANILLA_SMOKE_PASS')
+            if (subject.isFile()) requireMarker(log, 'STASHROUTE_QA_MOD_DEDUP_PASS')
+        }
+    }
+}
+
+static void requireMarker(File log, String marker) {
+    def output = log.isFile() ? log.getText('UTF-8') : ''
+    if (!output.contains(marker) || output.contains('Client gametests failed')) {
+        throw new GradleException("Fabric client did not report ${marker}: ${log}")
+    }
+}

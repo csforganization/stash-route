@@ -1,0 +1,20 @@
+# Generated build and game data
+.gradle/
+build/
+run/
+.mcdev/
+
+# IDE and Java state
+.idea/
+.vscode/
+*.iml
+*.hprof
+
+# Local logs and OS metadata
+*.log
+.DS_Store
+
+# Never ship local game saves or configuration
+config/
+logs/
+saves/

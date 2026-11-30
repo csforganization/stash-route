@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "dev.stashroute.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ClientCommonPacketListenerMixin",
+    "ClientPacketListenerMixin",
+    "ContainerScreenLayoutAccessor",
+    "MultiPlayerGameModeMixin",
+    "MinecraftUseMixin",
+    "RecipeScreenLayoutAccessor"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

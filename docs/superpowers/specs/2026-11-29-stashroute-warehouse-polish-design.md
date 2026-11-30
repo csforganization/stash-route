@@ -1,0 +1,14 @@
+# StashRoute 26.2: warehouse usability, batching, and walking
+
+## Decisions
+
+- **Batching:** keep an already verified open menu for the next queued deposit if its rule permits the item and the real menu snapshot proves a move is possible. Closing and reopening per source slot is the observed defect. Do not merge the per-slot quantities, reorder the queue, trust cached capacity, or issue speculative clicks. Close normally when switching targets or finishing successfully. Keep all existing ownership, cursor, scope, reach, and cancellation checks.
+- **Navigation:** use the installed 26.2 Baritone for movement to an ordinary line-of-sight reach position. The previous same-height 24-step walker is too restrictive. Prefer a separate owned process over a command or a shared process slot: no mining, placement, door/gate interaction, modifying saved settings, or taking over an ongoing Baritone route. If unavailable, retain an explicit safe walk/manual approach. Never use Baritone to open or transfer.
+- **Controls:** anchor warehouse/classify/cancel controls to the vanilla panel, not the viewport edge used by JEI. Reposition after layout changes; keep active transfer input protections and keyboard Cancel.
+- **Rule items:** use a searchable item grid with click-to-toggle IDs and the vanilla item tooltip. Keep the persisted item-ID schema, retain temporarily unavailable saved IDs, and leave stack-size rules unchanged.
+- **Rule categories:** the fourth deposit rule allows selecting one or more creative tabs, including Building Blocks, Functional Blocks, Tools and Utilities, Combat, and mod tabs such as 香芋乐事. Offer registered mod item namespaces when a mod has no tab of its own. Match by stable category and item IDs against the active game's creative inventory, not by translated text or heuristics. A missing category never admits an item. Existing rules, cached stock, and withdrawals are unaffected.
+- **World markers:** draw a small depth-tested marker on nearby classified, loaded, positively resolved containers, in the active dimension only. A canonical double chest renders once. No location overlay for unloaded, unclassified, or positively replaced containers.
+
+## Non-goals and acceptance
+
+Minecraft Java **26.2**, Fabric Loader **0.19.5**, Fabric API **0.161.0+26.2**, Java **25**, client only. No server installation or external server testing, no remote opening, no packet shortcuts, no rollback of confirmed moves. In a private game, verify two different player slots deposit into one real menu without reopening, receipt counts remain authoritative, multiple physical destinations still work, F8 never sends a new click, real Baritone completes a route beyond the old same-height walker, and the UI/markers behave with the relevant installed versions. Backup and replace only StashRoute after verification.
