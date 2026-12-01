@@ -7,7 +7,7 @@ Use an existing Java 25 toolchain and a **prewarmed Gradle/Loom cache** (Gradle 
 bash scripts/qa/run-smoke.sh
 
 # Two actual Minecraft processes over private loopback TCP; only the guest loads StashRoute
-jar=build/libs/stashroute-0.5.2.jar
+jar=build/libs/stashroute-0.5.3.jar
 baritone=/path/to/baritone-api-fabric-1.19.0.jar
 bash scripts/qa/run-smoke.sh --loopback --jar "$jar" --baritone-jar "$baritone"
 

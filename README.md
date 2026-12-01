@@ -22,7 +22,7 @@ Baritone 是硬依赖，缺少时 Fabric 会阻止启动。Xaero 地图和 Quick
 ## 安装
 
 1. 准备一个 **26.2 Fabric** 实例，配置 Java 25、Fabric Loader 和 Fabric API，并把上面的 Baritone JAR 放入 `mods`。[Fabric 安装器](https://fabricmc.net/use/installer/)；[Fabric API 26.2 发布](https://modrinth.com/mod/fabric-api/versions?g=26.2&l=fabric)。
-2. 从 [Releases](https://github.com/csforganization/stash-route/releases/tag/v0.5.2) 下载 `stashroute-0.5.2.jar` 并放入 `mods`，不要安装 `*-sources.jar`。升级前先停用旧版 StashRoute，并备份旧 JAR 与 `config/stashroute/`；配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。
+2. 从 [Releases](https://github.com/csforganization/stash-route/releases/tag/v0.5.3) 下载 `stashroute-0.5.3.jar` 并放入 `mods`，不要安装 `*-sources.jar`。升级前先停用旧版 StashRoute，并备份旧 JAR 与 `config/stashroute/`；配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。
 3. 从源码构建时，确认 `java -version` 为 25，在项目根目录运行：
 
    ```sh
@@ -149,6 +149,6 @@ StashRoute 只负责给出目标，寻路和执行都由 Baritone 完成：
 ./gradlew sourceZip     # 完整源码包
 ```
 
-`./gradlew clean build` 会运行测试并生成 `build/libs/stashroute-0.5.2.jar` 和 `-sources.jar`。构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。
+`./gradlew clean build` 会运行测试并在 `build/libs/` 下生成可安装的 `stashroute-0.5.3.jar` 和源码 JAR。构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。
 
 验收记录：[多人验收 26.2](<docs/acceptance-26.2.md>)；设计说明：[StashRoute 设计](<docs/superpowers/specs/2026-11-29-stashroute-design.md>)；发布/收录材料见 [docs/curseforge](<docs/curseforge/README.md>)、[docs/modrinth](<docs/modrinth/README.md>) 与 [docs/mcmod](<docs/mcmod/README.md>)。隔离烟雾测试见 [scripts/qa/README.md](<scripts/qa/README.md>)。
