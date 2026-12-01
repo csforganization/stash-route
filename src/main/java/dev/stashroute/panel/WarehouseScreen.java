@@ -97,7 +97,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
                            BiConsumer<RegionScan.Mode, Region> onScan, BooleanSupplier portableInstalled,
                            BooleanSupplier portableAvailable, java.util.function.Supplier<Component> portableUnavailable,
                            BiConsumer<PackRequest, Set<ContainerKey>> onPack) {
-        super(text("title", "Warehouse", "仓库"));
+        super(text("title"));
         this.parent = parent;
         this.context = Objects.requireNonNull(context, "context");
         this.onStart = Objects.requireNonNull(onStart, "onStart");
@@ -137,11 +137,11 @@ public final class WarehouseScreen extends Screen implements PanelService {
 
         button(Component.translatable("gui.back"), left + body - 53, top, 53, this::onClose);
         int sortWidth = 112;
-        var sort = button(text("sort", "Sort: %s", "排序：%s", stockSort.label()),
+        var sort = button(text("sort", stockSort.label()),
                 left + body - 57 - sortWidth, top, sortWidth, this::openSort);
         sort.setTooltip(Tooltip.create(stockSort.label()));
-        choose = button(text("choose", "Choose region", "选择仓库"), right, top + 20, side, this::openPicker);
-        scan = button(text("cache_menu", "Region cache", "仓库缓存"), right, top + 20, side, this::openCache);
+        choose = button(text("choose"), right, top + 20, side, this::openPicker);
+        scan = button(text("cache_menu"), right, top + 20, side, this::openCache);
         transferMode = button(mode.menuLabel(), right, top + 40, side, this::openMode);
         portableSupported = portableReady();
         transferMode.setTooltip(Tooltip.create(portableSupported ? TransferMode.menuTitle() : portableUnavailable.get()));
@@ -158,7 +158,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
             syncControls();
         });
         start = button(mode.startLabel(), right, queueNavY + 44, side, this::start);
-        Component searchLabel = text("search", "Search stock", "搜索库存");
+        Component searchLabel = text("search");
         int batchWidth = 86;
         int searchWidth = layout.searchWidth() - batchWidth - 4;
         batchButton = button(Component.translatable("stashroute.batch.open"), left + searchWidth + 4, layout.searchY(), batchWidth,
@@ -254,7 +254,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
                     packBoxes.clear();
                     unpackBoxes.clear();
                     invalidations++;
-                    notice = text("scope_changed", "Warehouse changed; queue cleared.", "仓库范围已变化，待执行列表已清空。");
+                    notice = text("scope_changed");
                 }
                 token = next;
                 stockPage = queuePage = 0;
@@ -286,7 +286,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
         }
         if (removed > 0) {
             invalidations++;
-            notice = text("source_changed", "%s selection(s) removed: source changed.", "%s 项选择已移除：来源已变化。", removed);
+            notice = text("source_changed", removed);
         }
         syncControls();
     }
@@ -382,7 +382,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
         if (!portableReady()) return;
         List<PanelActionScreen.Option> choices = java.util.Arrays.stream(TransferMode.values())
                 .map(next -> new PanelActionScreen.Option(
-                        () -> next == mode ? text("mode_selected", "✓ %s", "✓ %s", next.label()) : next.label(),
+                        () -> next == mode ? text("mode_selected", next.label()) : next.label(),
                         this::portableReady, () -> {
                             if (portableReady()) {
                                 setMode(next);
@@ -405,16 +405,16 @@ public final class WarehouseScreen extends Screen implements PanelService {
         List<PanelActionScreen.Option> options = List.of(
                 scanOption(RegionScan.Mode.MISSING, region, stillCurrent),
                 scanOption(RegionScan.Mode.ALL, region, stillCurrent));
-        minecraft.gui.setScreen(new PanelActionScreen(this, text("cache_menu", "Region cache", "仓库缓存"),
-                text("region", "Region: %s", "当前仓库：%s", region.name()), stillCurrent, options));
+        minecraft.gui.setScreen(new PanelActionScreen(this, text("cache_menu"),
+                text("region", region.name()), stillCurrent, options));
     }
 
     private PanelActionScreen.Option scanOption(RegionScan.Mode scanMode, Region region, BooleanSupplier stillCurrent) {
         return new PanelActionScreen.Option(() -> {
             int count = RegionScan.targets(region, included, scanMode).size();
             return scanMode == RegionScan.Mode.MISSING
-                    ? text("scan_missing", "Scan unscanned (%s)", "扫描未扫描容器（%s）", count)
-                    : text("scan_all", "Rescan all (%s)", "重新扫描全部容器（%s）", count);
+                    ? text("scan_missing", count)
+                    : text("scan_all", count);
         }, () -> !RegionScan.targets(region, included, scanMode).isEmpty(), () -> {
             if (stillCurrent.getAsBoolean() && !RegionScan.targets(region, included, scanMode).isEmpty()) {
                 onScan.accept(scanMode, region);
@@ -477,17 +477,17 @@ public final class WarehouseScreen extends Screen implements PanelService {
                 : choose.visible || scan.visible ? right - left - 5 : body;
         int cacheStatusWidth = choose.visible && scan.visible ? right - 94 - left : right - left - 5;
         label(g, scopeLabel(), left, top + 17, scopeWidth, MUTED);
-        label(g, text("catalog_status", "Cache: %s scanned · %s unscanned", "库存缓存：已扫描 %s · 未扫描 %s",
+        label(g, text("catalog_status",
                 catalog.scanned(), catalog.unscanned()), left, top + 30, cacheStatusWidth, MUTED);
         Component queueLabel = switch (mode) {
-            case NORMAL -> text("queue_count", "Queue (%s)", "待执行 (%s)", normalQueue.size());
-            case PACK -> text("pack_queue", "Stock queue (%s)", "待装库存 (%s)", packQueue.size());
-            case UNPACK -> text("unpack_queue", "Unpack contents", "拆盒内容");
+            case NORMAL -> text("queue_count", normalQueue.size());
+            case PACK -> text("pack_queue", packQueue.size());
+            case UNPACK -> text("unpack_queue");
         };
         label(g, queueLabel, right, queueY - 11, side, INK);
         Component inventoryLabel = mode.portable()
-                ? text("selected_boxes", "Inventory · Boxes selected: %s", "背包 · 已选潜影盒：%s", boxes(mode).size())
-                : text("inventory", "Inventory / Hotbar", "背包 / 快捷栏");
+                ? text("selected_boxes", boxes(mode).size())
+                : text("inventory");
         label(g, inventoryLabel, left, inventoryY - 11, right - left - 5, MUTED);
         g.centeredText(font, pageText(stockPage, stockPages()), left + COLUMNS * cell / 2, stockNavY + 5, MUTED);
         g.centeredText(font, pageText(queuePage, queuePages()), right + side / 2, queueNavY + 5, MUTED);
@@ -513,24 +513,24 @@ public final class WarehouseScreen extends Screen implements PanelService {
                     badge(g, compact(entry.amount()), x + cell - 1, y + cell - 9);
                     if (hovered) {
                         tooltip = item;
-                        hoveredInfo = text("total", "Cached total: %s", "缓存总量：%s", entry.amount());
+                        hoveredInfo = text("total", entry.amount());
                     }
                 }
             }
             if (stock.isEmpty()) {
                 Component empty = !catalog.entries().isEmpty()
-                        ? text("search_no_matches", "No matching stock", "没有匹配的库存")
+                        ? text("search_no_matches")
                         : included.isEmpty()
-                        ? text("no_containers", "No classified containers", "没有已分类容器")
+                        ? text("no_containers")
                         : catalog.unscanned() > 0
-                        ? text("cache_unknown", "No scanned stock shown", "没有可显示的已扫描库存")
-                        : text("cache_empty", "No cached stock", "无缓存库存");
+                        ? text("cache_unknown")
+                        : text("cache_empty");
                 label(g, empty, left + 4, stockY + 4, right - left - 10, MUTED);
             }
         } else {
             label(g, switch (scope.mode()) {
-                case CHOOSE -> text("pick_first", "Choose an overlapping region first.", "请先选择重叠范围中的一个仓库。");
-                default -> text("unavailable", "Warehouse unavailable.", "仓库暂不可用。");
+                case CHOOSE -> text("pick_first");
+                default -> text("unavailable");
             }, left + 3, stockY + 4, right - left - 12, AMBER);
         }
         for (int index = 0; index < PLAYER_SLOTS; index++) {
@@ -560,7 +560,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
             g.fill(right, y, right + 2, y + ROW - 1, tint);
             ItemStack item = entry.item().stack();
             g.item(item, right + 4, y + 1);
-            Component direction = deposit ? text("deposit", "Deposit", "存入") : text("withdraw", "Withdraw", "取出");
+            Component direction = deposit ? text("deposit") : text("withdraw");
             label(g, direction.copy().append(" ×" + compact(entry.amount())), right + 24, y + 1, side - 27, tint);
             label(g, item.getHoverName(), right + 24, y + 10, side - 27, INK);
             if (hovered) {
@@ -570,8 +570,8 @@ public final class WarehouseScreen extends Screen implements PanelService {
         }
         if (queued.isEmpty()) {
             Component emptyQueue = mode == TransferMode.UNPACK
-                    ? text("unpack_all", "All selected box contents", "处理所选盒子的全部物品")
-                    : text("queue_empty", "No selections", "尚未选择");
+                    ? text("unpack_all")
+                    : text("queue_empty");
             label(g, emptyQueue, right + 2, queueY + 4, side - 4, MUTED);
         }
         Component message = hoveredInfo != null ? hoveredInfo : notice != null ? notice : mode.hint();
@@ -584,12 +584,12 @@ public final class WarehouseScreen extends Screen implements PanelService {
 
     private Component scopeLabel() {
         return switch (scope.mode()) {
-            case REGION -> text("region", "Region: %s", "当前仓库：%s", scope.region().name());
+            case REGION -> text("region", scope.region().name());
             case LOADED -> scope.excludedRegions().isEmpty()
-                    ? text("loaded", "Loaded containers only", "仅显示当前已加载容器")
-                    : text("local_loaded", "Local · loaded containers outside warehouses", "本地 · 已加载的非仓库容器");
-            case CHOOSE -> text("overlap", "Overlapping regions", "仓库区域重叠");
-            case INACTIVE -> text("inactive", "No active session", "当前没有可用会话");
+                    ? text("loaded")
+                    : text("local_loaded");
+            case CHOOSE -> text("overlap");
+            case INACTIVE -> text("inactive");
         };
     }
 
@@ -712,7 +712,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
         if (!eligible(target, item) || (drag != null && !drag.visitTarget(target))) return;
         long max = available(target, item);
         if (max <= 0) {
-            notice = text("source_gone", "Source changed; select again.", "来源已变化，请重新选择。");
+            notice = text("source_gone");
         } else if (queue().remove(target)) {
             notice = null;
         } else if (drag != null) {
@@ -728,7 +728,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
         if (!mode.acceptsBox(displayed) || !portableReady()) return;
         PackRequest.Box box = new PackRequest.Box(index, displayed);
         if (!liveBoxMatches(box)) {
-            notice = text("source_gone", "Source changed; select again.", "来源已变化，请重新选择。");
+            notice = text("source_gone");
             return;
         }
         Map<Integer, PackRequest.Box> selection = boxes(mode);

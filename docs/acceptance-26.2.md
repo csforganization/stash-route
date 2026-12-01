@@ -43,7 +43,7 @@
 | 跨维度隔离 | 同坐标的主世界缓存 **11**、下界初到无条目，分类后为 **9**；返回主世界不打开木桶仍为 **11**。 |
 | 正常短程步行 | 从交互范围外出发，走到木桶后确认取出 **11/11**；服务器核对玩家移动、通道方块未改变、下界仍有 **9**。 |
 
-两进程探针：`bash scripts/qa/run-smoke.sh --loopback --jar build/libs/stashroute-0.5.2.jar`。探针要求双端结果全部通过。
+两进程探针：`bash scripts/qa/run-smoke.sh --loopback --jar build/libs/stashroute-0.5.4.jar`。探针要求双端结果全部通过。
 
 ### 0.2.0 追加场景
 

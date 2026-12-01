@@ -1,18 +1,14 @@
 package dev.stashroute.panel;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 
-/** Language resources can override these keys; both English and Chinese have built-in fallbacks. */
+/** Warehouse panel translation keys and width-aware drawing helpers. */
 final class PanelText {
     private PanelText() {}
 
-    static Component text(String key, String english, String chinese, Object... args) {
-        var client = Minecraft.getInstance();
-        String language = client == null ? "en_us" : client.getLanguageManager().getSelected();
-        return Component.translatableWithFallback("stashroute.panel." + key,
-                language.startsWith("zh_") ? chinese : english, args);
+    static Component text(String key, Object... args) {
+        return Component.translatable("stashroute.panel." + key, args);
     }
 
     static String fit(Font font, Component component, int maximumWidth) {

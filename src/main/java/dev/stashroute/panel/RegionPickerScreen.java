@@ -22,7 +22,7 @@ final class RegionPickerScreen extends Screen {
     private boolean stale;
 
     RegionPickerScreen(WarehouseScreen owner, List<Region> choices, Region selected, Predicate<String> pick) {
-        super(text("pick_title", "Choose the active warehouse", "选择当前仓库"));
+        super(text("pick_title"));
         this.owner = owner;
         this.choices = choices.stream().sorted(Comparator.comparing(Region::name)
                 .thenComparing(Region::id)).toList();
@@ -68,8 +68,8 @@ final class RegionPickerScreen extends Screen {
         g.fill(left - 7, top - 4, left + body + 7, navY + 50, WarehouseScreen.SURFACE);
         g.centeredText(font, title, width / 2, top + 2, WarehouseScreen.INK);
         g.centeredText(font, PanelText.fit(font, stale
-                        ? text("pick_stale", "Regions changed; return and choose again.", "仓库范围已变化，请返回并重新选择。")
-                        : text("pick_containing", "Only regions containing the player are shown.", "只显示玩家当前所在的仓库区域。"), body),
+                        ? text("pick_stale")
+                        : text("pick_containing"), body),
                 width / 2, top + 15, stale ? WarehouseScreen.AMBER : WarehouseScreen.MUTED);
         g.centeredText(font, (page + 1) + " / " + pageCount, width / 2, navY + 6, WarehouseScreen.MUTED);
         super.extractRenderState(g, x, y, delta);

@@ -50,22 +50,22 @@ final class XaeroSmoke {
             throw new AssertionError("two map clicks should pick distinct NW and SE block corners: " + picked);
         }
         ctx.getInput().typeChars(REGION);
-        literal(ctx, "保存");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.save");
         row(ctx);
         if (!picked.equals(coordinates(ctx))) throw new AssertionError("map-picked corners did not round-trip through the region list");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         ctx.waitTick();
-        literal(ctx, "返回");
+        VanillaSmoke.clickButton(ctx, "gui.back");
         ctx.waitFor(mc -> screenIs(mc.gui.screen(), MAP), 100);
         ctx.waitFor(mc -> overlayRegistered(), 160);
         ctx.waitTicks(20); // Actual rendered map frames while a region is registered.
         VanillaSmoke.clickButton(ctx, "stashroute.map.manage");
         row(ctx);
-        literal(ctx, "删除…");
-        literal(ctx, "确认删除");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.delete");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.confirm_delete");
         ctx.waitFor(mc -> screenIs(mc.gui.screen(), EDITOR) && VanillaSmoke.findButton(mc,
                 b -> b.getMessage().getString().startsWith(REGION + "  ·  ")) == null, 100);
-        literal(ctx, "返回");
+        VanillaSmoke.clickButton(ctx, "gui.back");
         VanillaSmoke.closeToWorld(ctx);
         System.out.println("STASHROUTE_QA_XAERO_PASS pins=1.47.2/26.6.2/2.37.2 corners=" + picked + " registry=true deleted=true");
     }
@@ -129,10 +129,6 @@ final class XaeroSmoke {
             if (inputs.size() != 5) throw new AssertionError("expected name and four coordinate fields");
             return inputs.subList(1, 5).stream().map(EditBox::getValue).toList();
         });
-    }
-
-    private static void literal(ClientGameTestContext ctx, String label) {
-        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().equals(label), label);
     }
 
     private static void row(ClientGameTestContext ctx) {

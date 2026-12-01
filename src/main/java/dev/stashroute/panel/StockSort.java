@@ -17,13 +17,13 @@ enum StockSort {
 
     Component label() {
         return switch (this) {
-            case ORIGINAL -> text("sort_original", "Original order", "原始顺序");
-            case COUNT_DESC -> text("sort_count_desc", "Quantity: high to low", "数量：从多到少");
-            case COUNT_ASC -> text("sort_count_asc", "Quantity: low to high", "数量：从少到多");
-            case NAME_ASC -> text("sort_name_asc", "Name: ascending", "名称：升序");
-            case NAME_DESC -> text("sort_name_desc", "Name: descending", "名称：降序");
-            case MOD -> text("sort_mod", "Mod, then name", "按模组分组，再按名称");
-            case CREATIVE -> text("sort_creative", "Creative tab order", "创造栏顺序");
+            case ORIGINAL -> text("sort_original");
+            case COUNT_DESC -> text("sort_count_desc");
+            case COUNT_ASC -> text("sort_count_asc");
+            case NAME_ASC -> text("sort_name_asc");
+            case NAME_DESC -> text("sort_name_desc");
+            case MOD -> text("sort_mod");
+            case CREATIVE -> text("sort_creative");
         };
     }
 

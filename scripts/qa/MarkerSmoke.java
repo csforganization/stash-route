@@ -191,13 +191,13 @@ final class MarkerSmoke {
         ctx.waitFor(mc -> mc.player.getX() > 12 && mc.level.getBlockState(barrel).is(Blocks.BARREL), 120);
         VanillaSmoke.classify(ctx, barrel, 3, 9);
         ctx.getInput().pressKey(GLFW.GLFW_KEY_F9);
-        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().equals("新建区域"), "new elevated region");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.new");
         ctx.runOnClient(mc -> {
             var fields = mc.gui.screen().children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).toList();
             var values = java.util.List.of("QA elevated cache", "6", "0", "12", "0");
             for (int i = 0; i < values.size(); i++) fields.get(i).setValue(values.get(i));
         });
-        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().equals("保存"), "save elevated region");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.save");
         VanillaSmoke.closeToWorld(ctx);
         LoopbackSmoke.signal("elevated-bound");
         LoopbackSmoke.until(ctx, () -> LoopbackSmoke.signalled("elevated-scan"), "host did not start the elevated run");
@@ -218,13 +218,13 @@ final class MarkerSmoke {
         VanillaSmoke.clickButton(ctx, "stashroute.batch.apply");
         ctx.waitFor(mc -> mc.gui.screen() == null, 80);
         ctx.getInput().pressKey(GLFW.GLFW_KEY_F9);
-        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().equals("新建区域"), "new cache scan region");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.new");
         ctx.runOnClient(mc -> {
             var fields = mc.gui.screen().children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).toList();
             var values = java.util.List.of("QA cache region", "0", "-2", "0", "0");
             for (int i = 0; i < values.size(); i++) fields.get(i).setValue(values.get(i));
         });
-        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().equals("保存"), "save scan region");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.save");
         VanillaSmoke.closeToWorld(ctx);
         ctx.runOnClient(mc -> {
             for (int i = 0; i < 9; i++) if (mc.player.getInventory().getItem(i).isEmpty()) {
@@ -291,6 +291,69 @@ final class MarkerSmoke {
                 && mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu, 240);
         LoopbackSmoke.signal("high-done-" + height);
         LoopbackSmoke.until(ctx, () -> LoopbackSmoke.signalled("high-verified-" + height), "host did not verify height " + height);
+    }
+
+    static void exerciseBatchResume(ClientGameTestContext ctx, int expectedStock) {
+        beginBatch(ctx, false);
+        toggle(ctx, VanillaSmoke.RIGHT);
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
+        applyCount(ctx, 1); // Confirm the selection existed before any interruption.
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.back_to_selection");
+
+        VanillaSmoke.openStorage(ctx, VanillaSmoke.RIGHT, 6, expectedStock);
+        ctx.waitTicks(4);
+        VanillaSmoke.closeToWorld(ctx);
+        checkResumedPreview(ctx, "opening a chest");
+
+        ctx.getInput().lookAt(LOOSE); // Crafting table: a real menu but not a selectable container.
+        ctx.waitTick();
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.waitForScreen(net.minecraft.client.gui.screens.inventory.CraftingScreen.class);
+        ctx.waitTicks(4);
+        VanillaSmoke.closeToWorld(ctx);
+        checkResumedPreview(ctx, "opening a crafting table");
+
+        ctx.getInput().pressKey(opts -> opts.keyInventory);
+        ctx.waitForScreen(net.minecraft.client.gui.screens.inventory.InventoryScreen.class);
+        ctx.waitTicks(4);
+        VanillaSmoke.closeToWorld(ctx);
+        checkResumedPreview(ctx, "opening the inventory");
+
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
+        applyCount(ctx, 1);
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.apply");
+        ctx.waitFor(mc -> mc.gui.screen() == null, 80);
+        VanillaSmoke.openStorage(ctx, VanillaSmoke.RIGHT, 6, expectedStock);
+        VanillaSmoke.clickButton(ctx, "stashroute.classify.button");
+        ctx.waitFor(mc -> VanillaSmoke.findButton(mc, b -> VanillaSmoke.labelIs(b, "stashroute.classify.save")) != null, 80);
+        if (ctx.computeOnClient(mc -> VanillaSmoke.findButton(mc, b -> VanillaSmoke.labelIs(b, "stashroute.classify.unclassify")) != null)) {
+            throw new AssertionError("the restored draft did not unclassify the selected chest");
+        }
+        VanillaSmoke.closeToWorld(ctx);
+
+        beginBatch(ctx, false);
+        toggle(ctx, VanillaSmoke.RIGHT);
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
+        applyCount(ctx, 1);
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.back_to_selection");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_F10);
+        ctx.waitTick();
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
+        ctx.waitTicks(4);
+        if (ctx.computeOnClient(mc -> mc.gui.screen() != null)) {
+            throw new AssertionError("the explicit cancel key did not discard the draft");
+        }
+        System.out.println("STASHROUTE_QA_BATCH_RESUME_PASS chest=true crafting=true inventory=true cancel=true apply=true");
+    }
+
+    private static void checkResumedPreview(ClientGameTestContext ctx, String interruption) {
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
+        try {
+            applyCount(ctx, 1);
+        } catch (AssertionError e) {
+            throw new AssertionError("Batch selection was not retained after " + interruption, e);
+        }
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.back_to_selection");
     }
 
     private static void exerciseBatch(ClientGameTestContext ctx) throws IOException {
@@ -401,13 +464,13 @@ final class MarkerSmoke {
         context.waitFor(mc -> mc.level.getBlockState(LOOSE).is(Blocks.BARREL), 200);
         VanillaSmoke.classify(context, LOOSE, 3, 7);
         context.getInput().pressKey(GLFW.GLFW_KEY_F9);
-        VanillaSmoke.clickButtonMatching(context, b -> b.getMessage().getString().equals("新建区域"), "new warehouse region");
+        VanillaSmoke.clickButton(context, "stashroute.region.new");
         context.runOnClient(mc -> {
             var fields = mc.gui.screen().children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).toList();
             var values = java.util.List.of("QA chest-only region", "1", "-2", "1", "-2");
             for (int i = 0; i < values.size(); i++) fields.get(i).setValue(values.get(i));
         });
-        VanillaSmoke.clickButtonMatching(context, b -> b.getMessage().getString().equals("保存"), "save warehouse region");
+        VanillaSmoke.clickButton(context, "stashroute.region.save");
         VanillaSmoke.closeToWorld(context);
         int playerIron = context.computeOnClient(mc -> VanillaSmoke.chestIron(mc.player.getInventory()));
         if (!"7".equals(VanillaSmoke.selectStockMaximum(context))) {

@@ -21,6 +21,7 @@
   "suggests": {
     "xaeroworldmap": "1.47.2",
     "xaerominimap": "26.6.2",
-    "xaeroplus": "2.37.2"
+    "xaeroplus": "2.37.2",
+    "jecharacters": "4.6.9"
   }
 }

@@ -48,11 +48,15 @@ tasks.named('runClientGameTest', JavaExec) {
                 requireMarker(hostLog, 'STASHROUTE_QA_BARITONE_HANDOFF_SERVER_PASS')
             } else if (scenario == 'jei') {
                 requireMarker(guestLog, 'STASHROUTE_QA_JEI_PASS')
+            } else if (scenario == 'jecharacters') {
+                requireMarker(guestLog, 'STASHROUTE_QA_JECHARACTERS_PASS')
             } else if (scenario == 'category') {
                 requireMarker(guestLog, 'STASHROUTE_QA_CATEGORY_PASS')
                 requireMarker(hostLog, 'STASHROUTE_QA_CATEGORY_SERVER_PASS')
                 requireMarker(guestLog, 'ube=ubesdelight:')
                 requireMarker(hostLog, 'ube=ubesdelight:')
+            } else if (scenario == 'batch-resume') {
+                requireMarker(guestLog, 'STASHROUTE_QA_BATCH_RESUME_PASS')
             } else if (scenario == 'markers') {
                 requireMarker(guestLog, 'STASHROUTE_QA_MARKER_PASS')
                 requireMarker(hostLog, 'STASHROUTE_QA_MARKER_SERVER_PASS')

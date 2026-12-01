@@ -42,11 +42,13 @@ while (($#)); do
         --baritone) baritone=${2:?expected a Fabric Baritone jar}; set_scenario baritone; shift 2 ;;
         --baritone-jar) baritone=${2:?expected a Fabric Baritone jar}; shift 2 ;;
         --jei) set_scenario jei "${2:?expected Fabric JEI jar}"; shift 2 ;;
+        --jecharacters) set_scenario jecharacters "${2:?expected Fabric JECharacters jar}"; shift 2 ;;
         --markers) set_scenario markers; shift ;;
+        --batch-resume) set_scenario batch-resume; shift ;;
         --pack) set_scenario pack "${2:?expected Quick Shulker jar}"; shift 2 ;;
         --cookery) set_scenario cookery "${2:?expected Fabric Cookery jar}"; shift 2 ;;
         --category) set_scenario category "${2:?expected Farmers Delight jar}" "${3:?expected Ubes Delight jar}"; shift 3 ;;
-        *) printf 'Usage: bash %s [--jar finished.jar --baritone-jar baritone.jar] [--loopback] [--xaero world-map.jar minimap.jar xaeroplus.jar | --baritone baritone.jar | --jei jei.jar | --markers | --pack quickshulker.jar | --cookery cookery.jar | --category farmers-delight.jar ubes-delight.jar] [--prepare-only]\n' "$0" >&2; exit 2 ;;
+        *) printf 'Usage: bash %s [--jar finished.jar --baritone-jar baritone.jar] [--loopback] [--xaero world-map.jar minimap.jar xaeroplus.jar | --baritone baritone.jar | --jei jei.jar | --jecharacters jecharacters.jar | --markers | --batch-resume | --pack quickshulker.jar | --cookery cookery.jar | --category farmers-delight.jar ubes-delight.jar] [--prepare-only]\n' "$0" >&2; exit 2 ;;
     esac
 done
 if [[ -n $jar && ( ! -f $jar || $jar != *.jar || $jar == *-sources.jar ) ]]; then

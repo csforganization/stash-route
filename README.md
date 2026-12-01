@@ -17,12 +17,12 @@ StashRoute（聚合仓储）是 Minecraft Java Edition **26.2 / Fabric** 的纯�
 | Baritone（必需） | [baritone-api-fabric 1.19.0](https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar) |
 | 构建工具 | Gradle **9.5.1**（自带 Wrapper）/ Fabric Loom **1.17.19** |
 
-Baritone 是硬依赖，缺少时 Fabric 会阻止启动。Xaero 地图和 Quick Shulker 是可选兼容项，见下文。
+Baritone 是硬依赖，缺少时 Fabric 会阻止启动。Xaero 地图、Quick Shulker 和通用拼音搜索是可选兼容项，见下文。
 
 ## 安装
 
 1. 准备一个 **26.2 Fabric** 实例，配置 Java 25、Fabric Loader 和 Fabric API，并把上面的 Baritone JAR 放入 `mods`。[Fabric 安装器](https://fabricmc.net/use/installer/)；[Fabric API 26.2 发布](https://modrinth.com/mod/fabric-api/versions?g=26.2&l=fabric)。
-2. 从 [Releases](https://github.com/csforganization/stash-route/releases/tag/v0.5.3) 下载 `stashroute-0.5.3.jar` 并放入 `mods`，不要安装 `*-sources.jar`。升级前先停用旧版 StashRoute，并备份旧 JAR 与 `config/stashroute/`；配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。
+2. 从 [Releases](https://github.com/csforganization/stash-route/releases/tag/v0.5.4) 下载 `stashroute-0.5.4.jar` 并放入 `mods`，不要安装 `*-sources.jar`。升级前先停用旧版 StashRoute，并备份旧 JAR 与 `config/stashroute/`；配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。
 3. 从源码构建时，确认 `java -version` 为 25，在项目根目录运行：
 
    ```sh
@@ -30,6 +30,12 @@ Baritone 是硬依赖，缺少时 Fabric 会阻止启动。Xaero 地图和 Quick
    ```
 
    Windows 使用 `gradlew.bat clean build`。首次构建需要联网下载 Wrapper 和依赖；缓存齐全后可加 `--offline`；只有本地 Baritone JAR 时，可加 `-PbaritoneJar=/绝对路径/baritone-api-fabric-1.19.0.jar`。可安装 JAR 与源码 JAR 位于 `build/libs/`；`./gradlew sourceZip` 会在 `build/distributions/` 生成完整源码包。
+
+## 界面语言与拼音搜索
+
+- 界面跟随 Minecraft 的语言设置，提供简体中文和美式英语。其他未提供翻译的语言默认显示英语；物品名、区域名和自定义名称保留各自的原文。
+- 可选安装 [通用拼音搜索（Just Enough Characters）4.6.9](https://modrinth.com/mod/justenoughcharacters/version/fTpybBSu)。安装后，仓库库存、分类物品和类别搜索可按显示的中文名称输入全拼（如 `tieding`）或首字母（如 `td`），并沿用它的拼音设置。只需装在客户端，不要求 JEI。
+- 未安装、或所装版本的匹配接口不兼容时，仍可按原有名称和注册 ID 搜索。StashRoute 不打包拼音库，也不修改 JEI 的搜索。
 
 ## 快速上手
 
@@ -102,6 +108,7 @@ Baritone 是硬依赖，缺少时 Fabric 会阻止启动。Xaero 地图和 Quick
 从「背包 → 仓库」打开「批量分类」，选择规则后点「开始选箱」：
 
 - 回到世界，对准交互距离内的容器，**潜行 + 右键**选中；再次操作可取消。该次右键不会开箱或使用手上物品。选中时显示紫色描边，双箱只算一个。
+- 普通右键打开容器或工作台时，选箱会暂停；关掉界面后可继续，规则和已选容器不会丢失。
 - 按 **H** 打开预览（需先有草稿）；也可以从仓库面板重新打开当前草稿的预览。
 - 默认「新增 / 取消分类」：未分类容器新增规则，已分类容器取消分类并移除本地缓存。切到「覆盖已有分类」才会替换旧规则；相同规则保持不变。
 - 预览中确认后点「应用」。按 **F10** 退出选箱；应用后可撤销本次会话最近一批，恢复已移除的分类和原有缓存。之后又被修改、已卸载或会丢失新缓存的容器会被跳过。
@@ -149,6 +156,6 @@ StashRoute 只负责给出目标，寻路和执行都由 Baritone 完成：
 ./gradlew sourceZip     # 完整源码包
 ```
 
-`./gradlew clean build` 会运行测试并在 `build/libs/` 下生成可安装的 `stashroute-0.5.3.jar` 和源码 JAR。构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。
+`./gradlew clean build` 会运行测试并在 `build/libs/` 下生成可安装的 `stashroute-0.5.4.jar` 和源码 JAR。构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。
 
 验收记录：[多人验收 26.2](<docs/acceptance-26.2.md>)；设计说明：[StashRoute 设计](<docs/superpowers/specs/2026-11-29-stashroute-design.md>)；发布/收录材料见 [docs/curseforge](<docs/curseforge/README.md>)、[docs/modrinth](<docs/modrinth/README.md>) 与 [docs/mcmod](<docs/mcmod/README.md>)。隔离烟雾测试见 [scripts/qa/README.md](<scripts/qa/README.md>)。

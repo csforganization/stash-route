@@ -29,7 +29,7 @@ final class RegionGeometry {
         String cleanName = name.strip();
         if (cleanName.isEmpty() || cleanName.length() > MAX_NAME_LENGTH
                 || cleanName.codePoints().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("请输入 1–64 字符的区域名称。");
+            throw new InvalidRegion("invalid_name", MAX_NAME_LENGTH);
         }
         int aX = parseCoordinate("X1", x1);
         int aZ = parseCoordinate("Z1", z1);
@@ -44,12 +44,23 @@ final class RegionGeometry {
         try {
             coordinate = Integer.parseInt(value.strip());
         } catch (NumberFormatException ignored) {
-            throw new IllegalArgumentException(field + " 必须是有效的方块整数坐标。");
+            throw new InvalidRegion("invalid_coordinate", field);
         }
         if (!isBlockCoordinate(coordinate)) {
-            throw new IllegalArgumentException(field + " 超出有效范围 [-30000000, 29999999]。");
+            throw new InvalidRegion("coordinate_range", field, MIN_COORDINATE, MAX_COORDINATE);
         }
         return coordinate;
+    }
+
+    static final class InvalidRegion extends IllegalArgumentException {
+        final String key;
+        final Object[] args;
+
+        InvalidRegion(String key, Object... args) {
+            super(key);
+            this.key = key;
+            this.args = args;
+        }
     }
 
     static boolean overlaps(Region a, Region b) {

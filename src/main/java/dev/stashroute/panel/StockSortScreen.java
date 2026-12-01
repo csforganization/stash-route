@@ -15,7 +15,7 @@ final class StockSortScreen extends Screen {
     private int left, top, body, bottom;
 
     StockSortScreen(WarehouseScreen owner, StockSort current) {
-        super(text("sort_title", "Sort warehouse stock", "仓库物品排序"));
+        super(text("sort_title"));
         this.owner = owner;
         this.current = current;
     }
@@ -30,7 +30,7 @@ final class StockSortScreen extends Screen {
         bottom = top + panelHeight;
         for (int i = 0; i < modes.length; i++) {
             StockSort mode = modes[i];
-            var label = mode == current ? text("sort_selected", "✓ %s", "✓ %s", mode.label()) : mode.label();
+            var label = mode == current ? text("sort_selected", mode.label()) : mode.label();
             var choice = addRenderableWidget(Button.builder(label, button -> {
                 if (owner.originalSession()) owner.changeStockSort(mode);
                 onClose();

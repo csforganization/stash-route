@@ -28,6 +28,9 @@ final class LoopbackSmoke {
             var server = world.getServer();
             context.runOnClient(mc -> mc.options.pauseOnLostFocus = false);
             VanillaSmoke.fixture(server);
+            if (signalled("batch-resume")) {
+                server.runCommand("setblock 2 -59 0 minecraft:crafting_table");
+            }
             if (signalled("jei")) {
                 for (int x : new int[] {0, 1}) {
                     server.runCommand("data merge block " + x + " -59 -2 {CustomName:{text:\"" + JeiSmoke.LONG_TITLE + "\"}}");
@@ -85,7 +88,7 @@ final class LoopbackSmoke {
                 PackSmoke.host(context, server, GUEST, 42 - moved);
             } else if (signalled("cookery")) {
                 CookerySmoke.host(context, server, GUEST);
-            } else if (signalled("subject")) {
+            } else if (signalled("subject") && !signalled("jecharacters") && !signalled("batch-resume")) {
                 TransferSmoke.host(context, server, GUEST);
                 TravelSmoke.host(context, server, GUEST);
             }
@@ -133,6 +136,12 @@ final class LoopbackSmoke {
                 PackSmoke.guest(context);
             } else if (signalled("cookery")) {
                 CookerySmoke.guest(context);
+            } else if (signalled("batch-resume")) {
+                VanillaSmoke.closeToWorld(context);
+                MarkerSmoke.exerciseBatchResume(context, 42 - moved);
+            } else if (signalled("jecharacters")) {
+                VanillaSmoke.closeToWorld(context);
+                context.runOnClient(mc -> checkPinyin());
             } else if (withMod) {
                 TransferSmoke.guest(context);
                 TravelSmoke.guest(context);
@@ -147,6 +156,29 @@ final class LoopbackSmoke {
         context.waitFor(mc -> mc.level == null && mc.getConnection() == null, 100);
         context.setScreen(TitleScreen::new);
         System.out.println("STASHROUTE_QA_LOOPBACK_CLIENT_PASS address=" + ADDRESS + " rows=6 total=42 moved=" + moved);
+    }
+
+    private static void checkPinyin() {
+        var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
+        String version = loader.getModContainer("jecharacters").orElseThrow().getMetadata().getVersion().getFriendlyString();
+        if (!version.equals("4.6.9") || loader.isModLoaded("jei")) {
+            throw new AssertionError("expected JECharacters 4.6.9 without JEI (got " + version + ")");
+        }
+        try {
+            Class<?> type = Class.forName("dev.stashroute.client.SearchQuery");
+            var constructor = type.getConstructor(String.class);
+            var matches = type.getMethod("matches", String.class, String[].class);
+            for (String term : new String[] {"tie ding", "tieding", "td", "铁锭", "minecraft: td"}) {
+                var query = constructor.newInstance(term);
+                if (!(boolean) matches.invoke(query, "minecraft:iron_ingot", new String[] {"铁锭"})
+                        || (boolean) matches.invoke(query, "minecraft:gold_ingot", new String[] {"金锭"})) {
+                    throw new AssertionError("Unexpected pinyin search result for " + term);
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Could not call StashRoute's actual search matcher", e);
+        }
+        System.out.println("STASHROUTE_QA_JECHARACTERS_PASS version=" + version + " jei=false");
     }
 
     private static Path handshake(String filename) {

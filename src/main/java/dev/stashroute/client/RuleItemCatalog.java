@@ -3,7 +3,6 @@ package dev.stashroute.client;
 import dev.stashroute.storage.Rule;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -26,18 +25,18 @@ final class RuleItemCatalog {
         entries.clear();
         icons.filter(icon -> !icon.isEmpty()).forEachOrdered(icon -> {
             Identifier id = BuiltInRegistries.ITEM.getKey(icon.getItem());
-            entries.computeIfAbsent(id, key -> new Entry(key, icon, icon.getHoverName().getString().toLowerCase(Locale.ROOT)));
+            entries.computeIfAbsent(id, key -> new Entry(key, icon, icon.getHoverName().getString()));
         });
     }
 
     List<Entry> search(String query, boolean selectedOnly) {
-        String[] terms = query.strip().toLowerCase(Locale.ROOT).split("(?U)\\s+");
+        var search = new SearchQuery(query);
         // Missing saved IDs have no real stack. Show placeholders only in the selected-items view.
         Stream<Entry> source = selectedOnly ? selected.stream().sorted().map(id -> {
             Entry entry = entries.get(id);
             return entry == null ? new Entry(id, ItemStack.EMPTY, "") : entry;
         }) : entries.values().stream();
-        return source.filter(entry -> entry.matches(terms)).toList();
+        return source.filter(entry -> search.matches(entry.id().toString(), entry.name())).toList();
     }
 
     boolean isSelected(Identifier id) { return selected.contains(id); }
@@ -53,13 +52,5 @@ final class RuleItemCatalog {
         return Optional.of(new Rule(mode, mode == Rule.Mode.STACK_SIZE ? Set.of() : selected, size));
     }
 
-    record Entry(Identifier id, ItemStack icon, String normalizedName) {
-        private boolean matches(String[] terms) {
-            String key = id.toString();
-            for (String term : terms) {
-                if (!key.contains(term) && !normalizedName.contains(term)) return false;
-            }
-            return true;
-        }
-    }
+    record Entry(Identifier id, ItemStack icon, String name) {}
 }

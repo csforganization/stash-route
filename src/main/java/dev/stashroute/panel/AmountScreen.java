@@ -30,8 +30,8 @@ final class AmountScreen extends Screen {
     AmountScreen(WarehouseScreen owner, Target target, ItemIdentity item, long maximum, long initial,
                  LongPredicate apply, Runnable remove) {
         super(target.direction() == Direction.DEPOSIT
-                ? text("deposit_amount", "Deposit amount", "存入数量")
-                : text("withdraw_amount", "Withdraw amount", "取出数量"));
+                ? text("deposit_amount")
+                : text("withdraw_amount"));
         this.owner = owner;
         this.item = item.stack();
         this.maximum = maximum;
@@ -45,7 +45,7 @@ final class AmountScreen extends Screen {
         body = Math.min(272, width - 24);
         left = (width - body) / 2;
         top = Math.max(5, (height - 126) / 2);
-        amount = new EditBox(font, left, top + 57, body - 49, 20, text("amount", "Amount", "数量"));
+        amount = new EditBox(font, left, top + 57, body - 49, 20, text("amount"));
         amount.setMaxLength(19);
         amount.setValue(value);
         amount.setHighlightPos(0);
@@ -54,13 +54,13 @@ final class AmountScreen extends Screen {
             notice = null;
         });
         addRenderableWidget(amount);
-        addRenderableWidget(Button.builder(text("maximum", "Max", "最大"), b -> amount.setValue(Long.toString(maximum)))
+        addRenderableWidget(Button.builder(text("maximum"), b -> amount.setValue(Long.toString(maximum)))
                 .bounds(left + body - 45, top + 57, 45, 20).build());
         int baseWidth = (body - (existing ? 8 : 4)) / (existing ? 3 : 2);
-        addRenderableWidget(Button.builder(text("apply", "Confirm", "确定"), b -> submit())
+        addRenderableWidget(Button.builder(text("apply"), b -> submit())
                 .bounds(left, top + 101, baseWidth, 20).build());
         if (existing) {
-            addRenderableWidget(Button.builder(text("remove", "Remove", "移除"), b -> {
+            addRenderableWidget(Button.builder(text("remove"), b -> {
                 remove.run();
                 onClose();
             }).bounds(left + baseWidth + 4, top + 101, baseWidth, 20).build());
@@ -73,11 +73,11 @@ final class AmountScreen extends Screen {
     private void submit() {
         long count = SelectionQueue.parseAmount(value, maximum);
         if (count == 0) {
-            notice = text("invalid_amount", "Enter a whole number from 1 to %s.", "请输入 1 至 %s 的整数。", maximum);
+            notice = text("invalid_amount", maximum);
         } else if (apply.test(count)) {
             onClose();
         } else {
-            notice = text("amount_stale", "Source changed; return and select again.", "来源已变化，请返回并重新选择。");
+            notice = text("amount_stale");
         }
     }
 
@@ -95,7 +95,7 @@ final class AmountScreen extends Screen {
         g.centeredText(font, title, width / 2, top + 5, WarehouseScreen.INK);
         g.item(item, left + 2, top + 21);
         g.text(font, PanelText.fit(font, item.getHoverName(), body - 22), left + 22, top + 25, WarehouseScreen.INK, false);
-        g.text(font, PanelText.fit(font, text("range", "Available: %s", "可选数量：%s", maximum), body),
+        g.text(font, PanelText.fit(font, text("range", maximum), body),
                 left, top + 43, WarehouseScreen.MUTED, false);
         if (notice != null) g.text(font, PanelText.fit(font, notice, body), left, top + 84, WarehouseScreen.AMBER, false);
         super.extractRenderState(g, mouseX, mouseY, delta);

@@ -76,10 +76,14 @@ final class BatchClassificationClient {
                 }));
     }
 
+    private boolean eligiblePlayer() {
+        var player = client.player;
+        return player != null && player.isAlive() && !player.isSpectator();
+    }
+
     private boolean idleInventory() {
         var player = client.player;
-        return player != null && player.isAlive() && !player.isSpectator()
-                && player.containerMenu == player.inventoryMenu && player.inventoryMenu.getCarried().isEmpty();
+        return eligiblePlayer() && player.containerMenu == player.inventoryMenu && player.inventoryMenu.getCarried().isEmpty();
     }
 
     private boolean current(Binding binding) {
@@ -89,8 +93,13 @@ final class BatchClassificationClient {
                 && binding.player() == client.player;
     }
 
+    // A menu or a carried stack only pauses selection; it does not invalidate the draft.
+    private boolean validDraft() {
+        return draft != null && current(draftBinding) && !transferActive.getAsBoolean() && eligiblePlayer();
+    }
+
     private boolean canUseDraft() {
-        return draft != null && current(draftBinding) && !transferActive.getAsBoolean() && idleInventory();
+        return validDraft() && idleInventory();
     }
 
     void suspendDraft() {
@@ -131,7 +140,7 @@ final class BatchClassificationClient {
             }
         }
         if (!client.options.keyUse.isDown()) selectHeld = false;
-        if (draft != null && !canUseDraft()) suspendDraft();
+        if (draft != null && !validDraft()) suspendDraft();
         if (undo != null && !current(undoBinding)) {
             undo = null;
             undoBinding = null;

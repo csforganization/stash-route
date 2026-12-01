@@ -1,11 +1,10 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.client.SearchQuery;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.MatchResult;
-import java.util.regex.Pattern;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -13,7 +12,6 @@ import net.minecraft.world.item.ItemStack;
 
 /** Component-exact cache aggregation. Inputs contain one slot list per classified logical container. */
 public final class WarehouseCatalog {
-    private static final Pattern SEARCH_TERM = Pattern.compile("\\S+", Pattern.UNICODE_CHARACTER_CLASS);
     private final Map<ItemIdentity, Long> totals;
     private final List<Entry> entries;
     private final int scanned;
@@ -60,10 +58,9 @@ public final class WarehouseCatalog {
 
     /** A view over the aggregate: every term must match a name or the registry ID. */
     List<Entry> search(String query) {
-        List<String> terms = SEARCH_TERM.matcher(query.toLowerCase(Locale.ROOT)).results()
-                .map(MatchResult::group).toList();
-        if (terms.isEmpty()) return entries;
-        return entries.stream().filter(entry -> matches(entry.stack(), terms)).toList();
+        var search = new SearchQuery(query);
+        if (search.isEmpty()) return entries;
+        return entries.stream().filter(entry -> matches(entry.stack(), search)).toList();
     }
 
     List<Entry> view(String query, StockSort order, Locale locale) {
@@ -74,15 +71,12 @@ public final class WarehouseCatalog {
         return order.order(search(query), locale, creativeRanks);
     }
 
-    private static boolean matches(ItemStack stack, List<String> terms) {
+    private static boolean matches(ItemStack stack, SearchQuery query) {
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-        String hoverName = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
+        String hoverName = stack.getHoverName().getString();
         Component itemName = stack.get(DataComponents.ITEM_NAME);
-        String baseName = itemName == null ? "" : itemName.getString().toLowerCase(Locale.ROOT);
-        for (String term : terms) {
-            if (!id.contains(term) && !hoverName.contains(term) && !baseName.contains(term)) return false;
-        }
-        return true;
+        String baseName = itemName == null ? "" : itemName.getString();
+        return query.matches(id, hoverName, baseName);
     }
 
     int scanned() {

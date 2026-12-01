@@ -311,7 +311,7 @@ final class BaritoneSmoke {
 
     private static void createWarehouse(ClientGameTestContext ctx) {
         ctx.getInput().pressKey(GLFW.GLFW_KEY_F9);
-        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().equals("新建区域"), "new warehouse region");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.new");
         ctx.runOnClient(mc -> {
             var fields = mc.gui.screen().children().stream().filter(EditBox.class::isInstance)
                     .map(EditBox.class::cast).toList();
@@ -319,7 +319,7 @@ final class BaritoneSmoke {
             var values = List.of("QA long aisle", "0", "-96", "15", "31");
             for (int i = 0; i < fields.size(); i++) fields.get(i).setValue(values.get(i));
         });
-        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().equals("保存"), "save warehouse region");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.save");
         VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().startsWith("QA long aisle"), "saved QA warehouse region");
         VanillaSmoke.closeToWorld(ctx);
     }

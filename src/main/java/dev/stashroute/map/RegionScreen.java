@@ -39,7 +39,7 @@ public final class RegionScreen extends Screen {
     private Mode mode = Mode.LIST;
     private Region editing;
     private Draft draft;
-    private String error = "";
+    private Component error;
     private int page;
     private int pageCount;
     private int left;
@@ -57,7 +57,7 @@ public final class RegionScreen extends Screen {
 
     private RegionScreen(Screen parent, WarehouseStore.Bucket bucket, RegionGeometry.Corner initial,
                          BooleanSupplier inScope) {
-        super(Component.literal("仓库区域"));
+        super(text("title"));
         this.parent = parent;
         this.bucket = Objects.requireNonNull(bucket, "bucket");
         this.initial = initial;
@@ -98,61 +98,61 @@ public final class RegionScreen extends Screen {
         int end = Math.min(regions.size(), first + pageSize);
         for (int i = first; i < end; i++) {
             Region region = regions.get(i);
-            Button row = button(region.name() + "  ·  " + coordinates(region), left,
+            Button row = button(Component.literal(region.name() + "  ·  " + coordinates(region)), left,
                 top + 48 + (i - first) * ROW, bodyWidth, () -> edit(region));
             row.setTooltip(Tooltip.create(Component.literal(region.name() + "\n" + coordinates(region))));
         }
         int navY = top + 23;
         int navWidth = Math.min(44, bodyWidth / 4);
-        button("‹", left, navY, navWidth, () -> changePage(-1)).active = page > 0;
-        button("›", left + bodyWidth - navWidth, navY, navWidth, () -> changePage(1)).active = page + 1 < pageCount;
+        button(Component.literal("‹"), left, navY, navWidth, () -> changePage(-1)).active = page > 0;
+        button(Component.literal("›"), left + bodyWidth - navWidth, navY, navWidth, () -> changePage(1)).active = page + 1 < pageCount;
         int footer = top + 53 + pageSize * ROW;
-        pair("新建区域", this::create, "返回", this::onClose, footer);
+        pair(text("new"), this::create, Component.translatable("gui.back"), this::onClose, footer);
     }
 
     private void initEditor() {
         top = Math.max(6, (height - 172) / 2);
-        EditBox name = input(0, "名称", left, top + 40, bodyWidth, RegionGeometry.MAX_NAME_LENGTH);
+        EditBox name = input(0, text("name"), left, top + 40, bodyWidth, RegionGeometry.MAX_NAME_LENGTH);
         int labelWidth = Math.min(22, bodyWidth / 9);
         int half = (bodyWidth - 6) / 2;
-        input(1, "X1", left + labelWidth, top + 69, half - labelWidth, 16);
-        input(2, "Z1", left + half + 6 + labelWidth, top + 69, half - labelWidth, 16);
-        input(3, "X2", left + labelWidth, top + 96, half - labelWidth, 16);
-        input(4, "Z2", left + half + 6 + labelWidth, top + 96, half - labelWidth, 16);
+        input(1, Component.literal("X1"), left + labelWidth, top + 69, half - labelWidth, 16);
+        input(2, Component.literal("Z1"), left + half + 6 + labelWidth, top + 69, half - labelWidth, 16);
+        input(3, Component.literal("X2"), left + labelWidth, top + 96, half - labelWidth, 16);
+        input(4, Component.literal("Z2"), left + half + 6 + labelWidth, top + 96, half - labelWidth, 16);
         if (editing == null) {
-            pair("保存", this::save, "返回列表", this::list, top + 141);
+            pair(text("save"), this::save, text("back_to_list"), this::list, top + 141);
         } else {
             int third = (bodyWidth - 12) / 3;
-            button("保存", left, top + 141, third, this::save);
-            button("删除…", left + third + 6, top + 141, third, this::confirmDelete);
-            button("返回列表", left + 2 * (third + 6), top + 141, third, this::list);
+            button(text("save"), left, top + 141, third, this::save);
+            button(text("delete"), left + third + 6, top + 141, third, this::confirmDelete);
+            button(text("back_to_list"), left + 2 * (third + 6), top + 141, third, this::list);
         }
         setInitialFocus(name);
     }
 
     private void initDelete() {
         top = Math.max(6, (height - 94) / 2);
-        pair("确认删除", this::delete, "取消", () -> {
+        pair(text("confirm_delete"), this::delete, Component.translatable("gui.cancel"), () -> {
             mode = Mode.EDIT;
-            error = "";
+            error = null;
             refresh();
         }, top + 66);
     }
 
-    private EditBox input(int index, String label, int x, int y, int boxWidth, int maxLength) {
-        EditBox input = new EditBox(font, x, y, boxWidth, BUTTON_HEIGHT, Component.literal(label));
+    private EditBox input(int index, Component label, int x, int y, int boxWidth, int maxLength) {
+        EditBox input = new EditBox(font, x, y, boxWidth, BUTTON_HEIGHT, label);
         input.setMaxLength(maxLength);
         input.setValue(draft.values[index]);
         input.setResponder(value -> draft.values[index] = value);
         return addRenderableWidget(input);
     }
 
-    private Button button(String label, int x, int y, int buttonWidth, Runnable action) {
-        return addRenderableWidget(Button.builder(Component.literal(label), ignored -> action.run())
+    private Button button(Component label, int x, int y, int buttonWidth, Runnable action) {
+        return addRenderableWidget(Button.builder(label, ignored -> action.run())
             .bounds(x, y, buttonWidth, BUTTON_HEIGHT).build());
     }
 
-    private void pair(String first, Runnable firstAction, String second, Runnable secondAction, int y) {
+    private void pair(Component first, Runnable firstAction, Component second, Runnable secondAction, int y) {
         int half = (bodyWidth - 6) / 2;
         button(first, left, y, half, firstAction);
         button(second, left + half + 6, y, half, secondAction);
@@ -171,7 +171,7 @@ public final class RegionScreen extends Screen {
         editing = null;
         draft = new Draft("", initial.x(), initial.z(), initial.x(), initial.z());
         mode = Mode.EDIT;
-        error = "";
+        error = null;
         refresh();
     }
 
@@ -179,7 +179,7 @@ public final class RegionScreen extends Screen {
         editing = region;
         draft = new Draft(region.id(), region.name(), region.minX(), region.minZ(), region.maxX(), region.maxZ());
         mode = Mode.EDIT;
-        error = "";
+        error = null;
         refresh();
     }
 
@@ -187,13 +187,13 @@ public final class RegionScreen extends Screen {
         mode = Mode.LIST;
         editing = null;
         draft = null;
-        error = "";
+        error = null;
         refresh();
     }
 
     private void confirmDelete() {
         mode = Mode.DELETE;
-        error = "";
+        error = null;
         refresh();
     }
 
@@ -204,11 +204,11 @@ public final class RegionScreen extends Screen {
 
     private boolean canChange() {
         if (!sessionValid()) {
-            error = "世界或维度已变化；没有写入。";
+            error = text("session_changed");
             return false;
         }
         if (editing != null && bucket.regions().stream().noneMatch(editing::equals)) {
-            error = "此区域已更新或删除，请返回列表。";
+            error = text("region_changed");
             return false;
         }
         return true;
@@ -220,8 +220,8 @@ public final class RegionScreen extends Screen {
         Region region;
         try {
             region = RegionGeometry.parse(draft.id, value[0], value[1], value[2], value[3], value[4]);
-        } catch (IllegalArgumentException invalid) {
-            error = invalid.getMessage();
+        } catch (RegionGeometry.InvalidRegion invalid) {
+            error = text(invalid.key, invalid.args);
             return;
         }
         bucket.putRegion(region);
@@ -241,7 +241,7 @@ public final class RegionScreen extends Screen {
             bucket.requestFlush();
         } catch (RuntimeException ex) {
             LOGGER.log(System.Logger.Level.WARNING, "Could not queue warehouse region save", ex);
-            error = "无法安排保存；区域修改可能仅在本次会话中有效。";
+            error = text("save_failed");
         }
     }
 
@@ -256,7 +256,7 @@ public final class RegionScreen extends Screen {
             if (minecraft.gui.screen() == this) minecraft.gui.setScreen(null);
         } else if (mode == Mode.DELETE) {
             mode = Mode.EDIT;
-            error = "";
+            error = null;
             refresh();
         } else if (mode == Mode.EDIT) {
             list();
@@ -275,22 +275,22 @@ public final class RegionScreen extends Screen {
         graphics.fill(0, 0, width, height, 0xD0141921);
         graphics.fill(left - 4, top - 4, left + bodyWidth + 4, height - top + 4, 0xFF1F2834);
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        String heading = switch (mode) {
-            case LIST -> "仓库区域 · 当前维度";
-            case EDIT -> editing == null ? "新建仓库区域" : "编辑仓库区域";
-            case DELETE -> "删除仓库区域？";
+        Component heading = switch (mode) {
+            case LIST -> text("current_dimension");
+            case EDIT -> editing == null ? text("create_title") : text("edit_title");
+            case DELETE -> text("delete_title");
         };
         graphics.centeredText(font, heading, width / 2, top, TEXT);
         switch (mode) {
             case LIST -> {
                 graphics.centeredText(font, (page + 1) + " / " + pageCount, width / 2, top + 29, MUTED);
                 if (bucket.regions().isEmpty()) {
-                    graphics.centeredText(font, "当前维度还没有仓库区域。", width / 2, top + 52, MUTED);
+                    graphics.centeredText(font, text("empty"), width / 2, top + 52, MUTED);
                 }
             }
             case EDIT -> {
-                graphics.centeredText(font, "矩形包含两个角所在方块；允许区域重叠。", width / 2, top + 15, MUTED);
-                graphics.text(font, "名称", left, top + 29, MUTED, false);
+                centeredWrapped(graphics, text("bounds_hint"), top + 11, 2, MUTED);
+                graphics.text(font, text("name"), left, top + 29, MUTED, false);
                 int right = left + (bodyWidth - 6) / 2 + 6;
                 graphics.text(font, "X1", left, top + 75, TEXT, false);
                 graphics.text(font, "Z1", right, top + 75, TEXT, false);
@@ -299,17 +299,28 @@ public final class RegionScreen extends Screen {
             }
             case DELETE -> {
                 graphics.centeredText(font, editing.name(), width / 2, top + 18, TEXT);
-                graphics.centeredText(font, "只删除区域边界，不会取消分类或清空缓存。", width / 2, top + 34, MUTED);
+                centeredWrapped(graphics, text("delete_hint"), top + 30, 2, MUTED);
             }
         }
-        if (!error.isEmpty()) {
+        if (error != null) {
             int errorY = switch (mode) {
-                case LIST -> Math.max(top + 8, height - 13);
+                case LIST -> Math.max(top + 8, height - 22);
                 case EDIT -> top + 122;
                 case DELETE -> top + 48;
             };
-            graphics.centeredText(font, error, width / 2, errorY, ERROR);
+            centeredWrapped(graphics, error, errorY, 2, ERROR);
         }
+    }
+
+    private void centeredWrapped(GuiGraphicsExtractor graphics, Component label, int y, int maxLines, int color) {
+        for (var line : font.split(label, bodyWidth).stream().limit(maxLines).toList()) {
+            graphics.centeredText(font, line, width / 2, y, color);
+            y += font.lineHeight;
+        }
+    }
+
+    private static Component text(String key, Object... args) {
+        return Component.translatable("stashroute.region." + key, args);
     }
 
     private static String coordinates(Region region) {

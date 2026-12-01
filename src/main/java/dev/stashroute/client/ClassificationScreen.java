@@ -190,29 +190,20 @@ final class ClassificationScreen extends Screen {
     }
 
     private List<PickerEntry> searchCategories(PickerState state) {
-        String[] terms = state.query.strip().toLowerCase(Locale.ROOT).split("(?U)\\s+");
+        var search = new SearchQuery(state.query);
         List<PickerEntry> matches = new ArrayList<>();
         // Missing saved categories are shown first in both views. They can be removed, not added back.
         selectedCategoryIds.stream().filter(id -> !categoryEntries.containsKey(id)).sorted().forEach(id -> {
             var label = Component.translatable("stashroute.classify.unavailable_category", id.toString());
-            if (matchesCategory(id, label, terms)) matches.add(new PickerEntry(id, ItemStack.EMPTY, label, -1));
+            if (search.matches(id.toString(), label.getString())) matches.add(new PickerEntry(id, ItemStack.EMPTY, label, -1));
         });
         for (var category : categoryEntries.values()) {
             if ((!state.selectedOnly || selectedCategoryIds.contains(category.id())) &&
-                    matchesCategory(category.id(), category.name(), terms)) {
+                    search.matches(category.id().toString(), category.name().getString())) {
                 matches.add(new PickerEntry(category.id(), category.icon(), category.name(), category.itemCount()));
             }
         }
         return matches;
-    }
-
-    private static boolean matchesCategory(Identifier id, Component label, String[] terms) {
-        String name = label.getString().toLowerCase(Locale.ROOT);
-        String key = id.toString();
-        for (String term : terms) {
-            if (!name.contains(term) && !key.contains(term)) return false;
-        }
-        return true;
     }
 
     private int pageCount() {

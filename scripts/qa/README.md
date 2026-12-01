@@ -7,13 +7,15 @@ Use an existing Java 25 toolchain and a **prewarmed Gradle/Loom cache** (Gradle 
 bash scripts/qa/run-smoke.sh
 
 # Two actual Minecraft processes over private loopback TCP; only the guest loads StashRoute
-jar=build/libs/stashroute-0.5.3.jar
+jar=build/libs/stashroute-0.5.4.jar
 baritone=/path/to/baritone-api-fabric-1.19.0.jar
 bash scripts/qa/run-smoke.sh --loopback --jar "$jar" --baritone-jar "$baritone"
 
 # Run integration scenarios independently with the exact 26.2 Fabric dependencies
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --markers
+bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --batch-resume
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --jei /path/to/jei-26.2-fabric-30.48.0.244.jar
+bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --jecharacters /path/to/jecharacters-26.1.2-fabric-4.6.9.jar
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --category /path/to/farmers-delight.jar /path/to/ubes-delight.jar
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone "$baritone"
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" \
@@ -31,7 +33,9 @@ Every command stages a fresh `/tmp/stashroute-qa-*`; Gradle runs offline without
 - The same guest visits an Overworld barrel and a Nether barrel at identical coordinates. The Nether initially shows no stock; scanning gives `9`, and returning to the Overworld shows the retained `11` without reopening. The guest then Starts beyond interaction range and walks on a short flat aisle. The host verifies movement, `11/11` withdrawn, the Nether's `9` untouched, and that the tested aisle's floor and air blocks did not change.
 - Loopback also queues two consecutive compatible deposits for the same barrel. The host verifies iron `12`, gold `3`, and one increment of vanilla `OPEN_BARREL`.
 - `--jei` checks the ingredient overlay's actual mouse hit region, including a compact six-row chest with a long custom title, and clicks the warehouse and classification buttons. It searches, hovers over, and selects a real item; the native tooltip text appears only while hovering. `--category` checks actual vanilla tabs and the supplied Ube's Delight tab, persisted selection, accepted and rejected deposits, and a withdrawal of an excluded item. For this content scenario only, both processes load the supplied content mods; the host still does not load StashRoute.
+- `--jecharacters` checks that a 26.2 Fabric guest can use the actual JECharacters 4.6.9 matcher for full pinyin, initials, literal names, and mixed ID/name terms, without JEI. It exercises StashRoute’s shared matcher, not text entry in each of the three screens.
 - `--markers` types search queries in the actual warehouse screen, verifies a hidden selection stays queued, and withdraws from a loaded loose barrel while excluding a double chest with just one half in a warehouse region. It also inspects screenshots of the aimed card and world marker, including F1, an occluding wall, and unclassification. The host verifies that the excluded double chest stock is unchanged.
+- `--batch-resume` uses actual chest, crafting, and inventory screens to verify that closing them restores the batch selection. It then applies that same draft and checks the changed classification, and confirms that F10 still cancels a draft.
 - `--baritone` runs a stepped route, checks server stock, block integrity and the exact number of vanilla opens, then tests F8, settings persistence, and takeover by a separate Baritone task. In this environment, gameplay markers can all be present before the guest exits with JVM status 248 (a cached-world worker remains alive after main). The same shutdown failure was reproduced with only the official Baritone and no StashRoute. The runner deliberately reports that exit as a failure; read both game logs and `guest/jvm.log` to distinguish it from a failed gameplay assertion.
 - With caller-supplied `--xaero` binaries, the two-process TCP fixture loads the three exact versions only in the guest. The guest uses the actual World Map buttons to pick two corners, saves and deletes the region, and checks the overlay registration. The host separately checks that the map operations did not change stock. This check does not measure minimap pixels. It does not download or extract dependencies from a launcher profile.
 
