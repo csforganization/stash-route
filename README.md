@@ -1,4 +1,4 @@
-<img src="src/main/resources/assets/stashroute/icon.png" width="96" align="right" alt="聚合仓储图标">
+<img src="docs/images/banner-readme.png" alt="StashRoute（聚合仓储）：Minecraft 26.2 / Fabric 客户端仓库管理模组">
 
 # StashRoute（聚合仓储）
 
