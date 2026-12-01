@@ -19,7 +19,7 @@ import net.minecraft.world.item.component.ItemContainerContents;
 
 /** One confirmed warehouse visit and one confirmed portable-menu visit per group of reserved slots. */
 public final class PackWorkflow {
-    private enum Leg { NEXT, TAKE_STOCK, FILL_BOX, TAKE_BOX, DEPOSIT, RETURN }
+    enum Leg { NEXT, TAKE_STOCK, FILL_BOX, TAKE_BOX, DEPOSIT, RETURN }
     private record Chunk(int order, PortableShulker.Task task) {}
     public record Summary(boolean packing, long moved, long requested, int staged, TransferController.Reason reason) {}
 
@@ -132,7 +132,13 @@ public final class PackWorkflow {
         else if (!client.isWindowActive()) stop(TransferController.Reason.FOCUS_LOST);
         else if (!validScope()) stop(TransferController.Reason.SCOPE_CHANGED);
         if (warehouse.status().active() || portable.active()) return;
-        if (stop != null) { finish(stop); return; }
+        if (stop != null) {
+            // The last in-flight destination click can still be confirmed after cancellation.
+            // A leg waiting to open has not started, and the preceding leg was already counted.
+            if (waitingLeg == null) creditSettledLeg();
+            finish(stop);
+            return;
+        }
         if (client.gui.screen() != null || player.containerMenu != player.inventoryMenu || !player.inventoryMenu.getCarried().isEmpty()) {
             // Preserve the portable failure reason if its open had already failed.
             var result = portable.result();
@@ -224,7 +230,7 @@ public final class PackWorkflow {
 
     private void boxFilled() {
         var result = portable.result();
-        if (result != null) moved += result.moved();
+        creditSettledLeg();
         if (!acceptBoxResult(result)) return;
         if (!stagesEmpty(tasks)) { finish(TransferController.Reason.CONTAINER_FULL); return; }
         leg = Leg.NEXT;
@@ -272,12 +278,12 @@ public final class PackWorkflow {
 
     private void deposited() {
         var results = warehouse.results();
+        moved += confirmedFinalMoves(leg, null, results);
         if (results.size() != tasks.size() || !liveBoxes()) { finish(TransferController.Reason.SOURCE_CHANGED); return; }
         var returns = new ArrayList<PortableShulker.Task>();
         for (int i = 0; i < tasks.size(); i++) {
             var task = tasks.get(i);
             var result = results.get(i);
-            moved += result.confirmed();
             if (!safeWarehouse(result.reason())) { finish(result.reason()); return; }
             int residue = task.amount() - (int) result.confirmed();
             if (!exactStage(task, residue)) { finish(TransferController.Reason.SOURCE_CHANGED); return; }
@@ -290,6 +296,19 @@ public final class PackWorkflow {
         if (returns.isEmpty()) { leg = Leg.NEXT; return; }
         tasks = List.copyOf(returns);
         portableMove(true, Leg.RETURN);
+    }
+
+    private void creditSettledLeg() {
+        moved += confirmedFinalMoves(leg, leg == Leg.FILL_BOX ? portable.result() : null,
+                leg == Leg.DEPOSIT ? warehouse.results() : List.of());
+    }
+
+    static long confirmedFinalMoves(Leg leg, PortableShulker.Result box, List<TransferController.OrderResult> deposited) {
+        return switch (leg) {
+            case FILL_BOX -> box == null ? 0 : box.moved();
+            case DEPOSIT -> deposited.stream().mapToLong(TransferController.OrderResult::confirmed).sum();
+            default -> 0;
+        };
     }
 
     private void returned() {

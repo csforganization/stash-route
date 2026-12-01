@@ -24,13 +24,14 @@ import dev.stashroute.transfer.PortableShulker;
 import dev.stashroute.transfer.TransferController;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
@@ -38,7 +39,9 @@ import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
@@ -47,8 +50,8 @@ import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.HashedStack;
-import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundSetCursorItemPacket;
@@ -57,6 +60,7 @@ import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -64,10 +68,14 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Wires live Fabric events to four client-only modules. The network remains vanilla. */
 public final class StashRouteClient implements ClientModInitializer {
     private static final System.Logger LOGGER = System.getLogger("StashRoute/categories");
+    private static final Logger TASK_LOG = LoggerFactory.getLogger("StashRoute/tasks");
+    private static final SystemToast.SystemToastId NOTICE = new SystemToast.SystemToastId(5500L);
     private static StashRouteClient instance;
     private Minecraft client;
     private WarehouseSession session;
@@ -81,7 +89,7 @@ public final class StashRouteClient implements ClientModInitializer {
     private Set<ContainerKey> startedKeys = Set.of();
     private Region startedRegion;
     private CreativeCategoryCatalog transferCategories = CreativeCategoryCatalog.EMPTY;
-    private TransferController.Status displayed;
+    private TaskFeedback feedback;
     private WarehouseStore.Bucket persistenceWarning;
     private long tick;
 
@@ -105,9 +113,15 @@ public final class StashRouteClient implements ClientModInitializer {
         packing = new PackWorkflow(client, transfer, portable, this::transferScope, () -> transferCategories,
                 () -> session.menus.canOpenAutomatically());
         maps = new XaeroBridge(() -> session.bucket, () -> session.level == null ? null : session.level.dimension());
-        batch = new BatchClassificationClient(client, session, this::active, this::notify);
+        feedback = new TaskFeedback(line -> SystemToast.add(client.gui.toastManager(), NOTICE,
+                Component.literal("StashRoute"), line), line -> TASK_LOG.info("{}", line.getString()));
+        batch = new BatchClassificationClient(client, session, this::active, feedback::notify);
         ClassifiedMarkers.register(() -> session.bucket, () -> session.level, transfer::activeTarget, batch::selectedKeys);
         ContainerHud.register(() -> session.bucket, () -> session.level);
+        HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
+                Identifier.fromNamespaceAndPath("stashroute", "task_progress"), (graphics, delta) -> {
+                    if (client.gui.screen() == null) drawProgress(graphics);
+                });
         cancelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.cancel", GLFW.GLFW_KEY_F8, KeyMapping.Category.INVENTORY));
         regionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.regions", GLFW.GLFW_KEY_F9, KeyMapping.Category.INVENTORY));
         instance = this;
@@ -145,6 +159,7 @@ public final class StashRouteClient implements ClientModInitializer {
         }
         if (screen instanceof ContainerScreen || screen instanceof ShulkerBoxScreen) {
             var vanilla = (AbstractContainerScreen<?>) screen;
+            ScreenEvents.afterExtract(screen).register((s, graphics, x, y, delta) -> drawProgress(graphics));
             var classify = Button.builder(text("stashroute.classify.button"), b -> classify(vanilla)).build();
             var cancel = Button.builder(text("stashroute.cancel"), b -> cancelActive()).build();
             Runnable update = () -> {
@@ -188,7 +203,7 @@ public final class StashRouteClient implements ClientModInitializer {
         var player = client.player;
         if (session.bucket == null || player == null || player.containerMenu != player.inventoryMenu || active()) return;
         if (!player.inventoryMenu.getCarried().isEmpty()) {
-            notify(text("stashroute.clear_cursor"));
+            feedback.notify(text("stashroute.clear_cursor"));
             return;
         }
         var data = new PanelContext(() -> session.bucket, () -> session.bucket, () -> session.activeRegion,
@@ -234,7 +249,7 @@ public final class StashRouteClient implements ClientModInitializer {
     }
 
     private void start(List<TransferOrder> orders, Set<ContainerKey> keys) {
-        if (active()) return;
+        if (!readyToStart()) return;
         var bucket = session.bucket;
         if (bucket == null) return;
         var initial = WarehouseScope.resolve(session.position(), bucket.regions(), session.activeRegion);
@@ -247,19 +262,15 @@ public final class StashRouteClient implements ClientModInitializer {
                         && e.getValue().rule().mode() == Rule.Mode.CATEGORY)
                 ? activeCategories() : CreativeCategoryCatalog.EMPTY;
         if (transfer.start(orders)) {
-            batch.suspendDraft();
-            client.gui.setScreen(null);
-        }
-        else {
-            startedKeys = Set.of();
-            startedRegion = null;
-            transferCategories = CreativeCategoryCatalog.EMPTY;
-            notify(text("stashroute.start_refused"));
+            beginFeedback();
+        } else {
+            clearStarted();
+            feedback.notify(text("stashroute.start_refused"));
         }
     }
 
     private void startScan(RegionScan.Mode mode, Region region) {
-        if (active()) return;
+        if (!readyToStart()) return;
         var bucket = session.bucket;
         if (bucket == null || region == null || !region.equals(WarehouseScope.resolve(session.position(),
                 bucket.regions(), session.activeRegion).region())) return;
@@ -267,12 +278,10 @@ public final class StashRouteClient implements ClientModInitializer {
         startedKeys = RegionScan.targets(region, bucket.entries(), mode);
         transferCategories = CreativeCategoryCatalog.EMPTY;
         if (transfer.startScan()) {
-            batch.suspendDraft();
-            client.gui.setScreen(null);
+            beginFeedback();
         } else {
-            startedKeys = Set.of();
-            startedRegion = null;
-            notify(text("stashroute.scan.refused"));
+            clearStarted();
+            feedback.notify(text("stashroute.scan.refused"));
         }
     }
 
@@ -281,7 +290,7 @@ public final class StashRouteClient implements ClientModInitializer {
     }
 
     private void startPack(PackRequest request, Set<ContainerKey> keys) {
-        if (active() || session.bucket == null) return;
+        if (!readyToStart() || session.bucket == null) return;
         var selected = WarehouseScope.resolve(session.position(), session.bucket.regions(), session.activeRegion);
         if (!selected.active()) return;
         startedRegion = selected.region();
@@ -289,9 +298,23 @@ public final class StashRouteClient implements ClientModInitializer {
         transferCategories = request.intoBox() ? CreativeCategoryCatalog.EMPTY : activeCategories();
         if (!packing.start(request)) {
             clearStarted();
-            notify(text("stashroute.pack.refused"));
+            feedback.notify(text("stashroute.pack.refused"));
             return;
         }
+        beginFeedback();
+    }
+
+    private boolean readyToStart() {
+        if (active()) return false;
+        // A packet callback can complete the previous task before the end-of-tick report.
+        // Consume its result before a successful start resets the controller.
+        report();
+        return true;
+    }
+
+    private void beginFeedback() {
+        feedback.begin();
+        report();
         batch.suspendDraft();
         client.gui.setScreen(null);
     }
@@ -335,7 +358,7 @@ public final class StashRouteClient implements ClientModInitializer {
         maps.tick();
         if (persistenceWarning != session.bucket && session.bucket != null && session.bucket.persistenceFailed()) {
             persistenceWarning = session.bucket;
-            notify(text("stashroute.persistence_warning"));
+            feedback.notify(text("stashroute.persistence_warning"));
         }
         while (regionKey.consumeClick()) if (client.gui.screen() == null) openRegions(null);
         transfer.tick();
@@ -349,67 +372,42 @@ public final class StashRouteClient implements ClientModInitializer {
     private boolean active() { return packing.active() || transfer.status().active(); }
 
     private void report() {
+        if (!feedback.pending()) return;
         var status = transfer.status();
         var packed = packing.takeSummary();
         if (packed != null) {
             clearStarted();
-            displayed = status;
-            notify(Component.translatable("stashroute.pack.result", packed.moved(), packed.requested(),
-                    localized("reason", packed.reason())));
-            if (packed.staged() > 0) notify(Component.translatable("stashroute.pack.staged", packed.staged()));
-            if (status.manualRecovery() || portable.manualRecovery()) notify(text("stashroute.recovery"));
+            feedback.finishPack(packed, status.manualRecovery() || portable.manualRecovery());
             return;
         }
-        if (packing.active()) {
-            if (tick % 10 == 0) client.gui.hud.setOverlayMessage(Component.translatable("stashroute.pack.progress",
-                    packing.moved(), packing.requested(), cancelKey.getTranslatedKeyMessage()), false);
-            return;
+        boolean packingActive = packing.active();
+        var scan = packingActive ? null : transfer.scanStatus().orElse(null);
+        if (packingActive || status.active()) {
+            feedback.update(status, scan, packingActive, packing.moved(), packing.requested(), cancelKey.getTranslatedKeyMessage());
+        } else if (status.phase() == TransferController.Phase.FINISHED) {
+            clearStarted();
+            if (scan != null && session.bucket != null && scan.scanned() > 0) session.bucket.requestFlush();
+            feedback.finishTransfer(status, scan, scan == null ? transfer.results() : List.of());
         }
-        var scan = transfer.scanStatus().orElse(null);
-        if (status.active()) {
-            if (!status.equals(displayed) || tick % 20 == 0) {
-                client.gui.hud.setOverlayMessage(scan == null
-                        ? Component.translatable("stashroute.progress", status.orderIndex(), status.orderCount(), status.confirmed(),
-                                status.requested(), localized("phase", status.phase()), cancelKey.getTranslatedKeyMessage())
-                        : Component.translatable("stashroute.scan.progress", scan.scanned(), scan.total(), scan.failed(),
-                                localized("phase", status.phase()), cancelKey.getTranslatedKeyMessage()), false);
-            }
-        } else if (status.phase() == TransferController.Phase.FINISHED && !status.equals(displayed)) {
-            startedKeys = Set.of();
-            startedRegion = null;
-            transferCategories = CreativeCategoryCatalog.EMPTY;
-            if (scan != null) {
-                if (session.bucket != null && scan.scanned() > 0) session.bucket.requestFlush();
-                for (var failure : scan.failures()) {
-                    var pos = failure.key().first();
-                    client.gui.hud.getChat().addClientSystemMessage(Component.translatable("stashroute.scan.failure",
-                            pos.getX(), pos.getY(), pos.getZ(), localized("reason", failure.reason())));
-                }
-                notify(Component.translatable("stashroute.scan.result", scan.scanned(), scan.failed(), scan.remaining(),
-                        localized("reason", status.reason())));
-                displayed = status;
-                return;
-            }
-            notify(Component.translatable("stashroute.result", localized("reason", status.reason())));
-            for (var result : transfer.results()) {
-                var order = result.order();
-                notify(Component.translatable("stashroute.result_order", localized("direction", order.direction()), order.item().getHoverName(),
-                        result.confirmed(), order.amount(), localized("reason", result.reason())));
-            }
-            if (status.manualRecovery()) notify(text("stashroute.recovery"));
-        }
-        displayed = status;
     }
 
-    private void notify(Component line) {
-        client.gui.hud.getChat().addClientSystemMessage(line);
-        client.gui.hud.setOverlayMessage(line, false);
+    private void drawProgress(GuiGraphicsExtractor graphics) {
+        var progress = feedback.progress();
+        if (progress == null || client.player == null || client.gui.hud.isHidden()) return;
+        int maxTextWidth = graphics.guiWidth() - 28;
+        if (maxTextWidth <= 0 || graphics.guiHeight() < 42) return;
+        var font = client.font;
+        String headline = font.plainSubstrByWidth(progress.headline().getString(), maxTextWidth);
+        String hint = font.plainSubstrByWidth(progress.hint().getString(), maxTextWidth);
+        int width = Math.max(font.width(headline), font.width(hint)) + 14;
+        int x = (graphics.guiWidth() - width) / 2;
+        graphics.fill(x, 8, x + width, 34, 0xe51c2530);
+        graphics.fill(x, 8, x + width, 9, 0xff84c8ff);
+        graphics.centeredText(font, headline, graphics.guiWidth() / 2, 12, 0xfff2f6fb);
+        graphics.centeredText(font, hint, graphics.guiWidth() / 2, 23, 0xffb5c5d8);
     }
 
     private static Component text(String key) { return Component.translatable(key); }
-    private static Component localized(String group, Enum<?> value) {
-        return text("stashroute." + group + "." + value.name().toLowerCase(Locale.ROOT));
-    }
 
     // Mixins only call these with applied inbound packets or observed ordinary game actions.
     private static StashRouteClient on(ClientPacketListener listener) {
