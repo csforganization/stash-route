@@ -1,6 +1,6 @@
 # StashRoute 0.6.6 发布准备
 
-候选版本 **0.6.6**，Minecraft Java **26.2 / Fabric**，Java 25。线上最新 GitHub Release 是 `v0.5.4`；本地 0.6.5 只完成候选准备、未推送，因此本次 0.6.6 更新日志合并记录自 0.5.4 以来的功能，并包含最新性能改进。
+候选版本 **0.6.6**，Minecraft Java **26.2 / Fabric**，Java 25。上一个公开版本为 `v0.5.4`；本地 0.6.5 只完成候选准备、未推送，因此本次 0.6.6 更新日志合并记录自 0.5.4 以来的功能，并包含最新性能改进。
 
 ## 候选产物
 
@@ -24,3 +24,11 @@ JDK 25 下离线 `./gradlew --offline --console=plain build` 成功，242 项 JV
 4. GitHub 和模组平台公开可下载后，按 [MC百科清单](mcmod/submission-checklist.md)提交或更新条目。
 
 **候选阶段状态（2026-12-03）：** 当时 GitHub 远端尚无 `v0.6.6`；CurseForge / Modrinth 上传和 MC 百科提交仍待平台确认，不由本地 Git 操作代替。公开状态以后续 GitHub 和平台页面为准。
+
+## 当前发布状态
+
+- GitHub `main` 已推送，tag `v0.6.6` 指向提交 `754de1e30050765ac7223a8de5c57b9d5901d9c1`。GitHub Release 已正式公开：[StashRoute 0.6.6](https://github.com/csforganization/stash-route/releases/tag/v0.6.6)。JAR 与源码包均已上传；GitHub 资产 API 报告的 JAR SHA-256 与候选一致。
+- Modrinth 匿名公开 API 于 2026-12-03 返回 HTTP 404（此前维护者记录审核中）；不能由此创建公开版本。项目审核后按 Modrinth 清单上传。
+- CurseForge 项目页面/上传需要维护者账号；0.6.6 文件尚未核实或上传。按 CurseForge 清单完成后复核下载哈希。
+- MC 百科依赖公开下载，待 GitHub 与至少一个模组平台的下载可用后提交或更新。
+- 发布时提供的 CurseForge 与 Modrinth 凭证已暴露在对话中，未使用；应先在平台撤销并重签，再考虑任何自动上传。
