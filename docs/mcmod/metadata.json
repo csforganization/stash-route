@@ -8,7 +8,7 @@
   "classId": null,
   "url": null,
   "status": "ready-to-submit",
-  "note": "GitHub release is a valid public source, but reviewers usually expect a reachable CurseForge/Modrinth page; both are currently without a public file, so waiting is safer.",
+  "note": "Before submission, verify the 0.6.5 GitHub Release and public platform links.",
   "summaryZh": "面向 Minecraft 26.2 Fabric 的纯客户端仓库管理：容器分类、区域库存缓存、排队存取，Baritone 带路。",
   "summaryZhShort": "Minecraft 26.2 Fabric 纯客户端仓库管理与自动存取模组。",
   "summaryEn": "Client-side warehouse catalogue and confirmed container transfers for Minecraft 26.2 Fabric, with Baritone navigation.",
@@ -46,7 +46,7 @@
         "name": "Quick Shulker",
         "classId": 4322,
         "url": "https://www.mcmod.cn/class/4322.html",
-        "version": "3.1.0"
+        "version": "3.1.0-26.2"
       },
       {
         "name": "Just Enough Characters",

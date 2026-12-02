@@ -16,14 +16,14 @@
   "icon": "src/main/resources/assets/stashroute/icon.png",
   "repository": "https://github.com/csforganization/stash-route",
   "release": {
-    "displayName": "StashRoute 0.5.4",
-    "file": "build/libs/stashroute-0.5.4.jar",
-    "sha256": "9bf184176e970088cc08991b8586dfb4ca249d953069261fa02ab4d340c05f8d",
+    "displayName": "StashRoute 0.6.5",
+    "file": "build/libs/stashroute-0.6.5.jar",
+    "sha256": "6ae4cf71646f8108b059de13cc0da6223a34c99ecc88d4962ac2e1fddd76ad2c",
     "releaseType": "release",
     "gameVersion": "26.2",
     "modLoader": "Fabric",
     "java": 25,
-    "changelogFile": "changelog-0.5.4.md",
+    "changelogFile": "changelog-0.6.5.md",
     "fileId": null
   },
   "dependencies": {
@@ -40,8 +40,10 @@
     "xaeros-world-map": "1.47.2",
     "xaeros-minimap": "26.6.2",
     "xaeroplus": "2.37.2",
-    "quick-shulker": "3.1.0",
-    "jecharacters": "4.6.9"
+    "quick-shulker": "3.1.0-26.2",
+    "jecharacters": "4.6.9",
+    "modmenu": "20.0.4",
+    "inventoryprofilesnext": "2.3.8"
   },
   "projectUrl": "https://www.curseforge.com/minecraft/mc-mods/stashroute",
   "categories": [

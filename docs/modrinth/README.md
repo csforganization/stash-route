@@ -1,14 +1,15 @@
 # Modrinth 发布材料
 
-StashRoute 发布到 Modrinth 所需的文件（当前待上传版本 **0.5.4**，0.5.2 材料保留作历史），内容与 `docs/curseforge/` 同源，字段按 Modrinth 的模型整理。上传本身需要用维护者的 Modrinth 账号完成。
+StashRoute 发布到 Modrinth 所需的文件（当前待上传版本 **0.6.5**，0.5.2 材料保留作历史），内容与 `docs/curseforge/` 同源，字段按 Modrinth 的模型整理。上传本身需要用维护者的 Modrinth 账号完成。
 
 | 文件 | 用途 |
 | --- | --- |
 | [publishing-checklist.md](publishing-checklist.md) | 逐步创建项目/版本 + 每个字段填什么（依赖项目 ID 已用 API 核对） |
 | [description.md](description.md) | 项目简介全文（英文 Markdown，Modrinth 支持表格） |
-| [changelog-0.5.4.md](changelog-0.5.4.md) | 0.5.4 更新日志 |
+| [changelog-0.6.5.md](changelog-0.6.5.md) | 0.6.5 更新日志 |
+| [changelog-0.5.4.md](changelog-0.5.4.md) | 0.5.4 更新日志（历史） |
 | [changelog-0.5.2.md](changelog-0.5.2.md) | 0.5.2 更新日志（历史） |
-| [metadata.json](metadata.json) | 机器可读元数据；发布后回填 0.5.4 的版本 ID |
+| [metadata.json](metadata.json) | 机器可读元数据；发布后回填 0.6.5 的版本 ID |
 
 与 CurseForge 的两处关键差异：
 

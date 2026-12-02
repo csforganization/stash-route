@@ -48,7 +48,15 @@
 
 ### 装盒与拆盒
 
-安装 [快捷潜影盒（Quick Shulker）](https://www.mcmod.cn/class/4322.html) 且服务器支持其便携开盒时，仓库右侧的「模式」按钮可在「普通 / 装盒 / 拆盒」间切换。装盒先选仓库物品及数量，再选背包中的潜影盒；拆盒选背包中的潜影盒，内容按仓库规则和实际容量存入。开始前需清空双手和光标，并至少留一个空背包格中转。
+安装 [快捷潜影盒（Quick Shulker）](https://www.mcmod.cn/class/4322.html) 的 [3.1.0-26.2 版本](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2) 且服务器支持其便携开盒时，仓库右侧的「模式」按钮可在「普通 / 装盒 / 拆盒」间切换。装盒先选仓库物品及数量，再选背包中的潜影盒；拆盒选背包中的潜影盒，内容按仓库规则和实际容量存入。开始前需清空双手和光标，并至少留一个空背包格中转。
+
+### 备货清单与缺料提示
+
+从「背包 → 备货」手动加入物品，或导入 `.litematic` 与原版单调色板 `.nbt` 的材料总量。无需安装投影模组。清单可绑定仓库区域，右下角按背包和仓库已知库存显示缺额，涵盖潜影盒内第一层物品。按 **F7** 翻页。自动备货需要 Quick Shulker 和服务器便携开盒支持。启用自动合成还需背包里有工作台。
+
+### 极速存取
+
+符合预检的仓库和便携盒操作可以批量发送，服务器确认后才计入结果。可通过 Mod Menu 20.0.4 调整批次上限、极速合成和余料回存选项，也可关闭极速存取。按 **F8** 停止后续操作，已经发送的点击无法撤回。
 
 ### 界面语言
 
@@ -66,6 +74,7 @@
 
 | 快捷键 | 作用 |
 | --- | --- |
+| **F7** | 缺料 HUD 翻页 |
 | **F9** | 打开 / 关闭仓库区域编辑器 |
 | **F8** | 停止当前存取或扫描 |
 | **H** | 打开批量分类预览（需先有草稿） |
@@ -77,7 +86,7 @@
 
 1. 准备一个 **26.2 Fabric** 实例，配置 Java 25、Fabric Loader 和 Fabric API。
 2. 把 `baritone-api-fabric-1.19.0.jar` 放入 `mods`。
-3. 把 `stashroute-0.5.4.jar` 放入 `mods`。**不要**安装 `-sources.jar`（那是源码包，放进 `mods` 会导致启动失败）。
+3. 把 `stashroute-0.6.5.jar` 放入 `mods`。**不要**安装 `-sources.jar`（那是源码包，放进 `mods` 会导致启动失败）。
 4. 可选：加入 Xaero 的世界地图 / 小地图 / XaeroPlus 与快捷潜影盒，启用对应联动。
 5. 启动游戏。升级前先停用旧版并备份 `config/stashroute/`；新版能读旧配置和缓存，旧版不一定认识新版写入的规则。
 
@@ -102,7 +111,7 @@
 - 源码与问题反馈：<https://github.com/csforganization/stash-route>
 - CurseForge：<https://www.curseforge.com/minecraft/mc-mods/stashroute>
 - Modrinth：<https://modrinth.com/mod/stashroute>
-- 发布页：<https://github.com/csforganization/stash-route/releases/tag/v0.5.4>
+- 发布页：<https://github.com/csforganization/stash-route/releases>
 
 ## 开源协议
 

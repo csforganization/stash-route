@@ -19,10 +19,10 @@
   "sourceUrl": "https://github.com/csforganization/stash-route",
   "issuesUrl": "https://github.com/csforganization/stash-route/issues",
   "release": {
-    "name": "StashRoute 0.5.4",
-    "versionNumber": "0.5.4",
-    "file": "build/libs/stashroute-0.5.4.jar",
-    "sha256": "9bf184176e970088cc08991b8586dfb4ca249d953069261fa02ab4d340c05f8d",
+    "name": "StashRoute 0.6.5",
+    "versionNumber": "0.6.5",
+    "file": "build/libs/stashroute-0.6.5.jar",
+    "sha256": "6ae4cf71646f8108b059de13cc0da6223a34c99ecc88d4962ac2e1fddd76ad2c",
     "channel": "release",
     "loaders": [
       "fabric"
@@ -31,7 +31,7 @@
       "26.2"
     ],
     "java": 25,
-    "changelogFile": "changelog-0.5.4.md",
+    "changelogFile": "changelog-0.6.5.md",
     "versionId": null
   },
   "dependencies": {
@@ -65,10 +65,10 @@
       },
       {
         "name": "Quick Shulker",
-        "version": "3.1.0",
+        "version": "3.1.0-26.2",
         "required": false,
         "reason": "required 3.1.0 is the MoRanpcy GitHub fork; Modrinth projects max out at 1.0.2 / 1.4.0-1.20",
-        "external": "https://github.com/MoRanpcy/quickshulker"
+        "external": "https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2"
       }
     ]
   },
@@ -103,12 +103,15 @@
     "checkedAt": "2026-12-01T01:05+08:00",
     "method": "unauthenticated Modrinth API v2",
     "publicApiVisible": false,
-    "detail": "Moderator review pending (maintainer-confirmed). The 0.5.4 release block is prepared locally but not uploaded yet; unapproved projects are invisible to the public API v2 and to search, so re-run the checklist script after approval."
+    "detail": "Historical observation from 2026-12-01: moderator review pending (maintainer-confirmed). Recheck visibility before uploading 0.6.5."
   },
   "optionalIntegrations": {
     "jecharacters": "4.6.9",
     "xaeros-world-map": "1.47.2",
     "xaeros-minimap": "26.6.2",
-    "xaeroplus": "2.37.2"
+    "xaeroplus": "2.37.2",
+    "quick-shulker": "3.1.0-26.2",
+    "modmenu": "20.0.4",
+    "inventoryprofilesnext": "2.3.8"
   }
 }

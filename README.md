@@ -173,4 +173,6 @@ StashRoute 只负责给出目标，寻路和执行都由 Baritone 完成：
 
 `./gradlew clean build` 会运行测试并在 `build/libs/` 下生成可安装的 `stashroute-0.6.5.jar` 和源码 JAR。构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。
 
+[0.6.5 发布准备](docs/release-0.6.5.md)汇总候选产物、验收范围和各平台发布顺序。
+
 验收记录：[多人验收 26.2](<docs/acceptance-26.2.md>)；设计说明：[StashRoute 设计](<docs/superpowers/specs/2026-11-29-stashroute-design.md>)；发布/收录材料见 [docs/curseforge](<docs/curseforge/README.md>)、[docs/modrinth](<docs/modrinth/README.md>) 与 [docs/mcmod](<docs/mcmod/README.md>)。隔离烟雾测试见 [scripts/qa/README.md](<scripts/qa/README.md>)。
