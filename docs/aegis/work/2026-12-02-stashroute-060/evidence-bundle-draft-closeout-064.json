@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "artifactKey": "final-064",
+  "type": "build-and-gameplay",
+  "source": "docs/acceptance-26.2.md",
+  "summary": "232 JVM；有无 IPN/Mod Menu 双端同 JAR；18 与 35 格同帧、逐组对照和配置保存；批量合成及余料回存；退出 248 单列。",
+  "verifier": "lead",
+  "sliceId": "closeout-064",
+  "evidenceStatus": "evidence-finalized",
+  "updatedAt": "2026-12-02"
+}

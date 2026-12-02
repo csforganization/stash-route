@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "taskId": "2026-12-02-stashroute-060",
+  "currentTodo": "0.6.5 精确取出与便携盒极速验收完成",
+  "completedTodos": [
+    "仓库定槽位和便携盒批次接入",
+    "235 项 JVM、三组双端玩法断言",
+    "清理本次隔离测试和生成副本"
+  ],
+  "activeSlice": "closeout-065",
+  "evidenceRefs": [
+    "docs/acceptance-26.2.md"
+  ],
+  "blockedOn": null,
+  "nextStep": "使用 0.6.5 客户端安装包。",
+  "updatedAt": "2026-12-02"
+}

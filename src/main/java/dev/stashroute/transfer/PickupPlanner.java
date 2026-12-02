@@ -43,6 +43,30 @@ final class PickupPlanner {
         return Optional.ofNullable(primary);
     }
 
+    /** Same move and credit, but return a small pickup excess before placing the exact remainder. */
+    static Plan compact(Plan ordinary, int sourceLimit, int targetLimit) {
+        var before = ordinary.steps.getFirst().before;
+        if (ordinary.steps.size() <= 3) return ordinary;
+        var best = ordinary;
+        for (int button = 0; button <= 1; button++) {
+            int picked = button == 0 ? before.source : (before.source + 1) / 2;
+            int excess = picked - ordinary.amount;
+            if (excess < 0 || excess + 2 >= best.steps.size() || before.source - ordinary.amount > sourceLimit
+                    || before.target + ordinary.amount > targetLimit) continue;
+            var steps = new ArrayList<Step>();
+            var state = new Counts(before.source - picked, before.target, picked);
+            steps.add(new Step(Side.SOURCE, button, before, state));
+            for (int i = 0; i < excess; i++) {
+                var after = new Counts(state.source + 1, state.target, state.carried - 1);
+                steps.add(new Step(Side.SOURCE, 1, state, after));
+                state = after;
+            }
+            steps.add(new Step(Side.TARGET, 0, state, new Counts(state.source, state.target + state.carried, 0)));
+            best = new Plan(ordinary.amount, steps);
+        }
+        return best;
+    }
+
     private static Plan candidate(int source, int sourceLimit, int target, int targetLimit, int exact,
                                   int pickupButton, int picked) {
         if (picked > exact && source - exact > sourceLimit) {

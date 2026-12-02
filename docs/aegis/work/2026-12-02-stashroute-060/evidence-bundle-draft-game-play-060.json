@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "artifactKey": "game-play-060",
+  "type": "contained-tcp-client-test",
+  "source": "docs/acceptance-26.2.md",
+  "summary": "带/不带 IPN、选装模组缺失和旧装拆盒双端玩法标记均已实测；Baritone 退出和 QA GL 启动限制另列，不记整个命令通过。",
+  "verifier": "lead",
+  "sliceId": "game-play-060",
+  "evidenceStatus": "evidence-finalized",
+  "updatedAt": "2026-12-02"
+}

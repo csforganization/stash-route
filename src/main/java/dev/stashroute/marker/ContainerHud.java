@@ -1,6 +1,7 @@
 package dev.stashroute.marker;
 
 import dev.stashroute.panel.WarehouseCatalog;
+import dev.stashroute.client.ItemTileRenderer;
 import dev.stashroute.storage.ContainerResolver;
 import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StoredContainer;
@@ -8,6 +9,7 @@ import dev.stashroute.storage.WarehouseStore;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.IntBinaryOperator;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -40,14 +42,15 @@ public final class ContainerHud {
 
     private ContainerHud() {}
 
-    public static void register(Supplier<WarehouseStore.Bucket> bucket, Supplier<ClientLevel> boundLevel) {
+    public static void register(Supplier<WarehouseStore.Bucket> bucket, Supplier<ClientLevel> boundLevel,
+                                IntBinaryOperator previewRightBound) {
         var hud = new ContainerHud();
         HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
                 Identifier.fromNamespaceAndPath("stashroute", "container_preview"),
-                (graphics, delta) -> hud.extract(graphics, bucket.get(), boundLevel.get()));
+                (graphics, delta) -> hud.extract(graphics, bucket.get(), boundLevel.get(), previewRightBound.applyAsInt(graphics.guiWidth(), graphics.guiHeight())));
     }
 
-    private void extract(GuiGraphicsExtractor g, WarehouseStore.Bucket bucket, ClientLevel level) {
+    private void extract(GuiGraphicsExtractor g, WarehouseStore.Bucket bucket, ClientLevel level, int reservedRight) {
         var client = Minecraft.getInstance();
         var player = client.player;
         var connection = client.getConnection();
@@ -67,7 +70,7 @@ public final class ContainerHud {
             preview = new Preview(MarkerStatus.from(entry), slots == null ? List.of()
                     : WarehouseCatalog.fromSlots(List.of(slots)).entries());
         }
-        var layout = ContainerHudLayout.fit(g.guiWidth(), g.guiHeight(), preview.items().size()).orElse(null);
+        var layout = ContainerHudLayout.fit(g.guiWidth(), g.guiHeight(), preview.items().size(), reservedRight).orElse(null);
         if (layout == null) return;
         Component name = level.getBlockState(hit.getBlockPos()).getBlock().getName();
         if (key.second() != null) name = label("double", name);
@@ -95,7 +98,7 @@ public final class ContainerHud {
             int top = y + HEADER + i / layout.columns() * CELL;
             g.fill(left, top, left + CELL - 1, top + CELL - 1, 0xff141e2b);
             g.fill(left, top, left + CELL - 1, top + 1, 0xff36455a);
-            g.item(item.stack(), left + 2, top + 1);
+            ItemTileRenderer.stockIcon(g, item.stack(), item.contentBadge(), left + 2, top + 1);
             String count = Long.toString(item.amount());
             g.pose().pushMatrix().translate(left + CELL - 2, top + 12).scale(.75f);
             g.fill(-font.width(count) - 2, 0, 1, 10, 0xe0101720);

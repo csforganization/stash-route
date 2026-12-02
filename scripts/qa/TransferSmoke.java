@@ -77,12 +77,13 @@ final class TransferSmoke {
         LoopbackSmoke.signal("same-container-withdraw-start");
         await(ctx, "same-container-withdraw-finished");
         assertCounts(server, guest, 0, 0, 12);
-        if (!server.computeOnServer(s -> {
+        // Local close precedes delivery of the close packet over the test TCP connection.
+        server.waitFor(s -> {
             var player = s.getPlayerList().getPlayerByName(guest);
             var barrel = (Container) s.overworld().getBlockEntity(BARREL);
             return barrel.countItem(Items.GOLD_INGOT) == 0 && player.getInventory().countItem(Items.GOLD_INGOT) == 3
                     && player.containerMenu == player.inventoryMenu && player.containerMenu.getCarried().isEmpty();
-        })) throw new AssertionError("multi-item withdrawal did not settle both items and its cursor on the server");
+        }, 100);
         int withdrawOpens = barrelOpens(server, guest) - beforeWithdraw;
         if (withdrawOpens != 1) throw new AssertionError("withdrawing two different items reopened the same barrel: " + withdrawOpens + " opens");
         System.out.println("STASHROUTE_QA_SINGLE_MENU_WITHDRAW_SERVER_PASS opens=" + withdrawOpens + " iron=12 gold=3");

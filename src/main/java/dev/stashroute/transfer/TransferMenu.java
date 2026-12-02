@@ -87,10 +87,10 @@ final class TransferMenu {
         return true;
     }
 
-    boolean unchangedExcept(int slot, List<ItemStack> raw) {
+    boolean unchangedExcept(java.util.function.IntPredicate changed, List<ItemStack> raw) {
         if (raw.size() != items.length) return false;
         for (int i = 0; i < items.length; i++) {
-            if (i != slot && !StackEquivalence.matches(items[i], raw.get(i))) return false;
+            if (!changed.test(i) && !StackEquivalence.matches(items[i], raw.get(i))) return false;
         }
         return true;
     }

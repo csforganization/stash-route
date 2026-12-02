@@ -1,5 +1,6 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.panel.WarehouseScope;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.Region;
 import dev.stashroute.storage.Rule;
@@ -29,9 +30,15 @@ class RegionScanTest {
         entries.put(empty, new StoredContainer(rule, List.of(), 123));
         entries.put(outside, unscanned);
 
-        assertEquals(Set.of(boundary), RegionScan.targets(region, entries, RegionScan.Mode.MISSING));
-        assertEquals(Set.of(boundary, empty), RegionScan.targets(region, entries, RegionScan.Mode.ALL));
-        assertTrue(RegionScan.targets(null, entries, RegionScan.Mode.ALL).isEmpty());
+        var selected = WarehouseScope.resolve(new BlockPos(1, 64, 1), List.of(region), null);
+        var included = selected.included(entries, ignored -> false);
+        assertEquals(Set.of(boundary), RegionScan.targets(included, RegionScan.Mode.MISSING));
+        assertEquals(Set.of(boundary, empty), RegionScan.targets(included, RegionScan.Mode.ALL));
+        var loaded = WarehouseScope.resolve(new BlockPos(20, 64, 1), List.of(region), null);
+        assertEquals(Set.of(outside), RegionScan.targets(loaded.included(entries, ignored -> true), RegionScan.Mode.ALL));
+        assertTrue(RegionScan.targets(loaded.included(entries, ignored -> false), RegionScan.Mode.ALL).isEmpty());
+        assertTrue(RegionScan.targets(WarehouseScope.resolve(null, List.of(region), null).included(entries, ignored -> true),
+                RegionScan.Mode.ALL).isEmpty());
         assertEquals(3, entries.size());
     }
 }

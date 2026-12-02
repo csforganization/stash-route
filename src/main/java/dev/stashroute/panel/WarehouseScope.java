@@ -2,6 +2,9 @@ package dev.stashroute.panel;
 
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.Region;
+import dev.stashroute.storage.StoredContainer;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -27,6 +30,13 @@ public record WarehouseScope(Mode mode, Region region, List<Region> choices, Lis
             case REGION -> region.contains(key);
             default -> false;
         };
+    }
+
+    public Map<ContainerKey, StoredContainer> included(Map<ContainerKey, StoredContainer> entries, Predicate<ContainerKey> loaded) {
+        if (!active()) return Map.of();
+        var included = new LinkedHashMap<ContainerKey, StoredContainer>();
+        entries.forEach((key, entry) -> { if (allows(key, loaded)) included.put(key, entry); });
+        return included;
     }
 
     public boolean active() {

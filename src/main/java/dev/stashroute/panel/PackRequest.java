@@ -2,11 +2,8 @@ package dev.stashroute.panel;
 
 import java.util.List;
 import java.util.Objects;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.ShulkerBoxBlock;
+import dev.stashroute.storage.ShulkerStacks;
 
 /** Snapshot of a portable transfer. Unpack uses only the boxes; pack also carries warehouse withdrawals. */
 public record PackRequest(boolean intoBox, List<TransferOrder> orders, List<PackRequest.Box> boxes) {
@@ -28,8 +25,6 @@ public record PackRequest(boolean intoBox, List<TransferOrder> orders, List<Pack
 
     /** Only a single vanilla shulker box (undyed or dyed) is a valid portable source/destination. */
     public static boolean isBox(ItemStack stack) {
-        return stack != null && !stack.isEmpty() && stack.getCount() == 1 && stack.getItem() instanceof BlockItem blockItem
-                && blockItem.getBlock() instanceof ShulkerBoxBlock
-                && Identifier.DEFAULT_NAMESPACE.equals(BuiltInRegistries.ITEM.getKey(blockItem).getNamespace());
+        return ShulkerStacks.isVanillaBox(stack);
     }
 }

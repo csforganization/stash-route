@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "taskId": "2026-12-02-stashroute-060",
+  "taskIntentRef": "docs/aegis/work/2026-12-02-stashroute-060/task-intent-draft.json",
+  "baselineRefs": [
+    "README.md",
+    "docs/acceptance-26.2.md"
+  ],
+  "scopeStatus": "按最新人类意图：绑定清单的独立常驻缺额 HUD，保留已有自动编排",
+  "compatStatus": "26.2 Fabric；草稿独立文件，仓库缓存格式不变；IPN 与无可选组合均完成玩法断言",
+  "retirementStatus": "旧 Litematica 反射桥和仓库面板投影入口移除，旧启动 QA shim 随投影依赖退役",
+  "newRiskSignals": [
+    "退出 watchdog 及非原子远程库存边界另列，不据此宣称正常退出或公网服验收"
+  ],
+  "decision": "continue"
+}

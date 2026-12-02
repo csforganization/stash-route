@@ -35,11 +35,17 @@ run_game() {
             [[ -f $dep ]] || continue
             added+="${added:+:}$dep"
         done
+    elif [[ $scenario == preparation && -f $base/integration/dependency-0.jar ]]; then
+        # Only Quick Shulker needs to answer the guest's menu opens on the host.
+        added+="${added:+:}$base/integration/dependency-0.jar"
+    fi
+    if [[ $role == guest && -f $base/integration/modmenu.jar ]]; then
+        added+="${added:+:}$base/integration/modmenu.jar"
     fi
     if [[ -n $added ]]; then
         extra+=("-Dfabric.addMods=$added")
     fi
-    if [[ $scenario == baritone && $role == guest ]]; then
+    if [[ $role == guest && $scenario == baritone ]]; then
         extra+=(-Dstashroute.traceNavigation=true)
     fi
     exec "$QA_REAL_JAVA" -Duser.home="$HOME" -Djava.io.tmpdir="$TMPDIR" \
@@ -58,6 +64,12 @@ if [[ -n ${QA_SUBJECT-} ]]; then
 fi
 if [[ -n $scenario ]]; then
     touch -- "$QA_LOOPBACK_DIR/$scenario"
+fi
+if [[ $scenario == preparation && -f $base/integration/dependency-1.jar ]]; then
+    touch -- "$QA_LOOPBACK_DIR/preparation-ipn"
+fi
+if [[ -f $base/integration/modmenu.jar ]]; then
+    touch -- "$QA_LOOPBACK_DIR/preparation-modmenu"
 fi
 (run_game "$run/host" host StashRouteHost '' "$@") > "$run/host/jvm.log" 2>&1 &
 host_pid=$!

@@ -13,9 +13,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.component.DataComponents;
+import dev.stashroute.storage.ShulkerStacks;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.ItemContainerContents;
 
 /** One confirmed warehouse visit and one confirmed portable-menu visit per group of reserved slots. */
 public final class PackWorkflow {
@@ -272,7 +271,7 @@ public final class PackWorkflow {
         if (tasks.stream().anyMatch(task -> !exactStage(task, task.amount()))) { finish(TransferController.Reason.SOURCE_CHANGED); return; }
         var orders = tasks.stream().map(task -> new TransferOrder(TransferOrder.Direction.DEPOSIT, task.stagingSlot(),
                 task.item(), task.amount())).toList();
-        if (!warehouse.start(orders)) { finish(TransferController.Reason.INTERFERENCE); return; }
+        if (!warehouse.start(orders, List.of())) { finish(TransferController.Reason.INTERFERENCE); return; }
         leg = Leg.DEPOSIT;
     }
 
@@ -383,8 +382,8 @@ public final class PackWorkflow {
     }
 
     private static List<ItemStack> contents(ItemStack box) {
-        var stacks = box.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).allItemsCopyStream()
-                .limit(27).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        var view = ShulkerStacks.slots(box);
+        var stacks = new ArrayList<>(view.subList(0, Math.min(27, view.size())));
         while (stacks.size() < 27) stacks.add(ItemStack.EMPTY);
         return stacks;
     }

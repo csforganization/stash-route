@@ -1,0 +1,670 @@
+package dev.stashroute.transfer;
+
+import dev.stashroute.panel.ItemIdentity;
+import dev.stashroute.panel.ProjectionRequest;
+import dev.stashroute.panel.TransferOrder;
+import dev.stashroute.storage.ShulkerStacks;
+import dev.stashroute.storage.StackEquivalence;
+import dev.stashroute.transfer.PreparationResult.Issue;
+import dev.stashroute.transfer.PreparationResult.StepState;
+import dev.stashroute.transfer.TransferController.Reason;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.item.ItemStack;
+
+/** Moves only one warehouse-owned box at a time. Child controllers own every actual menu click. */
+public final class ProjectionPreparation {
+    private enum Leg { NEXT, TAKE_BOX, TAKE_DIRECT, LOAD_CRAFT, CRAFT_WAIT, CRAFT, FILL, STORE, SURPLUS }
+    private record Terminal(Issue issue, Reason cause) {}
+    private record Crafting(CraftPlan.Plan plan, int historyOffset, int step) {
+        Crafting next() { return new Crafting(plan, historyOffset, step + 1); }
+    }
+
+    private final Minecraft client;
+    private final TransferController warehouse;
+    private final PortableShulker portable;
+    private final PortableCrafting craftMenu;
+    private final Supplier<TransferController.Scope> scope;
+    private final BooleanSupplier openFence;
+    private final Map<ItemIdentity, Long> stored = new LinkedHashMap<>(), inBox = new LinkedHashMap<>();
+    private final List<PreparationResult.Step> history = new ArrayList<>();
+    private final CraftedSurplus surplus = new CraftedSurplus();
+    private final Map<ItemIdentity, Long> surplusStored = new LinkedHashMap<>();
+    private ProjectionRequest request;
+    private TransferController.Scope initial;
+    private ClientLevel level;
+    private LocalPlayer player;
+    private ClientPacketListener connection;
+    private PreparationInventory inventory;
+    private List<CraftPlan.Recipe> recipes;
+    private PreparationInventory.Load loading;
+    private List<PortableShulker.Task> filling = List.of();
+    private Crafting crafting;
+    private Leg leg;
+    private Reason stop;
+    private Terminal terminal;
+    private Map<ItemIdentity, Long> surplusMissing;
+    private List<TransferOrder> surplusOrders = List.of();
+    private Reason surplusCause;
+    private boolean surplusUncertain;
+    private PreparationResult result;
+    private int box, table, fenceTicks;
+    private ItemIdentity emptyBox;
+
+    public ProjectionPreparation(Minecraft client, TransferController warehouse, PortableShulker portable,
+                                 PortableCrafting craftMenu, Supplier<TransferController.Scope> scope, BooleanSupplier openFence) {
+        this.client = client;
+        this.warehouse = warehouse;
+        this.portable = portable;
+        this.craftMenu = craftMenu;
+        this.scope = scope;
+        this.openFence = openFence;
+    }
+
+    /** Returns NONE on acceptance; no interaction is sent until the tick after the panel is closed. */
+    public Reason start(ProjectionRequest job) {
+        var p = client.player;
+        var at = scope.get();
+        if (active() || warehouse.status().active() || portable.active() || craftMenu.active() || at == null
+                || at.allowedKeys().isEmpty() || job.targets().isEmpty() || p == null || client.level == null
+                || client.getConnection() == null || !client.isWindowActive()) return Reason.INTERFERENCE;
+        if (!p.isAlive() || p.getAbilities().instabuild || p.isSpectator()) return Reason.UNSUPPORTED_MODE;
+        if (p.isShiftKeyDown()) return Reason.RELEASE_SNEAK;
+        if (p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()) return Reason.INTERFERENCE;
+        if (!p.getMainHandItem().isEmpty() || !p.getOffhandItem().isEmpty()) return Reason.SCAN_EMPTY_HANDS;
+        if (portable.needsReconnect() || craftMenu.needsReconnect()) return Reason.PORTABLE_RECONNECT;
+        if (!portable.available()) return Reason.OPEN_FAILED;
+        var inv = new PreparationInventory(p, InventoryProfilesSlots.locked());
+        if (inv.work(-1).size() < 2) return Reason.INVENTORY_FULL;
+        int craftingTable = job.craft() ? inv.tableSlot() : -1;
+        if (job.craft() && craftingTable < 0) return Reason.CRAFT_TABLE_REQUIRED;
+        // This is the only recipe capture, and it is unreachable with automatic crafting disabled.
+        recipes = job.craft() ? CraftRecipes.capture(p, client.level) : List.of();
+        request = job;
+        initial = at;
+        player = p;
+        level = client.level;
+        connection = client.getConnection();
+        inventory = inv;
+        table = craftingTable;
+        box = -1;
+        fenceTicks = 0;
+        leg = Leg.NEXT;
+        stop = null;
+        result = null;
+        stored.clear();
+        progress = null;
+        inBox.clear();
+        history.clear();
+        surplus.clear();
+        surplusStored.clear();
+        surplusOrders = List.of();
+        surplusCause = Reason.NONE;
+        surplusUncertain = false;
+        terminal = null;
+        surplusMissing = null;
+        return Reason.NONE;
+    }
+
+    public record Row(ItemIdentity item, long stored, long requested) {}
+    public record Progress(List<Row> items, long stored, long requested) {
+        public Progress { items = List.copyOf(items); }
+    }
+
+    private Progress progress;
+
+    /** Confirmed returned boxes only; a pending/staged box never advances the public checklist. */
+    public Progress progress() {
+        if (!active()) return null;
+        if (progress == null) {
+            var rows = request.targets().entrySet().stream()
+                    .map(entry -> new Row(entry.getKey(), stored.getOrDefault(entry.getKey(), 0L), entry.getValue())).toList();
+            progress = new Progress(rows, stored(), requested());
+        }
+        return progress;
+    }
+
+    public boolean active() { return request != null; }
+    public long stored() { return sum(stored); }
+    public long requested() { return active() ? sum(request.targets()) : 0; }
+    public PreparationResult takeResult() { var value = result; result = null; return value; }
+    public void cancel() { requestStop(Reason.CANCELLED); }
+    public void onManualInteraction() {
+        if (!active()) return;
+        if (stop == null) stop = Reason.INTERFERENCE;
+        warehouse.onManualInteraction();
+        portable.invalidate();
+        craftMenu.invalidate();
+    }
+
+    private void requestStop(Reason reason) {
+        if (stop != null) return;
+        stop = reason;
+        warehouse.requestStop(reason);
+        portable.requestStop(reason);
+        craftMenu.requestStop(reason);
+    }
+
+    public void tick() {
+        if (!active()) return;
+        var at = scope.get();
+        if (client.getConnection() != connection) requestStop(Reason.DISCONNECTED);
+        else if (client.level != level || client.player != player) requestStop(Reason.DIMENSION_CHANGED);
+        else if (at == null || at.bucket() != initial.bucket() || !at.identity().equals(initial.identity())) requestStop(Reason.SCOPE_CHANGED);
+        else if (!client.isWindowActive()) requestStop(Reason.FOCUS_LOST);
+        else if (!player.isAlive() || player.isSpectator() || player.getAbilities().instabuild) requestStop(Reason.UNSUPPORTED_MODE);
+        else if (!inventory.usable()) requestStop(Reason.SOURCE_CHANGED);
+        if (warehouse.status().active() || portable.active() || craftMenu.active()) return;
+        if (leg == Leg.CRAFT && craftMenu.result() != null) recordCraft(craftMenu.result());
+        if (leg == Leg.SURPLUS) {
+            settleSurplus();
+            return;
+        }
+        if (stop != null) {
+            if (leg == Leg.STORE) creditReturn();
+            finish(Issue.STOPPED, stop);
+            return;
+        }
+        if (legRecovery()) {
+            if (leg == Leg.STORE && creditReturn()) { finish(Issue.STOPPED, activeReason()); return; }
+            finish(leg == Leg.STORE ? Issue.RETURN_FAILED : Issue.STOPPED, activeReason());
+            return;
+        }
+        if (!idleInventory()) {
+            if (leg == Leg.STORE && creditReturn()) { finish(Issue.STOPPED, activeReason()); return; }
+            finish(leg == Leg.STORE ? Issue.RETURN_FAILED : Issue.STOPPED, activeReason());
+            return;
+        }
+        switch (leg) {
+            case NEXT -> next(at);
+            case TAKE_BOX -> boxTaken();
+            case TAKE_DIRECT, LOAD_CRAFT -> stockTaken();
+            case CRAFT_WAIT -> startCraft();
+            case CRAFT -> crafted();
+            case FILL -> filled();
+            case STORE -> returned();
+            case SURPLUS -> throw new IllegalStateException("Surplus settles before the regular legs");
+        }
+    }
+
+    private void next(TransferController.Scope at) {
+        if (!inventory.matches()) { finish(Issue.STOPPED, Reason.SOURCE_CHANGED); return; }
+        var left = left();
+        if (left.isEmpty() && box < 0) { finishWithSurplus(Issue.COMPLETE, Reason.COMPLETED); return; }
+        var stock = stock(at);
+        if (box < 0) {
+            if (!potential(left, stock)) { finishWithSurplus(stockIssue(left), Reason.NO_STOCK); return; }
+            takeBox(stock);
+            return;
+        }
+        var contents = boxSlots(inventory.at(box));
+        if (left.isEmpty()) { returnBox(); return; }
+        if (fill(left, contents)) return;
+        var direct = new LinkedHashMap<ItemIdentity, Long>();
+        var simulated = new ArrayList<>(contents);
+        for (var entry : left.entrySet()) {
+            var key = entry.getKey();
+            ItemStack item = key.stack();
+            long n = Math.min(Math.min(entry.getValue(), stock.getOrDefault(key, 0L)), room(key, simulated));
+            if (n <= 0) continue;
+            direct.put(key, n);
+            PackCapacity.reserve(item, simulated, (int) n);
+            if (request.singleItem()) break;
+        }
+        if (!direct.isEmpty()) {
+            var load = inventory.load(direct, box, true);
+            if (!load.orders().isEmpty()) { load(load, Leg.TAKE_DIRECT); return; }
+        }
+        var held = inventory.counts(box);
+        // Finish all reachable existing projection stock before planning any craft. Another type
+        // may require a new box (especially in single-item mode).
+        if (hasDirect(left, stock, held)) {
+            if (inBox.isEmpty()) finishWithSurplus(Issue.STOPPED, Reason.INVENTORY_FULL);
+            else returnBox();
+            return;
+        }
+        boolean craftSpaceFailure = false;
+        if (request.craft()) {
+            var raw = unreserved(stock, left);
+            held = usableHeld(held, left);
+            for (var entry : left.entrySet()) {
+                var key = entry.getKey();
+                long amount = Math.min(entry.getValue(), room(key, contents));
+                if (amount <= 0) continue;
+                for (long chunk = Math.min(64, amount); chunk > 0; chunk /= 2) {
+                    var plan = CraftPlan.plan(key.stack(), chunk, raw, held, recipes);
+                    if (plan.supplied() <= 0) break;
+                    var load = inventory.load(plan.withdrawals(), box, false);
+                    if (load != null && inventory.fit(plan, load, box)) {
+                        crafting = new Crafting(plan, addSteps(plan, false), 0);
+                        if (!load.orders().isEmpty()) load(load, Leg.LOAD_CRAFT);
+                        else startCraft();
+                        return;
+                    }
+                    craftSpaceFailure = true;
+                }
+            }
+        }
+        if (inBox.isEmpty() && craftSpaceFailure) {
+            // Do not reborrow the same empty box. Return it first if closing out crafted surplus.
+            finishWithSurplus(Issue.STOPPED, Reason.INVENTORY_FULL);
+        } else returnBox();
+    }
+
+    private void takeBox(Map<ItemIdentity, Long> stock) {
+        emptyBox = stock.keySet().stream().filter(key -> ShulkerStacks.isEmptyBox(key.stack()))
+                .findFirst().orElse(null);
+        if (emptyBox == null) { finishWithSurplus(Issue.EMPTY_BOXES, Reason.NONE); return; }
+        int candidate = inventory.newBoxSlot();
+        if (candidate < 0 || inventory.work(candidate).isEmpty()) { finishWithSurplus(Issue.STOPPED, Reason.INVENTORY_FULL); return; }
+        box = candidate;
+        if (!warehouse.startPrepared(List.of(withdraw(emptyBox, 1)), List.of(box), inventory.snapshot())) { finish(Issue.STOPPED, Reason.INTERFERENCE); return; }
+        leg = Leg.TAKE_BOX;
+    }
+
+    private void boxTaken() {
+        var outcome = warehouse.results().getFirst();
+        if (outcome.confirmed() == 1 && outcome.reason() == Reason.COMPLETED
+                && inventory.matches(Map.of(box, emptyBox.stack()))) {
+            leg = Leg.NEXT;
+        } else if (outcome.confirmed() == 0 && outcome.reason() == Reason.NO_STOCK && inventory.matches()) {
+            box = -1;
+            leg = Leg.NEXT;
+        } else {
+            finish(Issue.STOPPED, failed(outcome.reason()));
+        }
+    }
+
+    private void load(PreparationInventory.Load load, Leg next) {
+        if (!warehouse.startPrepared(load.orders(), load.slots(), inventory.snapshot())) { finish(Issue.STOPPED, Reason.INTERFERENCE); return; }
+        loading = load;
+        leg = next;
+    }
+
+    private void stockTaken() {
+        var outcomes = warehouse.results();
+        if (outcomes.size() != loading.orders().size()) { finish(Issue.STOPPED, Reason.INTERFERENCE); return; }
+        var changes = new LinkedHashMap<Integer, ItemStack>();
+        boolean shortfall = false;
+        for (int i = 0; i < outcomes.size(); i++) {
+            var outcome = outcomes.get(i);
+            if (outcome.reason() != Reason.COMPLETED && outcome.reason() != Reason.NO_STOCK) {
+                finish(Issue.STOPPED, outcome.reason()); return;
+            }
+            int slot = loading.slots().get(i);
+            if (outcome.confirmed() > 0) {
+                var old = changes.getOrDefault(slot, inventory.at(slot));
+                changes.put(slot, outcome.order().item().copyWithCount(old.getCount() + (int) outcome.confirmed()));
+            }
+            if (outcome.confirmed() < outcome.order().amount()) {
+                shortfall = true;
+            }
+        }
+        if (!inventory.matches(changes)) { finish(Issue.STOPPED, Reason.SOURCE_CHANGED); return; }
+        if (leg == Leg.LOAD_CRAFT && !shortfall) startCraft();
+        else {
+            // A live shortfall invalidates the old dependency allocation. Replan from newly synced stock.
+            crafting = null;
+            leg = Leg.NEXT;
+        }
+    }
+
+    private boolean fill(Map<ItemIdentity, Long> left, List<ItemStack> contents) {
+        var tasks = new ArrayList<PortableShulker.Task>();
+        var capacity = new ArrayList<>(contents);
+        var need = new LinkedHashMap<>(left);
+        for (int slot : inventory.work(box)) {
+            var item = inventory.at(slot);
+            if (item.isEmpty()) continue;
+            var key = ItemIdentity.of(item);
+            int n = (int) Math.min(Math.min(need.getOrDefault(key, 0L), item.getCount()), room(key, capacity));
+            if (n <= 0) continue;
+            tasks.add(new PortableShulker.Task(slot, item, n));
+            PackCapacity.reserve(item, capacity, n);
+            need.merge(key, -(long) n, Long::sum);
+        }
+        if (tasks.isEmpty()) return false;
+        if (!permitOpen()) return true;
+        filling = List.copyOf(tasks);
+        if (!portable.startBatch(box, inventory.at(box), filling, true, InventoryProfilesSlots.optimizationAvailable())) finish(Issue.STOPPED, Reason.OPEN_FAILED);
+        else leg = Leg.FILL;
+        return true;
+    }
+
+    private void filled() {
+        var outcome = portable.result();
+        if (outcome == null || outcome.reason() != Reason.COMPLETED
+                || outcome.moved() != filling.stream().mapToInt(PortableShulker.Task::amount).sum()) {
+            finish(Issue.STOPPED, outcome == null ? Reason.INTERFERENCE : failed(outcome.reason())); return;
+        }
+        var changed = new LinkedHashMap<Integer, ItemStack>();
+        for (var task : filling) {
+            var old = inventory.at(task.stagingSlot());
+            changed.put(task.stagingSlot(), TransferInventory.stack(old, old.getCount() - task.amount()));
+            inBox.merge(ItemIdentity.of(old), (long) task.amount(), Long::sum);
+        }
+        var liveBox = player.getInventory().getItem(box);
+        if (!PortableShulker.sameBoxShell(emptyBox.stack(), liveBox) || !inBox.equals(count(ShulkerStacks.items(liveBox).toList()))) {
+            finish(Issue.STOPPED, Reason.SOURCE_CHANGED); return;
+        }
+        changed.put(box, liveBox);
+        if (!inventory.matches(changed)) { finish(Issue.STOPPED, Reason.SOURCE_CHANGED); return; }
+        for (var task : filling) surplus.remove(ItemIdentity.of(task.item()), task.amount());
+        leg = Leg.NEXT;
+    }
+
+    private void startCraft() {
+        // Only called for a plan built with the explicit craft option. Wait without consuming evidence.
+        while (crafting.step() < crafting.plan().steps().size()
+                && crafting.plan().steps().get(crafting.step()).state() != CraftPlan.State.READY) crafting = crafting.next();
+        if (crafting.step() == crafting.plan().steps().size()) {
+            crafting = null;
+            leg = Leg.NEXT;
+            return;
+        }
+        if (!inventory.matches()) { finish(Issue.STOPPED, Reason.SOURCE_CHANGED); return; }
+        var step = crafting.plan().steps().get(crafting.step());
+        // A successful ingredient withdrawal can have revealed less stock than was cached.
+        // Keep newly scarce materials for their own target instead of committing the old plan.
+        var usable = usableHeld(inventory.counts(box), left());
+        for (var input : step.inputs()) {
+            if (usable.merge(ItemIdentity.of(input.item()), -step.runs(), Long::sum) < 0) {
+                crafting = null;
+                leg = Leg.NEXT;
+                return;
+            }
+        }
+        if (!permitOpen()) { if (active()) leg = Leg.CRAFT_WAIT; return; }
+        if (!craftMenu.start(table, step.output(), step.inputs(), (int) step.runs(), inventory.work(box))) {
+            finish(Issue.STOPPED, craftMenu.needsReconnect() ? Reason.PORTABLE_RECONNECT : Reason.OPEN_FAILED);
+            return;
+        }
+        leg = Leg.CRAFT;
+    }
+
+    private void crafted() {
+        var live = craftMenu.result();
+        if (live == null) { finish(Issue.STOPPED, Reason.INTERFERENCE); return; }
+        var step = crafting.plan().steps().get(crafting.step());
+        if (!inventory.adoptCraft(box, step, live.repetitions())) {
+            surplusUncertain = live.repetitions() > 0;
+            finish(Issue.STOPPED, Reason.SOURCE_CHANGED);
+            return;
+        }
+        surplus.crafted(step, live.repetitions());
+        if (live.reason() != Reason.COMPLETED || live.repetitions() != step.runs()) {
+            var cause = failed(live.reason());
+            if (cause == Reason.INVENTORY_FULL || cause == Reason.NO_STOCK) finishWithSurplus(Issue.STOPPED, cause);
+            else finish(Issue.STOPPED, cause);
+            return;
+        }
+        crafting = crafting.next();
+        startCraft();
+    }
+
+    private void recordCraft(PortableCrafting.Result live) {
+        var step = crafting.plan().steps().get(crafting.step());
+        if (live.repetitions() < 0 || live.repetitions() > step.runs()) return;
+        var index = crafting.historyOffset() + crafting.step();
+        var row = history.get(index);
+        var state = live.repetitions() == row.runs() ? StepState.DONE
+                : live.repetitions() > 0 ? StepState.PARTIAL : StepState.NOT_RUN;
+        history.set(index, new PreparationResult.Step(row.output(), row.yield(), row.runs(), live.repetitions(), state, row.requires()));
+    }
+
+    private void returnBox() {
+        if (!inventory.matches() || !warehouse.startPrepared(List.of(new TransferOrder(TransferOrder.Direction.DEPOSIT,
+                box, inventory.at(box), 1)), List.of(), inventory.snapshot())) { finish(Issue.RETURN_FAILED, Reason.SOURCE_CHANGED); return; }
+        leg = Leg.STORE;
+    }
+
+    private boolean creditReturn() {
+        var outcomes = warehouse.results();
+        if (box < 0 || outcomes.size() != 1) return false;
+        var receipt = outcomes.getFirst();
+        var order = receipt.order();
+        if (receipt.confirmed() != 1 || order.direction() != TransferOrder.Direction.DEPOSIT
+                || order.inventorySlot() != box || order.amount() != 1
+                || !StackEquivalence.matches(order.item(), inventory.at(box))) return false;
+        // Don't let a different inventory slot invalidate a confirmed destination receipt.
+        inBox.forEach((key, n) -> stored.merge(key, n, Long::sum));
+        progress = null;
+        inBox.clear();
+        return true;
+    }
+
+    private void returned() {
+        if (!creditReturn()) { finish(Issue.RETURN_FAILED, failed(warehouse.status().reason())); return; }
+        if (!inventory.matches(Map.of(box, ItemStack.EMPTY))) { finish(Issue.STOPPED, Reason.SOURCE_CHANGED); return; }
+        box = -1;
+        if (terminal != null) finishWithSurplus(terminal.issue(), terminal.cause());
+        else leg = Leg.NEXT;
+    }
+
+    /** Entry only from confirmed idle terminal paths: never return materials while another step may use them. */
+    private void finishWithSurplus(Issue issue, Reason cause) {
+        if (!dev.stashroute.client.StashRouteConfig.get().returnCraftSurplus() || surplus.isEmpty()) { finish(issue, cause); return; }
+        if (!inventory.matches()) { finish(Issue.STOPPED, Reason.SOURCE_CHANGED); return; }
+        terminal = new Terminal(issue, cause);
+        if (box >= 0) {
+            returnBox();
+            return;
+        }
+        surplusOrders = surplus.deposits(inventory.work(-1), inventory::at);
+        if (surplusOrders.isEmpty()) {
+            surplusUncertain = true;
+            finish(issue, cause);
+        } else if (warehouse.startPrepared(surplusOrders, List.of(), inventory.snapshot())) {
+            // Audit before moving these same ingredients between the carried and stored ledgers.
+            surplusMissing = auditMissing(issue);
+            leg = Leg.SURPLUS;
+        } else {
+            surplusCause = Reason.INTERFERENCE;
+            finish(issue, cause);
+        }
+    }
+
+    private void settleSurplus() {
+        var receipts = warehouse.results();
+        var changes = new LinkedHashMap<Integer, ItemStack>();
+        boolean valid = receipts.size() == surplusOrders.size();
+        for (int i = 0; i < Math.min(receipts.size(), surplusOrders.size()); i++) {
+            var receipt = receipts.get(i);
+            var expected = surplusOrders.get(i);
+            var reported = receipt.order();
+            long n = receipt.confirmed();
+            if (reported.direction() != expected.direction() || reported.inventorySlot() != expected.inventorySlot()
+                    || reported.amount() != expected.amount() || !StackEquivalence.matches(reported.item(), expected.item())
+                    || n < 0 || n > expected.amount()) {
+                valid = false;
+                break;
+            }
+            if (n == 0) continue;
+            var old = inventory.at(expected.inventorySlot());
+            var item = ItemIdentity.of(expected.item());
+            surplusStored.merge(item, n, Long::sum);
+            surplus.remove(item, n);
+            changes.put(expected.inventorySlot(), TransferInventory.stack(old, old.getCount() - (int) n));
+        }
+        // The warehouse receipt proves a credit even if a subsequent interference invalidates the
+        // backpack snapshot. Only advertise leftover provenance as physically carried when verified.
+        var status = warehouse.status();
+        surplusCause = stop != null ? stop : status.reason() == Reason.COMPLETED ? Reason.NONE : failed(status.reason());
+        if (!valid || !sameInventorySession() || !inventory.matches(changes) || status.manualRecovery()
+                || !idleInventory() || status.reason() == Reason.COMPLETED && !surplus.isEmpty()) {
+            surplusUncertain = !surplus.isEmpty() || !valid;
+            if (surplusCause == Reason.NONE) surplusCause = Reason.SOURCE_CHANGED;
+        }
+        finish(stop == null ? terminal.issue() : Issue.STOPPED, stop == null ? terminal.cause() : stop);
+    }
+
+    private boolean sameInventorySession() {
+        return client.player == player && client.level == level && client.getConnection() == connection;
+    }
+
+    private boolean idleInventory() {
+        return client.gui.screen() == null && player.containerMenu == player.inventoryMenu
+                && player.inventoryMenu.getCarried().isEmpty();
+    }
+
+    private Map<ItemIdentity, Long> left() {
+        var left = new LinkedHashMap<ItemIdentity, Long>();
+        request.targets().forEach((key, amount) -> {
+            long n = amount - stored.getOrDefault(key, 0L) - inBox.getOrDefault(key, 0L);
+            if (n > 0) left.put(key, n);
+        });
+        return left;
+    }
+
+    private boolean potential(Map<ItemIdentity, Long> left, Map<ItemIdentity, Long> stock) {
+        var held = inventory.counts(-1);
+        if (hasDirect(left, stock, held)) return true;
+        if (!request.craft()) return false;
+        var raw = unreserved(stock, left);
+        var materials = usableHeld(held, left);
+        return left.keySet().stream().anyMatch(key -> packable(key) && CraftPlan.plan(key.stack(), 1, raw, materials, recipes).supplied() > 0);
+    }
+
+    private static boolean hasDirect(Map<ItemIdentity, Long> left, Map<ItemIdentity, Long> stock, Map<ItemIdentity, Long> held) {
+        return left.keySet().stream().anyMatch(key -> packable(key)
+                && (stock.getOrDefault(key, 0L) > 0 || held.getOrDefault(key, 0L) > 0));
+    }
+
+    private Issue stockIssue(Map<ItemIdentity, Long> left) {
+        return !left.isEmpty() && left.keySet().stream().noneMatch(ProjectionPreparation::packable) ? Issue.NOT_PACKABLE : Issue.STOCK;
+    }
+
+    private int room(ItemIdentity item, List<ItemStack> slots) {
+        if (request.singleItem() && slots.stream().anyMatch(stack -> !stack.isEmpty() && !item.matches(stack))) return 0;
+        return PackCapacity.room(item.stack(), slots);
+    }
+    private static boolean packable(ItemIdentity key) { return key.itemType().canFitInsideContainerItems(); }
+
+    private static Map<ItemIdentity, Long> unreserved(Map<ItemIdentity, Long> stock, Map<ItemIdentity, Long> left) {
+        var raw = new LinkedHashMap<>(stock);
+        // Stock promised to other outstanding projection materials is not a recipe ingredient.
+        left.forEach((key, count) -> raw.computeIfPresent(key, (ignored, available) -> Math.max(0, available - count)));
+        return raw;
+    }
+
+    static Map<ItemIdentity, Long> usableHeld(Map<ItemIdentity, Long> held, Map<ItemIdentity, Long> left) {
+        var materials = new LinkedHashMap<>(held);
+        left.forEach((key, count) -> materials.computeIfPresent(key, (ignored, available) ->
+                Math.max(0, available - count)));
+        return materials;
+    }
+
+    private static List<ItemStack> boxSlots(ItemStack box) {
+        var contents = new ArrayList<>(ShulkerStacks.slots(box));
+        while (contents.size() < 27) contents.add(ItemStack.EMPTY);
+        return contents;
+    }
+
+    private static Map<ItemIdentity, Long> stock(TransferController.Scope scope) {
+        var stocks = new LinkedHashMap<ItemIdentity, Long>();
+        for (var entry : scope.bucket().entries().entrySet()) {
+            if (!scope.allowedKeys().contains(entry.getKey())) continue;
+            var slots = entry.getValue().slots();
+            if (slots != null) count(slots).forEach((key, n) -> stocks.merge(key, n, Long::sum));
+        }
+        return stocks;
+    }
+
+    private static Map<ItemIdentity, Long> count(List<ItemStack> items) {
+        var counts = new LinkedHashMap<ItemIdentity, Long>();
+        for (var stack : items) if (!stack.isEmpty()) counts.merge(ItemIdentity.of(stack), (long) stack.getCount(), Long::sum);
+        return counts;
+    }
+
+    private boolean permitOpen() {
+        if (openFence.getAsBoolean()) { fenceTicks = 0; return true; }
+        if (++fenceTicks >= 100) finish(Issue.STOPPED, Reason.OPEN_FENCE);
+        return false;
+    }
+
+    private int addSteps(CraftPlan.Plan plan, boolean diagnostic) {
+        int offset = history.size();
+        for (var step : plan.steps()) {
+            // Keep the executed plan and final shortage audit, not duplicate speculation from each batch.
+            if (!diagnostic && step.state() != CraftPlan.State.READY) break;
+            var state = step.state() == CraftPlan.State.READY ? StepState.NOT_RUN : StepState.valueOf(step.state().name());
+            history.add(new PreparationResult.Step(ItemIdentity.of(step.output()), step.output().getCount(), step.runs(), 0,
+                    state, step.requires().stream().map(id -> id + offset).toList()));
+        }
+        return offset;
+    }
+
+    private boolean legRecovery() {
+        return switch (leg) {
+            case CRAFT -> craftMenu.manualRecovery();
+            case FILL -> portable.manualRecovery();
+            case TAKE_BOX, TAKE_DIRECT, LOAD_CRAFT, STORE, SURPLUS -> warehouse.status().manualRecovery();
+            default -> false;
+        };
+    }
+
+    private Reason activeReason() {
+        return switch (leg) {
+            case CRAFT -> craftMenu.result() == null ? Reason.INTERFERENCE : failed(craftMenu.result().reason());
+            case FILL -> portable.result() == null ? Reason.INTERFERENCE : failed(portable.result().reason());
+            case TAKE_BOX, TAKE_DIRECT, LOAD_CRAFT, STORE, SURPLUS -> failed(warehouse.status().reason());
+            default -> Reason.INTERFERENCE;
+        };
+    }
+
+    private Map<ItemIdentity, Long> auditMissing(Issue issue) {
+        if (!request.craft() || issue != Issue.STOCK && issue != Issue.NOT_PACKABLE) return Map.of();
+        var left = left();
+        left.keySet().removeIf(key -> !packable(key));
+        var held = inventory.counts(-1);
+        var current = scope.get();
+        var currentStock = current == null ? Map.<ItemIdentity, Long>of() : stock(current);
+        var audit = CraftPlan.plan(left, unreserved(currentStock, left), usableHeld(held, left), recipes);
+        addSteps(audit, true);
+        return audit.missing();
+    }
+
+    private void finish(Issue issue, Reason cause) {
+        var missing = surplusMissing == null ? auditMissing(issue) : surplusMissing;
+        boolean recovery = legRecovery() || sameInventorySession() && !idleInventory();
+        if (leg == Leg.CRAFT && craftMenu.result() != null && craftMenu.result().repetitions() > 0 && (stop != null || recovery)) {
+            // Some results may have been confirmed before a stop, without an adoptable work snapshot.
+            surplusUncertain = true;
+        }
+        boolean current = sameInventorySession();
+        boolean remainderVerified = !surplusUncertain && (surplus.isEmpty() || current && inventory.matches());
+        Map<ItemIdentity, Long> remaining = remainderVerified ? surplus.carried(inventory.counts(box)) : Map.of();
+        if (surplusCause == Reason.NONE && !remaining.isEmpty() && issue != Issue.COMPLETE) surplusCause = cause;
+        result = new PreparationResult(request, stored, missing, history, current ? inventory.liveContents() : Map.of(),
+                surplusStored, remaining, surplusCause, !remainderVerified, issue, cause, recovery);
+        request = null;
+        initial = null;
+        level = null;
+        player = null;
+        connection = null;
+        inventory = null;
+        recipes = List.of();
+        filling = List.of();
+        loading = null;
+        crafting = null;
+        terminal = null;
+        surplusMissing = null;
+        surplusOrders = List.of();
+        surplus.clear();
+        surplusStored.clear();
+    }
+
+    private static Reason failed(Reason reason) { return reason == Reason.COMPLETED || reason == Reason.NONE ? Reason.INTERFERENCE : reason; }
+    private static TransferOrder withdraw(ItemIdentity item, long count) {
+        return new TransferOrder(TransferOrder.Direction.WITHDRAW, -1, item.stack(), count);
+    }
+    private static long sum(Map<ItemIdentity, Long> counts) { return counts.values().stream().mapToLong(Long::longValue).sum(); }
+}

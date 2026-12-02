@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "affectedLayers": [
+    "客户端仓库面板",
+    "可选联动",
+    "服务端菜单回执与任务编排"
+  ],
+  "owners": [
+    "MenuTracker/TransferController：实际仓库菜单与确认",
+    "PortableShulker/PortableCrafting：便携菜单",
+    "ProjectionPreparation：单一顶层任务与账本"
+  ],
+  "invariants": [
+    "只按确认的入库盒子记投影已备齐数量",
+    "独立的目标欠量、原料欠量和操作失败",
+    "禁止未经确认的重发、自动丢弃与本地组件替换"
+  ],
+  "compatBoundary": "Minecraft Java 26.2 / Fabric。普通存取及手动装拆不依赖新增选装模组；库存缓存格式不变。",
+  "nonGoals": [
+    "不迁移已存仓库数据",
+    "不发布远端、不连接公共/生产服",
+    "不调用第三方实时全背包整理或修改本地 ItemStack 来替代确认"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "artifactKey": "final-063",
+  "type": "build-and-gameplay",
+  "source": "docs/acceptance-26.2.md",
+  "summary": "222 项 JVM；同哈希双端有/无 IPN，18/35 格单次访问，8 轮原版配方一击取出，真实数量与余料；退出 248 单列。",
+  "verifier": "lead",
+  "sliceId": "closeout-063",
+  "evidenceStatus": "evidence-finalized",
+  "updatedAt": "2026-12-02"
+}

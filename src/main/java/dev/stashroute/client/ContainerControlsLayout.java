@@ -24,5 +24,17 @@ final class ContainerControlsLayout {
         return new Bounds(maxX - width, y, width, height);
     }
 
+    record InventoryButtons(Bounds prepare, Bounds warehouse) {}
+
+    static InventoryButtons inventory(int screenWidth, int screenHeight, int left, int top, int panelWidth) {
+        var row = place(screenWidth, screenHeight, left, top, panelWidth, 147);
+        int gap = row.width() >= 6 ? 4 : 0;
+        int warehouseWidth = (row.width() - gap) / 2;
+        int prepareWidth = row.width() - gap - warehouseWidth;
+        int y = top >= 22 ? row.y() : Math.clamp(top - row.height(), 0, screenHeight - row.height());
+        return new InventoryButtons(new Bounds(row.x(), y, prepareWidth, row.height()),
+                new Bounds(row.x() + prepareWidth + gap, y, warehouseWidth, row.height()));
+    }
+
     private ContainerControlsLayout() {}
 }

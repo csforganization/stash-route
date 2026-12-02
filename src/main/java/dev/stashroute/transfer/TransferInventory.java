@@ -6,6 +6,8 @@ import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StoredContainer;
 import java.util.List;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -50,23 +52,40 @@ final class TransferInventory {
     }
 
     static boolean playerHasSpace(LocalPlayer player, ItemStack item, int onlySlot) {
-        if (onlySlot >= 0) {
-            var stack = player.getInventory().getItem(onlySlot);
-            return stack.isEmpty() || sameItem(item, stack) && stack.getCount() < item.getMaxStackSize();
-        }
+        return playerHasSpace(player, item, onlySlot, InventoryProfilesSlots.Policy.VANILLA);
+    }
+
+    static boolean playerHasSpace(LocalPlayer player, ItemStack item, int onlySlot, InventoryProfilesSlots.Policy policy) {
+        return playerHasSpace(player.getInventory(), item, onlySlot, policy);
+    }
+
+    static boolean playerHasSpace(Inventory inventory, ItemStack item, int onlySlot, InventoryProfilesSlots.Policy policy) {
         for (int index = 0; index < TransferMenu.PLAYER_SLOTS; index++) {
-            ItemStack slot = player.getInventory().getItem(index);
+            if (!withdrawalSlot(index, onlySlot, policy)) continue;
+            ItemStack slot = inventory.getItem(index);
             if (slot.isEmpty() || sameItem(item, slot) && slot.getCount() < item.getMaxStackSize()) return true;
         }
         return false;
     }
 
     static Move deposit(TransferMenu binding, LocalPlayer player, int inventorySlot, ItemStack item, long amount) {
+        return deposit(binding, player, inventorySlot, item, amount, InventoryProfilesSlots.Policy.VANILLA);
+    }
+
+    /** A deposit never substitutes any other player slot for the explicitly selected source. */
+    static Move deposit(TransferMenu binding, LocalPlayer player, int inventorySlot, ItemStack item, long amount,
+                        InventoryProfilesSlots.Policy policy) {
+        return deposit(binding, binding.items, player, inventorySlot, item, amount, policy);
+    }
+
+    static Move deposit(TransferMenu binding, ItemStack[] items, LocalPlayer player, int inventorySlot, ItemStack item,
+                        long amount, InventoryProfilesSlots.Policy policy) {
+        if (policy.isLocked(inventorySlot)) return null;
         int source = binding.playerSlots[inventorySlot];
-        if (!sameItem(binding.items[source], item)) return null;
+        if (!sameItem(items[source], item)) return null;
         Move best = null;
         for (int dest = 0; dest < binding.storageSlots; dest++) {
-            best = better(best, plan(binding, player, source, dest, item, amount));
+            best = better(best, plan(binding, items, player, source, dest, item, amount, policy.compact()));
         }
         return best;
     }
@@ -76,24 +95,40 @@ final class TransferInventory {
     }
 
     static Move withdraw(TransferMenu binding, LocalPlayer player, ItemStack item, long amount, int onlySlot) {
+        return withdraw(binding, player, item, amount, onlySlot, InventoryProfilesSlots.Policy.VANILLA);
+    }
+
+    static Move withdraw(TransferMenu binding, LocalPlayer player, ItemStack item, long amount, int onlySlot,
+                         InventoryProfilesSlots.Policy policy) {
+        return withdraw(binding, binding.items, player, item, amount, onlySlot, policy);
+    }
+
+    static Move withdraw(TransferMenu binding, ItemStack[] items, LocalPlayer player, ItemStack item, long amount,
+                         int onlySlot, InventoryProfilesSlots.Policy policy) {
         Move best = null;
         Move selectedFallback = null;
-        int selected = player.getInventory().getSelectedSlot();
+        if (onlySlot >= 0 && !withdrawalSlot(onlySlot, onlySlot, policy)) return null;
+        int selected = onlySlot < 0 ? player.getInventory().getSelectedSlot() : -1;
         for (int source = 0; source < binding.storageSlots; source++) {
-            if (!sameItem(binding.items[source], item)) continue;
+            if (!sameItem(items[source], item)) continue;
             if (onlySlot >= 0) {
-                best = better(best, plan(binding, player, source, binding.playerSlots[onlySlot], item, amount));
+                best = better(best, plan(binding, items, player, source, binding.playerSlots[onlySlot], item, amount, policy.compact()));
                 continue;
             }
             // Prefer leaving the player’s active hand unchanged when there is another compatible slot.
             for (int i = 0; i < binding.playerSlots.length; i++) {
                 int playerSlot = (i + 9) % TransferMenu.PLAYER_SLOTS;
-                Move candidate = plan(binding, player, source, binding.playerSlots[playerSlot], item, amount);
+                if (!withdrawalSlot(playerSlot, onlySlot, policy)) continue;
+                Move candidate = plan(binding, items, player, source, binding.playerSlots[playerSlot], item, amount, policy.compact());
                 if (playerSlot == selected) selectedFallback = better(selectedFallback, candidate);
                 else best = better(best, candidate);
             }
         }
         return best == null ? selectedFallback : best;
+    }
+
+    private static boolean withdrawalSlot(int index, int onlySlot, InventoryProfilesSlots.Policy policy) {
+        return index >= 0 && index < TransferMenu.PLAYER_SLOTS && (onlySlot < 0 || onlySlot == index) && !policy.isLocked(index);
     }
 
     static boolean hasStock(TransferMenu binding, ItemStack item) {
@@ -107,16 +142,18 @@ final class TransferInventory {
         return slot.mayPlace(item) ? Math.min(item.getMaxStackSize(), slot.getMaxStackSize(item)) : 0;
     }
 
-    private static Move plan(TransferMenu binding, LocalPlayer player, int source, int target, ItemStack item, long amount) {
-        ItemStack sourceItem = binding.items[source];
-        ItemStack targetItem = binding.items[target];
+    private static Move plan(TransferMenu binding, ItemStack[] items, LocalPlayer player, int source, int target,
+                             ItemStack item, long amount, boolean compact) {
+        ItemStack sourceItem = items[source];
+        ItemStack targetItem = items[target];
         if (!targetItem.isEmpty() && !sameItem(item, targetItem)) return null;
         Slot sourceSlot = binding.menu.getSlot(source);
         if (!sourceSlot.mayPickup(player)) return null;
         int sourceLimit = limit(sourceSlot, item);
         int targetLimit = limit(binding.menu.getSlot(target), item);
         return PickupPlanner.plan(sourceItem.getCount(), sourceLimit, targetItem.getCount(), targetLimit, amount)
-                .map(p -> new Move(source, target, p)).orElse(null);
+                .map(p -> new Move(source, target, compact && !item.has(DataComponents.BUNDLE_CONTENTS)
+                        ? PickupPlanner.compact(p, sourceLimit, targetLimit) : p)).orElse(null);
     }
 
     private static Move better(Move old, Move candidate) {

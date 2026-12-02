@@ -1,0 +1,152 @@
+package dev.stashroute.transfer;
+
+import dev.stashroute.panel.ItemIdentity;
+import dev.stashroute.panel.TransferOrder;
+import dev.stashroute.storage.StackEquivalence;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+/** Pinned player-inventory slots. Personal items, both hands and IPN locks are never staging. */
+final class PreparationInventory {
+    record Load(List<TransferOrder> orders, List<Integer> slots, Map<Integer, ItemStack> after) {}
+    private final LocalPlayer player;
+    private final List<Integer> reserved;
+    private final int hand;
+    private final ItemStack[] expected;
+
+    PreparationInventory(LocalPlayer player, Set<Integer> locked) {
+        this.player = player;
+        hand = player.getInventory().getSelectedSlot();
+        expected = new ItemStack[TransferMenu.PLAYER_SLOTS];
+        var slots = new ArrayList<Integer>();
+        for (int i = 0; i < expected.length; i++) {
+            int slot = (i + 9) % expected.length;
+            expected[slot] = live(slot).copy();
+            if (slot != hand && expected[slot].isEmpty() && !locked.contains(slot)) slots.add(slot);
+        }
+        reserved = List.copyOf(slots);
+    }
+
+    int tableSlot() {
+        for (int i = 0; i < expected.length; i++) if (expected[i].is(Items.CRAFTING_TABLE)) return i;
+        return -1;
+    }
+    List<Integer> work(int box) { return reserved.stream().filter(i -> i != box).toList(); }
+    int newBoxSlot() { return reserved.stream().filter(i -> expected[i].isEmpty()).findFirst().orElse(-1); }
+    List<ItemStack> snapshot() { return java.util.Arrays.asList(expected); }
+    ItemStack at(int slot) { return expected[slot].copy(); }
+    private ItemStack live(int slot) { return player.getInventory().getItem(slot); }
+
+    boolean usable() {
+        var locked = InventoryProfilesSlots.locked();
+        return player.getInventory().getSelectedSlot() == hand && player.getMainHandItem().isEmpty()
+                && player.getOffhandItem().isEmpty()
+                && reserved.stream().noneMatch(locked::contains);
+    }
+
+    boolean matches() { return matches(Map.of()); }
+    boolean matches(Map<Integer, ItemStack> changes) {
+        for (int i = 0; i < expected.length; i++) {
+            if (!StackEquivalence.matches(live(i), changes.getOrDefault(i, expected[i]))) return false;
+        }
+        changes.forEach((slot, stack) -> expected[slot] = stack.copy());
+        return true;
+    }
+
+    Map<ItemIdentity, Long> counts(int box) { return counts(work(box), Map.of(), false); }
+
+    /** After a confirmed craft, verify the entire allowed work footprint and adopt the real slot layout. */
+    boolean adoptCraft(int box, CraftPlan.Step step, int runs) {
+        var slots = work(box);
+        var required = new HashMap<>(counts(box));
+        for (var input : step.inputs()) {
+            if (required.merge(ItemIdentity.of(input.item()), -(long) runs, Long::sum) < 0) return false;
+        }
+        required.merge(ItemIdentity.of(step.output()), (long) runs * step.output().getCount(), Long::sum);
+        required.values().removeIf(n -> n == 0);
+        if (!required.equals(counts(slots, Map.of(), true))) return false;
+        var changed = new HashMap<Integer, ItemStack>();
+        for (int slot : slots) changed.put(slot, live(slot));
+        return matches(changed);
+    }
+
+    Map<ItemIdentity, Long> liveContents() { return counts(reserved, Map.of(), true); }
+
+    /** Simulate exact loads into compatible stacks, preferring a full merge to using another slot. */
+    Load load(Map<ItemIdentity, Long> wanted, int box, boolean partial) {
+        var after = new LinkedHashMap<Integer, ItemStack>();
+        var orders = new ArrayList<TransferOrder>();
+        var slots = new ArrayList<Integer>();
+        for (var entry : wanted.entrySet()) {
+            ItemStack item = entry.getKey().stack();
+            long left = entry.getValue();
+            for (int pass = 0; pass < 2 && left > 0; pass++) {
+                for (int slot : work(box)) {
+                    if (left <= 0) break;
+                    var old = after.getOrDefault(slot, expected[slot]);
+                    if (pass == 0 ? !entry.getKey().matches(old) : !old.isEmpty()) continue;
+                    int amount = (int) Math.min(left, item.getMaxStackSize() - old.getCount());
+                    if (amount <= 0) continue;
+                    orders.add(new TransferOrder(TransferOrder.Direction.WITHDRAW, -1, item, amount));
+                    slots.add(slot);
+                    after.put(slot, item.copyWithCount(old.getCount() + amount));
+                    left -= amount;
+                }
+            }
+            if (left > 0 && !partial) return null;
+        }
+        return new Load(List.copyOf(orders), List.copyOf(slots), Map.copyOf(after));
+    }
+
+    boolean fit(CraftPlan.Plan plan, Load load, int box) {
+        var simulated = new ArrayList<ItemStack>();
+        for (int slot : work(box)) simulated.add(load.after().getOrDefault(slot, expected[slot]).copy());
+        long actions = 0;
+        for (var step : plan.steps()) {
+            if (step.state() != CraftPlan.State.READY) continue;
+            if (step.runs() <= 0 || step.runs() > 192 - actions) return false;
+            actions += step.runs();
+            for (int i = 0; i < step.runs(); i++) {
+                for (var input : step.inputs()) {
+                    boolean consumed = false;
+                    for (var stack : simulated) if (StackEquivalence.sameItem(input.item(), stack)) {
+                        stack.shrink(1);
+                        consumed = true;
+                        break;
+                    }
+                    if (!consumed) return false;
+                }
+                ItemStack out = step.output();
+                // The entire result must fit one suitable slot; don't rely on splitting on the cursor.
+                int best = -1;
+                for (int slot = 0; slot < simulated.size(); slot++) {
+                    var live = simulated.get(slot);
+                    if (live.isEmpty() && best < 0) best = slot;
+                    else if (StackEquivalence.sameItem(live, out) && live.getCount() + out.getCount() <= out.getMaxStackSize()) {
+                        best = slot;
+                        break;
+                    }
+                }
+                if (best < 0) return false;
+                simulated.set(best, out.copyWithCount(simulated.get(best).getCount() + out.getCount()));
+            }
+        }
+        return actions > 0;
+    }
+
+    private Map<ItemIdentity, Long> counts(List<Integer> slots, Map<Integer, ItemStack> changes, boolean live) {
+        var counts = new LinkedHashMap<ItemIdentity, Long>();
+        for (int slot : slots) {
+            var stack = live ? live(slot) : changes.getOrDefault(slot, expected[slot]);
+            if (!stack.isEmpty()) counts.merge(ItemIdentity.of(stack), (long) stack.getCount(), Long::sum);
+        }
+        return counts;
+    }
+}

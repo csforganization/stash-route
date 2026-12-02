@@ -9,21 +9,33 @@ import dev.stashroute.mixin.RecipeScreenLayoutAccessor;
 import dev.stashroute.navigation.BaritoneWalker;
 import dev.stashroute.panel.PanelContext;
 import dev.stashroute.panel.PackRequest;
+import dev.stashroute.panel.PreparationCatalog;
+import dev.stashroute.panel.PreparationReportScreen;
+import dev.stashroute.panel.PreparationScreen;
+import dev.stashroute.panel.ProjectionRequest;
 import dev.stashroute.panel.TransferOrder;
 import dev.stashroute.panel.WarehouseScreen;
 import dev.stashroute.panel.WarehouseScope;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.ContainerResolver;
+import dev.stashroute.storage.PreparationDraftStore;
 import dev.stashroute.storage.Region;
 import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StackEquivalence;
+import dev.stashroute.storage.StorageScope;
 import dev.stashroute.storage.WarehouseStore;
 import dev.stashroute.transfer.RegionScan;
 import dev.stashroute.transfer.PackWorkflow;
 import dev.stashroute.transfer.PortableShulker;
+import dev.stashroute.transfer.PortableCrafting;
+import dev.stashroute.transfer.PreparationResult;
+import dev.stashroute.transfer.ProjectionPreparation;
+import dev.stashroute.transfer.QuickOpen;
 import dev.stashroute.transfer.TransferController;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import net.fabricmc.api.ClientModInitializer;
@@ -57,6 +69,8 @@ import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundSetCursorItemPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
+import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
+import net.minecraft.network.protocol.game.ServerboundPlaceRecipePacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
@@ -75,8 +89,8 @@ import org.slf4j.LoggerFactory;
 public final class StashRouteClient implements ClientModInitializer {
     private static final System.Logger LOGGER = System.getLogger("StashRoute/categories");
     private static final Logger TASK_LOG = LoggerFactory.getLogger("StashRoute/tasks");
-    private static final SystemToast.SystemToastId NOTICE = new SystemToast.SystemToastId(5500L);
     private static StashRouteClient instance;
+    private SystemToast.SystemToastId notice = new SystemToast.SystemToastId(5500L);
     private Minecraft client;
     private WarehouseSession session;
     private BatchClassificationClient batch;
@@ -84,8 +98,14 @@ public final class StashRouteClient implements ClientModInitializer {
     private TransferController transfer;
     private PortableShulker portable;
     private PackWorkflow packing;
+    private PortableCrafting craftMenu;
+    private ProjectionPreparation preparation;
+    private final PreparationTracker preparationTracker = new PreparationTracker();
+    private int preparationHudPage;
+    private PreparationResult lastPreparation;
+    private StorageScope reportScope, preparationScope;
     private XaeroBridge maps;
-    private KeyMapping cancelKey, regionKey;
+    private KeyMapping cancelKey, regionKey, checklistKey;
     private Set<ContainerKey> startedKeys = Set.of();
     private Region startedRegion;
     private CreativeCategoryCatalog transferCategories = CreativeCategoryCatalog.EMPTY;
@@ -96,7 +116,8 @@ public final class StashRouteClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
         client = Minecraft.getInstance();
         StackEquivalence.useRegistries(() -> client.level == null ? null : client.level.registryAccess());
-        session = new WarehouseSession(client, new WarehouseStore(FabricLoader.getInstance().getConfigDir().resolve("stashroute")));
+        var config = FabricLoader.getInstance().getConfigDir().resolve("stashroute");
+        session = new WarehouseSession(client, new WarehouseStore(config), new PreparationDraftStore(config.resolve("preparation")));
         baritone = new BaritoneWalker();
         transfer = new TransferController(client, new TransferController.Access() {
             @Override public TransferController.Scope scope() { return transferScope(); }
@@ -112,18 +133,22 @@ public final class StashRouteClient implements ClientModInitializer {
         portable = new PortableShulker(client);
         packing = new PackWorkflow(client, transfer, portable, this::transferScope, () -> transferCategories,
                 () -> session.menus.canOpenAutomatically());
+        craftMenu = new PortableCrafting(client);
+        preparation = new ProjectionPreparation(client, transfer, portable, craftMenu, this::transferScope,
+                () -> session.menus.canOpenAutomatically());
         maps = new XaeroBridge(() -> session.bucket, () -> session.level == null ? null : session.level.dimension());
-        feedback = new TaskFeedback(line -> SystemToast.add(client.gui.toastManager(), NOTICE,
+        feedback = new TaskFeedback(line -> SystemToast.addOrUpdate(client.gui.toastManager(), notice,
                 Component.literal("StashRoute"), line), line -> TASK_LOG.info("{}", line.getString()));
         batch = new BatchClassificationClient(client, session, this::active, feedback::notify);
         ClassifiedMarkers.register(() -> session.bucket, () -> session.level, transfer::activeTarget, batch::selectedKeys);
-        ContainerHud.register(() -> session.bucket, () -> session.level);
+        ContainerHud.register(() -> session.bucket, () -> session.level, this::containerHudRightBound);
         HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
                 Identifier.fromNamespaceAndPath("stashroute", "task_progress"), (graphics, delta) -> {
-                    if (client.gui.screen() == null) drawProgress(graphics);
+                    if (client.gui.screen() == null) drawTaskHud(graphics, 0);
                 });
         cancelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.cancel", GLFW.GLFW_KEY_F8, KeyMapping.Category.INVENTORY));
         regionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.regions", GLFW.GLFW_KEY_F9, KeyMapping.Category.INVENTORY));
+        checklistKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.checklist", GLFW.GLFW_KEY_F7, KeyMapping.Category.INVENTORY));
         instance = this;
         ScreenEvents.AFTER_INIT.register(this::afterInit);
         ClientTickEvents.START_CLIENT_TICK.register(game -> {
@@ -143,23 +168,19 @@ public final class StashRouteClient implements ClientModInitializer {
         if (maps.afterInit(game, screen, w, h)) {
             ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> maps.allowMouseClick(s, e.x(), e.y(), e.button()));
         }
-        if (screen instanceof InventoryScreen inventory) {
-            var open = Button.builder(text("stashroute.open"), b -> openWarehouse(inventory)).build();
-            Runnable update = () -> {
-                var recipes = (RecipeScreenLayoutAccessor) (Object) inventory;
-                placeControl(inventory, open, w, h, 67);
-                open.visible = !active() && (!recipes.stashroute$recipeBookCoversPanel()
-                        || !recipes.stashroute$recipeBook().isVisible());
-                open.active = open.visible && inventory.getMenu().getCarried().isEmpty();
-            };
-            update.run();
-            Screens.getWidgets(screen).add(open);
-            ScreenEvents.afterTick(screen).register(s -> update.run());
-            ScreenEvents.beforeExtract(screen).register((s, g, x, y, delta) -> update.run());
-        }
-        if (screen instanceof ContainerScreen || screen instanceof ShulkerBoxScreen) {
+        if (screen instanceof InventoryScreen inventory) inventoryButtons(inventory, w, h);
+        if (screen instanceof ContainerScreen || screen instanceof ShulkerBoxScreen
+                || screen instanceof net.minecraft.client.gui.screens.inventory.CraftingScreen && preparation.active()) {
             var vanilla = (AbstractContainerScreen<?>) screen;
-            ScreenEvents.afterExtract(screen).register((s, graphics, x, y, delta) -> drawProgress(graphics));
+            ScreenEvents.afterExtract(screen).register((s, graphics, x, y, delta) -> drawTaskHud(graphics, vanillaPanelRight(vanilla)));
+            ScreenKeyboardEvents.allowKeyPress(screen).register((s, e) -> {
+                var checklist = preparationTracker.view();
+                if (checklist == null || client.gui.hud.isHidden() || !checklistKey.matches(e) || cancelKey.matches(e)) return true;
+                var layout = PreparationHud.fit(w, h, checklist.rows().size(), vanillaPanelRight(vanilla));
+                if (layout == null || layout.pages() <= 1) return true;
+                preparationHudPage++;
+                return false;
+            });
             var classify = Button.builder(text("stashroute.classify.button"), b -> classify(vanilla)).build();
             var cancel = Button.builder(text("stashroute.cancel"), b -> cancelActive()).build();
             Runnable update = () -> {
@@ -189,13 +210,37 @@ public final class StashRouteClient implements ClientModInitializer {
         });
     }
 
+    private void inventoryButtons(InventoryScreen inventory, int w, int h) {
+        var open = Button.builder(text("stashroute.open"), b -> openWarehouse(inventory)).build();
+        var prepare = Button.builder(text("stashroute.prepare.open"), b -> openPreparation(inventory)).build();
+        Runnable update = () -> {
+            var recipes = (RecipeScreenLayoutAccessor) (Object) inventory;
+            var panel = (ContainerScreenLayoutAccessor) inventory;
+            var row = ContainerControlsLayout.inventory(w, h, panel.stashroute$left(), panel.stashroute$top(), panel.stashroute$width());
+            place(open, row.warehouse());
+            place(prepare, row.prepare());
+            open.visible = prepare.visible = !active() && (!recipes.stashroute$recipeBookCoversPanel()
+                    || !recipes.stashroute$recipeBook().isVisible());
+            open.active = prepare.active = open.visible && inventory.getMenu().getCarried().isEmpty();
+        };
+        update.run();
+        Screens.getWidgets(inventory).add(open);
+        Screens.getWidgets(inventory).add(prepare);
+        ScreenEvents.afterTick(inventory).register(s -> update.run());
+        ScreenEvents.beforeExtract(inventory).register((s, g, x, y, delta) -> update.run());
+    }
+
+    private static void place(Button button, ContainerControlsLayout.Bounds bounds) {
+        button.setRectangle(bounds.width(), bounds.height(), bounds.x(), bounds.y());
+    }
+
     private static void placeControl(AbstractContainerScreen<?> screen, Button button, int width, int height,
                                      int preferredWidth) {
         var panel = (ContainerScreenLayoutAccessor) screen;
         var bounds = ContainerControlsLayout.place(width, height, panel.stashroute$left(), panel.stashroute$top(),
                 panel.stashroute$width(), preferredWidth,
                 screen instanceof InventoryScreen ? -1 : panel.stashroute$playerLabelY());
-        button.setRectangle(bounds.width(), bounds.height(), bounds.x(), bounds.y());
+        place(button, bounds);
     }
 
     private void openWarehouse(InventoryScreen parent) {
@@ -209,7 +254,7 @@ public final class StashRouteClient implements ClientModInitializer {
         var data = new PanelContext(() -> session.bucket, () -> session.bucket, () -> session.activeRegion,
                 id -> session.activeRegion = id, this::loaded);
         client.gui.setScreen(new WarehouseScreen(parent, data, this::start, panel -> batch.open(panel, activeCategories()),
-                this::startScan, PortableShulker::installed, portable::available, this::portableUnavailable, this::startPack));
+                this::startScan, PortableShulker::installed, () -> portable.available() && !craftMenu.needsReconnect(), this::portableUnavailable, this::startPack));
     }
 
     private void openRegions(Screen parent) {
@@ -269,24 +314,23 @@ public final class StashRouteClient implements ClientModInitializer {
         }
     }
 
-    private void startScan(RegionScan.Mode mode, Region region) {
-        if (!readyToStart()) return;
+    private void startScan(RegionScan.Mode mode, WarehouseScope selected) {
+        if (!readyToStart() || session.bucket == null) return;
         var bucket = session.bucket;
-        if (bucket == null || region == null || !region.equals(WarehouseScope.resolve(session.position(),
-                bucket.regions(), session.activeRegion).region())) return;
-        startedRegion = region;
-        startedKeys = RegionScan.targets(region, bucket.entries(), mode);
+        var now = warehouseView(bucket);
+        if (!now.active() || now.mode() != selected.mode() || !Objects.equals(now.region(), selected.region())) return;
+        startedRegion = now.region();
+        startedKeys = RegionScan.targets(now.included(bucket.entries(), this::loaded), mode);
         transferCategories = CreativeCategoryCatalog.EMPTY;
-        if (transfer.startScan()) {
-            beginFeedback();
-        } else {
+        if (transfer.startScan()) beginFeedback();
+        else {
             clearStarted();
             feedback.notify(text("stashroute.scan.refused"));
         }
     }
 
     private Component portableUnavailable() {
-        return text(portable.needsReconnect() ? "stashroute.reason.portable_reconnect" : "stashroute.pack.unsupported");
+        return text(portable.needsReconnect() || craftMenu.needsReconnect() ? "stashroute.reason.portable_reconnect" : "stashroute.pack.unsupported");
     }
 
     private void startPack(PackRequest request, Set<ContainerKey> keys) {
@@ -302,6 +346,95 @@ public final class StashRouteClient implements ClientModInitializer {
             return;
         }
         beginFeedback();
+    }
+
+    private void openPreparation(InventoryScreen parent) {
+        session.sync();
+        var bucket = session.bucket;
+        var level = client.level;
+        var player = client.player;
+        var connection = client.getConnection();
+        if (bucket == null || level == null || player == null || !session.current(connection) || active()
+                || player.containerMenu != player.inventoryMenu || !player.inventoryMenu.getCarried().isEmpty()) return;
+        var draft = session.openPreparationDraft();
+        if (draft == null) return;
+        var registries = level.registryAccess();
+        var directory = client.gameDirectory.toPath().resolve("schematics").toAbsolutePath().normalize();
+        var report = Objects.equals(reportScope, session.scope) ? lastPreparation : null;
+        hideNotice();
+        client.gui.setScreen(new PreparationScreen(parent, draft, PreparationCatalog.capture(connection), directory,
+                path -> schematicImport(path, registries),
+                () -> client.getConnection() == connection && client.level == level && client.player == player
+                        && session.bucket == bucket && player.containerMenu == player.inventoryMenu && !active(),
+                () -> preparationUnavailable(bucket, draft.request()), bucket::regions, this::startPreparation, report == null ? null : () -> {
+                    hideNotice();
+                    client.gui.setScreen(new PreparationReportScreen(client.gui.screen(), report));
+                }));
+    }
+
+    private static PreparationScreen.ImportResult schematicImport(java.nio.file.Path file, net.minecraft.core.HolderLookup.Provider registries) {
+        var selection = SchematicMaterials.read(file, registries);
+        if (selection.state() == SchematicMaterials.State.READY) {
+            return new PreparationScreen.ImportResult(new ProjectionRequest(selection.name(), selection.targets(), false, false), null);
+        }
+        var error = Component.translatable("stashroute.prepare.import." + selection.state().name().toLowerCase(Locale.ROOT));
+        if (!selection.detail().isBlank()) error.append(": ").append(Component.literal(selection.detail()));
+        return new PreparationScreen.ImportResult(null, error);
+    }
+
+    private WarehouseScope preparationWarehouse(WarehouseStore.Bucket bucket, String id) {
+        if (id.isEmpty()) return warehouseView(bucket);
+        var bound = bucket.regions().stream().filter(region -> region.id().equals(id)).findFirst().orElse(null);
+        return bound != null && bound.contains(session.position())
+                ? WarehouseScope.resolve(session.position(), List.of(bound), id) : WarehouseScope.resolve(null, List.of(), null);
+    }
+
+    private Component preparationUnavailable(WarehouseStore.Bucket bucket, ProjectionRequest draft) {
+        if (session.bucket != bucket) return text("stashroute.reason.scope_changed");
+        if (!portable.available() || craftMenu.needsReconnect()) return portableUnavailable();
+        var warehouse = preparationWarehouse(bucket, draft.warehouseId());
+        if (!warehouse.active()) {
+            if (draft.warehouseId().isEmpty()) return text("stashroute.panel.pick_first");
+            boolean exists = bucket.regions().stream().anyMatch(region -> region.id().equals(draft.warehouseId()));
+            return text(exists ? "stashroute.prepare.bind_enter" : "stashroute.prepare.bind_missing");
+        }
+        return bucket.entries().keySet().stream().anyMatch(key -> warehouse.allows(key, this::loaded))
+                ? null : text("stashroute.prepare.no_warehouse");
+    }
+
+    private void hideNotice() {
+        var toasts = client.gui.toastManager();
+        if (toasts.getToast(SystemToast.class, notice) == null) return;
+        SystemToast.forceHide(toasts, notice);
+        // A forced-hidden 26.2 toast cannot be reset to visible under the same token.
+        notice = new SystemToast.SystemToastId(5500L);
+    }
+
+    private WarehouseScope warehouseView(WarehouseStore.Bucket bucket) {
+        return WarehouseScope.resolve(session.position(), bucket.regions(), session.activeRegion);
+    }
+
+    private Component startPreparation(ProjectionRequest request) {
+        var bucket = session.bucket;
+        if (!readyToStart() || bucket == null) return text("stashroute.start_refused");
+        var unavailable = preparationUnavailable(bucket, request);
+        if (unavailable != null) return unavailable;
+        var selected = preparationWarehouse(bucket, request.warehouseId());
+        startedRegion = selected.region();
+        var entries = selected.included(bucket.entries(), this::loaded);
+        startedKeys = Set.copyOf(entries.keySet());
+        transferCategories = entries.values().stream().anyMatch(entry -> entry.rule().mode() == Rule.Mode.CATEGORY)
+                ? activeCategories() : CreativeCategoryCatalog.EMPTY;
+        if (request.name().isBlank()) request = new ProjectionRequest(text("stashroute.prepare.manual").getString(),
+                request.targets(), request.singleItem(), request.craft(), request.warehouseId());
+        var refused = preparation.start(request);
+        if (refused == TransferController.Reason.NONE) {
+            preparationScope = session.scope;
+            beginFeedback();
+            return null;
+        }
+        clearStarted();
+        return text("stashroute.reason." + refused.name().toLowerCase(Locale.ROOT));
     }
 
     private boolean readyToStart() {
@@ -326,7 +459,8 @@ public final class StashRouteClient implements ClientModInitializer {
     }
 
     private void cancelActive() {
-        if (packing.active()) packing.cancel();
+        if (preparation.active()) preparation.cancel();
+        else if (packing.active()) packing.cancel();
         else transfer.cancel();
     }
 
@@ -361,19 +495,40 @@ public final class StashRouteClient implements ClientModInitializer {
             feedback.notify(text("stashroute.persistence_warning"));
         }
         while (regionKey.consumeClick()) if (client.gui.screen() == null) openRegions(null);
+        preparation.tick();
         transfer.tick();
         portable.tick();
+        craftMenu.tick();
         packing.tick();
         batch.tick();
         baritone.cleanup(game);
         report();
+        var previous = preparationTracker.view();
+        var draft = session.preparationDraft();
+        preparationTracker.update(session.bucket, draft == null ? null : draft.request(), client.player, tick);
+        var current = preparationTracker.view();
+        if (current == null || previous == null || previous.request() != current.request()) preparationHudPage = 0;
+        while (checklistKey.consumeClick()) if (current != null && client.gui.screen() == null) preparationHudPage++;
     }
 
-    private boolean active() { return packing.active() || transfer.status().active(); }
+    private boolean active() { return preparation.active() || packing.active() || transfer.status().active(); }
 
     private void report() {
         if (!feedback.pending()) return;
         var status = transfer.status();
+        var prepared = preparation.takeResult();
+        if (prepared != null) {
+            lastPreparation = prepared;
+            reportScope = preparationScope;
+            preparationScope = null;
+            clearStarted();
+            feedback.finishPreparation(prepared);
+            return;
+        }
+        if (preparation.active()) {
+            feedback.updatePreparation(preparation.stored(), preparation.requested(), status, cancelKey.getTranslatedKeyMessage());
+            return;
+        }
         var packed = packing.takeSummary();
         if (packed != null) {
             clearStarted();
@@ -389,6 +544,27 @@ public final class StashRouteClient implements ClientModInitializer {
             if (scan != null && session.bucket != null && scan.scanned() > 0) session.bucket.requestFlush();
             feedback.finishTransfer(status, scan, scan == null ? transfer.results() : List.of());
         }
+    }
+
+    private static int vanillaPanelRight(AbstractContainerScreen<?> screen) {
+        var panel = (ContainerScreenLayoutAccessor) screen;
+        return panel.stashroute$left() + panel.stashroute$width() + 8;
+    }
+
+    private int containerHudRightBound(int width, int height) {
+        var checklist = preparationTracker.view();
+        if (checklist == null) return width;
+        var layout = PreparationHud.fit(width, height, checklist.rows().size(), 0);
+        return layout == null ? width : layout.x() - 4;
+    }
+
+    private void drawTaskHud(GuiGraphicsExtractor graphics, int reservedLeft) {
+        if (client.player == null || client.gui.hud.isHidden()) return;
+        var checklist = preparationTracker.view();
+        if (checklist != null && session.level == client.level && session.connection == client.getConnection()) {
+            PreparationHud.draw(graphics, client.font, checklist, preparationHudPage, checklistKey.getTranslatedKeyMessage(), reservedLeft);
+        }
+        drawProgress(graphics);
     }
 
     private void drawProgress(GuiGraphicsExtractor graphics) {
@@ -433,7 +609,8 @@ public final class StashRouteClient implements ClientModInitializer {
         if (packet.containerId() > 0 && menu.containerId == packet.containerId()) {
             self.session.menus.onInitialContents(menu, packet.containerId(), packet.items());
         }
-        if (self.portable.active()) {
+        if (self.craftMenu.active()) self.craftMenu.onContent(packet.containerId(), packet.stateId(), packet.items(), packet.carriedItem());
+        else if (self.portable.active()) {
             if (self.session.menus.menuKey(menu).isPresent()) self.portable.invalidate();
             else self.portable.onContent(packet.containerId(), packet.stateId(), packet.items(), packet.carriedItem());
         } else self.transfer.onContent(packet.containerId(), packet.stateId(), packet.items(), packet.carriedItem());
@@ -445,14 +622,16 @@ public final class StashRouteClient implements ClientModInitializer {
         var menu = self.client.player.containerMenu;
         int id = packet.getContainerId();
         if (id > 0 && menu.containerId == id) self.session.menus.onSlotUpdate(menu, id, packet.getSlot(), packet.getItem());
-        if (self.portable.active()) self.portable.onSlot(id, packet.getStateId(), packet.getSlot(), packet.getItem());
+        if (self.craftMenu.active()) self.craftMenu.onSlot(id, packet.getStateId(), packet.getSlot(), packet.getItem());
+        else if (self.portable.active()) self.portable.onSlot(id, packet.getStateId(), packet.getSlot(), packet.getItem());
         else self.transfer.onSlot(id, packet.getStateId(), packet.getSlot(), packet.getItem());
     }
 
     public static void cursorContent(ClientPacketListener listener, ClientboundSetCursorItemPacket packet) {
         var self = on(listener);
         if (self != null) {
-            if (self.portable.active()) self.portable.onCursor(packet.contents());
+            if (self.craftMenu.active()) self.craftMenu.onCursor(packet.contents());
+            else if (self.portable.active()) self.portable.onCursor(packet.contents());
             else self.transfer.onCursor(packet.contents());
         }
     }
@@ -460,7 +639,8 @@ public final class StashRouteClient implements ClientModInitializer {
     public static void inventoryContent(ClientPacketListener listener, ClientboundSetPlayerInventoryPacket packet) {
         var self = on(listener);
         if (self != null) {
-            if (self.portable.active()) self.portable.onPlayerInventory(packet.slot(), packet.contents());
+            if (self.craftMenu.active()) self.craftMenu.onPlayerInventory(packet.slot(), packet.contents());
+            else if (self.portable.active()) self.portable.onPlayerInventory(packet.slot(), packet.contents());
             else self.transfer.onPlayerInventory(packet.slot(), packet.contents());
         }
     }
@@ -487,12 +667,23 @@ public final class StashRouteClient implements ClientModInitializer {
     }
 
     public static void interactionSent(ClientPacketListener listener, Packet<?> packet) {
+        if (packet instanceof ServerboundContainerClickPacket || packet instanceof ServerboundContainerClosePacket
+                || packet instanceof ServerboundPlaceRecipePacket || QuickOpen.externalRequest(packet)) {
+            var self = on(listener);
+            if (self != null && !self.craftMenu.sending() && !self.transfer.sendingMenuInput() && !self.portable.sendingMenuInput()) {
+                if (self.preparation.active()) self.preparation.onManualInteraction();
+                else if (self.packing.active()) self.packing.onManualInteraction();
+                else self.transfer.onManualInteraction();
+            }
+            return;
+        }
         if (!(packet instanceof ServerboundUseItemOnPacket || packet instanceof ServerboundUseItemPacket
                 || packet instanceof ServerboundInteractPacket)) return;
         var self = on(listener);
         if (self == null || self.client.player == null) return;
         if (!self.transfer.openingAutomatically() && !self.isRouteFacility(packet)) {
-            if (self.packing.active()) self.packing.onManualInteraction();
+            if (self.preparation.active()) self.preparation.onManualInteraction();
+            else if (self.packing.active()) self.packing.onManualInteraction();
             else self.transfer.onManualInteraction();
         }
         if (packet instanceof ServerboundUseItemOnPacket use) {

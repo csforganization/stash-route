@@ -3,6 +3,7 @@
   "id": "stashroute-qa-gametest",
   "version": "1.0.0",
   "environment": "client",
+  "mixins": ["stashroute-qa.mixins.json"],
   "entrypoints": {
     "fabric-client-gametest": ["dev.stashroute.qa.VanillaSmoke"]
   },

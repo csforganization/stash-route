@@ -1,0 +1,672 @@
+package dev.stashroute.transfer;
+
+import dev.stashroute.storage.StackEquivalence;
+import dev.stashroute.transfer.TransferController.Reason;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.IntUnaryOperator;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.HashedStack;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.CraftingContainer;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.ResultContainer;
+import net.minecraft.world.inventory.ResultSlot;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+/** One batch of static, no-remainder recipes in a server-opened portable workbench. Client thread only. */
+public final class PortableCrafting {
+    private static final int CELLS = 9, FIRST_CELL = 1, FIRST_PLAYER = FIRST_CELL + CELLS;
+    private static final int PLAYER = TransferMenu.PLAYER_SLOTS, SLOTS = FIRST_PLAYER + PLAYER, WAIT = 100;
+    private static final int RESULT = CraftingMenu.RESULT_SLOT;
+
+    public record Input(int cell, ItemStack item) {
+        public Input { item = Objects.requireNonNull(item, "item").copy(); }
+        @Override public ItemStack item() { return item.copy(); }
+    }
+
+    public record Result(int repetitions, Reason reason) {}
+
+    private record Bound(CraftingMenu menu, CraftingScreen screen, Slot[] slots, int[] playerSlots,
+                         int[] workSlots, ItemStack[] items) {}
+    record Placement(int slot, int button, ItemStack after, ItemStack carried) {}
+    record IngredientMove(int source, int cellSlot, ItemStack stack, PickupPlanner.Plan plan) {}
+    record Deposit(int slot, int count) {}
+    private record Repetition(int count, List<Placement> fill, List<Deposit> deposit) {
+        int end() { return fill.size() + 1 + deposit.size(); }
+        boolean batch() { return count > 1; }
+    }
+
+    private final Minecraft client;
+    private LocalPlayer player;
+    private ClientLevel level;
+    private ClientPacketListener connection;
+    private WeakReference<ClientPacketListener> ambiguousOpen;
+    private Bound bound;
+    private ItemStack[] beforeOpen;
+    private ItemStack output, cursor;
+    private List<Input> inputs;
+    private List<Integer> workSlots;
+    private int tableSlot, requested, completed, ticks, state, step;
+    private Repetition repetition;
+    private Evidence pending;
+    private Result result;
+    private Reason stopping;
+    private boolean manualRecovery, sending;
+
+    public PortableCrafting(Minecraft client) { this.client = Objects.requireNonNull(client, "client"); }
+
+    /** Player-inventory indices, not menu slots. The owner serializes opens and excludes locked work slots. */
+    public boolean start(int tableSlot, ItemStack output, List<Input> inputs, int repetitions, List<Integer> workSlots) {
+        var current = client.player;
+        var world = client.level;
+        var listener = client.getConnection();
+        if (active() || needsReconnect() || !client.isWindowActive() || world == null || listener == null
+                || client.gameMode == null || current == null || !canOperate(current) || !idle(current)
+                || !playerSlot(tableSlot) || !validStack(output) || repetitions <= 0
+                || inputs == null || inputs.isEmpty() || inputs.size() > CELLS
+                || workSlots == null || workSlots.isEmpty() || workSlots.size() >= PLAYER || !QuickOpen.available()) return false;
+        var cells = new boolean[CELLS];
+        for (var input : inputs) {
+            if (input == null || input.cell < 0 || input.cell >= CELLS || cells[input.cell]
+                    || !validStack(input.item) || input.item.getCount() != 1) return false;
+            cells[input.cell] = true;
+        }
+        var inventory = current.getInventory();
+        int selectedSlot = inventory.getSelectedSlot();
+        if (!playerSlot(selectedSlot)) return false;
+        var used = new boolean[PLAYER];
+        used[tableSlot] = used[selectedSlot] = true;
+        for (Integer slot : workSlots) {
+            if (slot == null || !playerSlot(slot) || used[slot]) return false;
+            used[slot] = true;
+        }
+        int menuSlot = QuickOpen.menuSlot(tableSlot);
+        if (menuSlot < 0 || menuSlot >= current.inventoryMenu.slots.size()) return false;
+        var selected = current.inventoryMenu.getSlot(menuSlot);
+        var table = inventory.getItem(tableSlot);
+        if (!validStack(table) || table.getItem() != Items.CRAFTING_TABLE || selected.container != inventory
+                || selected.getContainerSlot() != tableSlot || !same(selected.getItem(), table)) return false;
+
+        this.beforeOpen = new ItemStack[PLAYER];
+        for (int i = 0; i < PLAYER; i++) beforeOpen[i] = inventory.getItem(i).copy();
+        this.player = current;
+        this.level = world;
+        this.connection = listener;
+        this.tableSlot = tableSlot;
+        this.output = output.copy();
+        this.inputs = inputs.stream().sorted(Comparator.comparingInt(Input::cell)).toList();
+        this.workSlots = List.copyOf(workSlots);
+        this.requested = repetitions;
+        completed = 0;
+        manualRecovery = false;
+        result = null;
+        ticks = WAIT;
+        try {
+            QuickOpen.open(menuSlot);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            finish(Reason.NETWORK_ERROR, true);
+        }
+        return true;
+    }
+
+    public Result result() { return result; }
+    public boolean active() { return connection != null; }
+    public boolean manualRecovery() { return manualRecovery; }
+    /** True only during the synchronous send of this transaction's own click or verified-empty close. */
+    public boolean sending() { return sending; }
+
+    public boolean needsReconnect() {
+        var listener = client.getConnection();
+        return listener != null && ambiguousOpen != null && ambiguousOpen.get() == listener;
+    }
+
+    /** Call before competing actions; their effects cannot be attributed to our pending click. */
+    public void invalidate() { if (active()) finish(Reason.INTERFERENCE, true); }
+
+    /** Settle at most the already-sent click; don't send another click or close. */
+    public void requestStop(Reason reason) {
+        if (!active() || stopping != null) return;
+        stopping = Objects.requireNonNull(reason, "reason");
+        if (pending == null) finish(stopping, bound == null || !matchesLive());
+    }
+
+    public void tick() {
+        if (!mayRead()) return;
+        if (bound == null) {
+            if (!openingLive()) invalidate();
+            else if (--ticks <= 0) finish(Reason.OPEN_FAILED, true);
+        } else if (!matchesLive()) invalidate();
+        else if (pending != null) {
+            if (--ticks <= 0) finish(Reason.TIMEOUT, true);
+        } else advance();
+    }
+
+    public void onContent(int menuId, int stateId, List<ItemStack> items, ItemStack carried) {
+        if (!mayRead()) return;
+        if (menuId == player.inventoryMenu.containerId) {
+            checkUnchanged();
+            return;
+        }
+        // Once bound, vanilla 26.2 sends full state on state disagreement. Do not treat it as a click ack.
+        if (bound != null || (bound = bind(menuId, stateId, items, carried)) == null) invalidate();
+        else {
+            state = stateId;
+            cursor = carried.copy();
+            if (!matchesLive()) invalidate();
+        }
+    }
+
+    public void onSlot(int menuId, int stateId, int slot, ItemStack item) {
+        if (!mayRead()) return;
+        if (menuId == player.inventoryMenu.containerId) {
+            checkUnchanged();
+        } else if (pending == null || menuId != bound.menu.containerId || slot < 0 || slot >= SLOTS
+                || stateId != bound.menu.getStateId() || !same(item, bound.slots[slot].getItem())
+                || !pending.slot(stateId, slot, item)) {
+            invalidate();
+        } else {
+            state = stateId;
+            bound.items[slot] = item.copy();
+            if (!matchesLive()) invalidate();
+            else if (pending.complete()) settle();
+        }
+    }
+
+    public void onCursor(ItemStack item) {
+        if (!mayRead()) return;
+        if (bound == null) {
+            if (!item.isEmpty() || !openingLive()) invalidate();
+        } else if (pending == null || !same(item, bound.menu.getCarried()) || !pending.cursor(item)) {
+            invalidate();
+        } else {
+            cursor = item.copy();
+            if (!matchesLive()) {
+                invalidate();
+                return;
+            }
+            settle();
+        }
+    }
+
+    private void settle() {
+        pending = null;
+        if (++step == repetition.end()) {
+            if (!emptyTable()) {
+                invalidate();
+                return;
+            }
+            completed += repetition.count;
+            repetition = null;
+        }
+        if (stopping != null) finish(stopping, false);
+    }
+
+    public void onPlayerInventory(int slot, ItemStack item) {
+        if (!mayRead()) return;
+        // This stateless update can invalidate the snapshot, but can't substitute for a menu delta.
+        if (playerSlot(slot) && !same(item, bound == null ? beforeOpen[slot] : bound.items[bound.playerSlots[slot]])) {
+            invalidate();
+        } else checkUnchanged();
+    }
+
+    private Bound bind(int menuId, int stateId, List<ItemStack> items, ItemStack carried) {
+        if (!openingLive() || !(player.containerMenu instanceof CraftingMenu menu)
+                || menu.containerId != menuId || !(client.gui.screen() instanceof CraftingScreen screen)
+                || !carried.isEmpty() || !TransferMenu.contentApplied(menu, stateId, items, carried)) return null;
+        for (int i = 0; i < FIRST_PLAYER; i++) if (!items.get(i).isEmpty()) return null;
+        var mapping = playerMapping(menu, player.getInventory());
+        if (mapping == null) return null;
+        for (int i = 0; i < PLAYER; i++) if (!same(items.get(mapping[i]), beforeOpen[i])) return null;
+        return new Bound(menu, screen, menu.slots.toArray(Slot[]::new), mapping,
+                workSlots.stream().mapToInt(i -> mapping[i]).toArray(), items.stream().map(ItemStack::copy).toArray(ItemStack[]::new));
+    }
+
+    static int[] playerMapping(CraftingMenu menu, Inventory inventory) {
+        if (menu.getGridWidth() != 3 || menu.getGridHeight() != 3 || menu.slots.size() != SLOTS) return null;
+        var resultSlot = menu.getSlot(RESULT);
+        if (!(resultSlot instanceof ResultSlot) || !(resultSlot.container instanceof ResultContainer)
+                || resultSlot.getContainerSlot() != 0) return null;
+        var grid = menu.getSlot(FIRST_CELL).container;
+        if (!(grid instanceof CraftingContainer crafting) || crafting.getWidth() != 3 || crafting.getHeight() != 3
+                || grid.getContainerSize() != CELLS) return null;
+        var mapping = new int[PLAYER];
+        Arrays.fill(mapping, -1);
+        for (int i = 0; i < SLOTS; i++) {
+            var slot = menu.getSlot(i);
+            int index = slot.getContainerSlot();
+            if (slot.index != i) return null;
+            if (i >= FIRST_PLAYER) {
+                if (slot.container != inventory || !playerSlot(index) || mapping[index] != -1) return null;
+                mapping[index] = i;
+            } else if (i != RESULT && (slot.container != grid || index != i - FIRST_CELL)) return null;
+        }
+        return mapping;
+    }
+
+    private void advance() {
+        if (repetition == null) {
+            if (!emptyTable()) {
+                invalidate();
+                return;
+            }
+            if (completed == requested) {
+                close(Reason.COMPLETED);
+                return;
+            }
+            Reason shortage = planNext();
+            if (shortage == Reason.INTERFERENCE) {
+                invalidate();
+                return;
+            }
+            if (shortage != Reason.NONE) {
+                close(shortage);
+                return;
+            }
+            step = 0;
+        }
+        int fill = repetition.fill.size();
+        if (step < fill) {
+            var place = repetition.fill.get(step);
+            var physical = bound.slots[place.slot];
+            if (!physical.isActive() || (cursor.isEmpty() ? !physical.mayPickup(player)
+                    : TransferInventory.limit(physical, cursor) < place.after.getCount())) {
+                invalidate();
+                return;
+            }
+            boolean grid = place.slot < FIRST_PLAYER;
+            ItemStack expectedResult = place.slot == inputs.getLast().cell + FIRST_CELL ? output : null;
+            send(place.slot, place.button, grid ? Evidence.place(state, place.slot, place.after, place.carried, expectedResult)
+                    : Evidence.inventory(state, place.slot, place.after, place.carried));
+        } else if (step == fill) {
+            var actual = bound.items[RESULT];
+            if (!cursor.isEmpty() || !exactGrid(repetition.count) || !same(actual, output) || !bound.slots[RESULT].isActive()
+                    || !bound.slots[RESULT].mayPickup(player)) {
+                invalidate();
+                return;
+            }
+            if (repetition.batch()) {
+                // Recheck every reverse-order destination against the fully staged authoritative menu.
+                var targets = CraftBatch.destinations(bound.items, FIRST_PLAYER, bound.workSlots, actual,
+                        repetition.count, i -> bound.slots[i].getMaxStackSize(actual), i -> bound.slots[i].mayPlace(actual));
+                if (targets == null) {
+                    invalidate();
+                    return;
+                }
+                send(RESULT, 0, ContainerInput.QUICK_MOVE, Evidence.batch(state, inputs, actual, repetition.count, targets));
+            } else send(RESULT, 0, Evidence.take(state, inputs, actual));
+        } else {
+            var dest = repetition.deposit.get(step - fill - 1);
+            var current = bound.items[dest.slot];
+            if (cursor.isEmpty() || !ItemStack.isSameItemSameComponents(cursor, output)
+                    || Math.min(cursor.getCount(), room(current, cursor, inventoryLimit(dest.slot, cursor))) != dest.count) {
+                invalidate();
+                return;
+            }
+            send(dest.slot, 0, Evidence.inventory(state, dest.slot, cursor.copyWithCount(current.getCount() + dest.count),
+                    TransferInventory.stack(cursor, cursor.getCount() - dest.count)));
+        }
+    }
+
+    private Reason planNext() {
+        if (dev.stashroute.client.StashRouteConfig.get().fastCrafting() && requested - completed >= 2 && vanillaBatchMenu()) {
+            var batch = CraftBatch.plan(bound.items, FIRST_PLAYER, bound.workSlots, inputs, output, requested - completed,
+                    input -> gridLimit(input.cell + FIRST_CELL, input.item),
+                    slot -> inventoryLimit(slot, bound.items[slot]), slot -> bound.slots[slot].getMaxStackSize(output));
+            if (batch != null) {
+                repetition = new Repetition(batch.repetitions(), batch.fill(), List.of());
+                return Reason.NONE;
+            }
+        }
+        return planRepetition();
+    }
+
+    private boolean vanillaBatchMenu() {
+        if (bound.menu.getClass() != CraftingMenu.class || bound.slots[RESULT].getClass() != ResultSlot.class
+                || bound.slots[RESULT].container.getClass() != ResultContainer.class
+                || bound.slots[FIRST_CELL].container.getClass() != TransientCraftingContainer.class
+                || player.getInventory().getClass() != Inventory.class) return false;
+        // These plain Slot instances have vanilla mayPlace/limit behavior; no modded route is assumed.
+        for (int i = FIRST_CELL; i < SLOTS; i++) if (bound.slots[i].getClass() != Slot.class) return false;
+        return true;
+    }
+
+    /** Preflight one whole repetition on copies, including space freed by its input consumption. */
+    private Reason planRepetition() {
+        var simulated = bound.items.clone();
+        var moves = new ArrayList<IngredientMove>();
+        for (var input : inputs) {
+            int target = input.cell + FIRST_CELL;
+            int targetLimit = TransferInventory.limit(bound.slots[target], input.item);
+            if (targetLimit < 1 || !bound.slots[target].isActive()) return Reason.INTERFERENCE;
+            int source = -1;
+            PickupPlanner.Plan pick = null;
+            for (int slot : bound.workSlots) {
+                var stack = simulated[slot];
+                if (!TransferInventory.sameItem(stack, input.item) || stack.getCount() > inventoryLimit(slot, stack)
+                        || source >= 0 && stack.getCount() >= simulated[source].getCount()) continue;
+                var candidate = PickupPlanner.plan(stack.getCount(), inventoryLimit(slot, stack), 0, targetLimit, 1);
+                if (candidate.isPresent()) {
+                    source = slot;
+                    pick = candidate.get();
+                }
+            }
+            if (pick == null) return Reason.NO_STOCK;
+            var stack = simulated[source];
+            moves.add(new IngredientMove(source, target, stack, pick));
+            // Prefer consuming the smallest exact stack to free space, and return any held excess to its own slot.
+            simulated[source] = TransferInventory.stack(stack, stack.getCount() - 1);
+        }
+        var deposit = deposits(simulated, bound.workSlots, output, i -> inventoryLimit(i, output));
+        if (deposit == null) return Reason.INVENTORY_FULL;
+        repetition = new Repetition(1, fillClicks(moves, InventoryProfilesSlots.optimizationAvailable()), deposit);
+        return Reason.NONE;
+    }
+
+    static List<Placement> fillClicks(List<IngredientMove> moves, boolean compact) {
+        var result = new ArrayList<Placement>();
+        for (int first = 0; first < moves.size();) {
+            var move = moves.get(first);
+            int end = first + 1;
+            while (compact && end < moves.size() && moves.get(end).source == move.source
+                    && ItemStack.isSameItemSameComponents(move.stack, moves.get(end).stack)
+                    && moves.get(end).stack.getCount() == move.stack.getCount() - (end - first)) end++;
+            var run = moves.subList(first, end);
+            var individual = run.stream().flatMap(m -> ingredientClicks(m.source, m.cellSlot, m.stack, m.plan).stream()).toList();
+            // Bundle/right-click overrides are not part of ordinary PICKUP semantics.
+            if (run.size() > 1 && !move.stack.has(DataComponents.BUNDLE_CONTENTS)) {
+                var grouped = groupedClicks(run);
+                if (grouped.size() < individual.size()) individual = grouped;
+            }
+            result.addAll(individual);
+            first = end;
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<Placement> groupedClicks(List<IngredientMove> run) {
+        var origin = run.getFirst();
+        int count = origin.stack.getCount();
+        int half = (count + 1) / 2;
+        // Choose an exact pickup if possible; otherwise hold the smallest sufficient amount.
+        boolean secondary = half >= run.size() && count != run.size();
+        int picked = secondary ? half : count;
+        var placed = new ArrayList<Placement>();
+        placed.add(new Placement(origin.source, secondary ? 1 : 0, TransferInventory.stack(origin.stack, count - picked),
+                TransferInventory.stack(origin.stack, picked)));
+        int carried = picked;
+        for (var move : run) {
+            placed.add(new Placement(move.cellSlot, carried == 1 ? 0 : 1, move.stack.copyWithCount(1),
+                    TransferInventory.stack(origin.stack, --carried)));
+        }
+        if (carried > 0) {
+            placed.add(new Placement(origin.source, 0, origin.stack.copyWithCount(count - run.size()), ItemStack.EMPTY));
+        }
+        return placed;
+    }
+
+    static List<Placement> ingredientClicks(int source, int target, ItemStack stack, PickupPlanner.Plan pick) {
+        return pick.steps().stream().map(leg -> {
+            boolean fromSource = leg.side() == PickupPlanner.Side.SOURCE;
+            int amount = fromSource ? leg.after().source() : leg.after().target();
+            return new Placement(fromSource ? source : target, leg.button(), TransferInventory.stack(stack, amount),
+                    TransferInventory.stack(stack, leg.after().carried()));
+        }).toList();
+    }
+
+    static List<Deposit> deposits(ItemStack[] items, int[] slots, ItemStack output, IntUnaryOperator limit) {
+        int left = output.getCount();
+        var result = new ArrayList<Deposit>();
+        // Both passes are restricted to work inventory; merge exact stacks before using holes.
+        for (int pass = 0; pass < 2; pass++) {
+            for (int slot : slots) {
+                var current = items[slot];
+                if (current.isEmpty() != (pass == 1)) continue;
+                int amount = Math.min(left, room(current, output, limit.applyAsInt(slot)));
+                if (amount <= 0) continue;
+                result.add(new Deposit(slot, amount));
+                if ((left -= amount) == 0) return List.copyOf(result);
+            }
+        }
+        return null;
+    }
+
+    private int gridLimit(int slot, ItemStack stack) {
+        var physical = bound.slots[slot];
+        return physical.isActive() ? TransferInventory.limit(physical, stack) : 0;
+    }
+
+    private int inventoryLimit(int slot, ItemStack stack) {
+        var physical = bound.slots[slot];
+        return physical.isActive() && physical.mayPickup(player) ? TransferInventory.limit(physical, stack) : 0;
+    }
+
+    private static int room(ItemStack target, ItemStack item, int limit) {
+        return target.isEmpty() || ItemStack.isSameItemSameComponents(target, item) ? limit - target.getCount() : 0;
+    }
+
+    private boolean exactGrid(int count) {
+        int next = 0;
+        for (int cell = 0; cell < CELLS; cell++) {
+            ItemStack expected = next < inputs.size() && inputs.get(next).cell == cell ? inputs.get(next++).item.copyWithCount(count) : ItemStack.EMPTY;
+            if (!same(expected, bound.items[cell + FIRST_CELL])) return false;
+        }
+        return true;
+    }
+
+    private void send(int slot, int button, Evidence evidence) {
+        send(slot, button, ContainerInput.PICKUP, evidence);
+    }
+
+    private void send(int slot, int button, ContainerInput kind, Evidence evidence) {
+        try {
+            // Report the real pre-click cursor with no predicted slot changes, so vanilla sends the evidence.
+            var packet = new ServerboundContainerClickPacket(bound.menu.containerId, state, (short) slot,
+                    (byte) button, kind, Int2ObjectMaps.emptyMap(),
+                    HashedStack.create(cursor, connection.decoratedHashOpsGenenerator()));
+            pending = evidence;
+            ticks = WAIT;
+            sending = true;
+            connection.send(packet);
+        } catch (RuntimeException failure) {
+            finish(Reason.NETWORK_ERROR, pending != null);
+        } finally {
+            sending = false;
+        }
+    }
+
+    private void close(Reason reason) {
+        if (pending != null || !emptyTable() || !matchesLive()) {
+            invalidate();
+            return;
+        }
+        try {
+            // Leaving anything in the real menu would let vanilla move/drop it outside the work slots.
+            sending = true;
+            player.closeContainer();
+        } catch (RuntimeException failure) {
+            finish(Reason.NETWORK_ERROR, true);
+            return;
+        } finally {
+            sending = false;
+        }
+        finish(reason, !idle(player));
+    }
+
+    private boolean mayRead() {
+        if (!active()) return false;
+        if (client.getConnection() != connection || client.player == null || client.level == null || client.gameMode == null) {
+            finish(Reason.DISCONNECTED, true);
+        } else if (client.player != player || client.level != level) {
+            finish(Reason.DIMENSION_CHANGED, true);
+        } else if (!canOperate(player)) {
+            finish(Reason.UNSUPPORTED_MODE, true);
+        } else if (workSlots.contains(player.getInventory().getSelectedSlot()) || bound != null && !owns()) {
+            invalidate();
+        } else if (!client.isWindowActive()) requestStop(Reason.FOCUS_LOST);
+        else if (stopping == null) {
+            var locks = InventoryProfilesSlots.locked();
+            if (!locks.isEmpty() && workSlots.stream().anyMatch(locks::contains)) requestStop(Reason.INVENTORY_SLOT_LOCKED);
+        }
+        return active();
+    }
+
+    private boolean owns() { return player.containerMenu == bound.menu && client.gui.screen() == bound.screen; }
+
+    private boolean idle(LocalPlayer current) {
+        return client.gui.screen() == null && current.containerMenu == current.inventoryMenu
+                && current.inventoryMenu.getCarried().isEmpty();
+    }
+
+    private boolean openingLive() {
+        for (int i = 0; i < PLAYER; i++) if (!same(beforeOpen[i], player.getInventory().getItem(i))) return false;
+        if (player.containerMenu == player.inventoryMenu) return idle(player);
+        return player.containerMenu instanceof CraftingMenu menu && menu.containerId > 0 && menu.getType() == MenuType.CRAFTING
+                && client.gui.screen() instanceof CraftingScreen screen && screen.getMenu() == menu
+                && menu.getCarried().isEmpty() && player.inventoryMenu.getCarried().isEmpty();
+    }
+
+    private void checkUnchanged() {
+        if (!(bound == null ? openingLive() : matchesLive())) invalidate();
+    }
+
+    private boolean matchesLive() {
+        if (!owns() || bound.menu.getStateId() != state || bound.menu.slots.size() != SLOTS
+                || !same(cursor, bound.menu.getCarried()) || !player.inventoryMenu.getCarried().isEmpty()
+                || !same(beforeOpen[tableSlot], player.getInventory().getItem(tableSlot))) return false;
+        for (int i = 0; i < SLOTS; i++) {
+            var live = bound.menu.getSlot(i);
+            if (live != bound.slots[i] || live.index != i || !same(bound.items[i], live.getItem())) return false;
+        }
+        return true;
+    }
+
+    private boolean emptyTable() {
+        if (!cursor.isEmpty()) return false;
+        for (int i = 0; i < FIRST_PLAYER; i++) if (!bound.items[i].isEmpty()) return false;
+        return true;
+    }
+
+    private void finish(Reason reason, boolean uncertain) {
+        // The ordinary open response has no request id to distinguish a late response from a retry.
+        if (bound == null && uncertain) ambiguousOpen = new WeakReference<>(connection);
+        manualRecovery = uncertain || pending != null || bound != null && !emptyTable();
+        result = new Result(completed, reason);
+        player = null;
+        level = null;
+        connection = null;
+        bound = null;
+        beforeOpen = null;
+        output = cursor = null;
+        inputs = null;
+        workSlots = null;
+        repetition = null;
+        pending = null;
+        stopping = null;
+    }
+
+    private static boolean canOperate(LocalPlayer player) {
+        return player.isAlive() && !player.isSpectator() && !player.getAbilities().instabuild;
+    }
+    private static boolean playerSlot(int index) { return index >= 0 && index < PLAYER; }
+    private static boolean validStack(ItemStack item) {
+        return item != null && !item.isEmpty() && item.getCount() <= item.getMaxStackSize();
+    }
+    private static boolean same(ItemStack a, ItemStack b) { return StackEquivalence.matches(a, b); }
+
+    /** Ordered raw 26.2 deltas for one click. A stateless cursor is evidence only after all deltas. */
+    static final class Evidence {
+        // A null exact value means a transient recipe preview, never a stack to take or account for.
+        private record Delta(int slot, ItemStack exact) {}
+        private final List<Delta> deltas;
+        private final ItemStack carried;
+        private final boolean cursorRequired;
+        private int state, next;
+        private boolean rejected, complete;
+
+        private Evidence(int state, List<Delta> deltas, ItemStack carried) {
+            this(state, deltas, carried, true);
+        }
+
+        private Evidence(int state, List<Delta> deltas, ItemStack carried, boolean cursorRequired) {
+            this.state = state;
+            this.deltas = deltas;
+            this.carried = carried;
+            this.cursorRequired = cursorRequired;
+        }
+
+        static Evidence inventory(int state, int slot, ItemStack after, ItemStack carried) {
+            return new Evidence(state, List.of(new Delta(slot, after)), carried);
+        }
+
+        static Evidence place(int state, int slot, ItemStack after, ItemStack carried, ItemStack expectedResult) {
+            // CraftingMenu.slotsChanged directly publishes result slot 0 before normal slot/cursor sync.
+            return new Evidence(state, List.of(new Delta(RESULT, expectedResult), new Delta(slot, after)), carried);
+        }
+
+        static Evidence take(int state, List<Input> inputs, ItemStack actual) {
+            var deltas = new ArrayList<Delta>();
+            // ResultSlot.onTake removes one input at a time. Each removal immediately recomputes the
+            // result, then broadcastChanges emits the grid deltas in slot order and finally the cursor.
+            for (int i = 0; i < inputs.size(); i++) {
+                deltas.add(new Delta(RESULT, i == inputs.size() - 1 ? ItemStack.EMPTY : null));
+            }
+            for (var input : inputs) deltas.add(new Delta(input.cell + FIRST_CELL, ItemStack.EMPTY));
+            return new Evidence(state, deltas, actual);
+        }
+
+        static Evidence batch(int state, List<Input> inputs, ItemStack output, int repetitions,
+                              List<CraftBatch.Destination> destinations) {
+            var deltas = new ArrayList<Delta>();
+            // During all but the final repetition every ingredient stays present, so even the repeated
+            // per-cell recomputations yield the exact recipe result. In the last repetition smaller
+            // recipes may briefly match, just as with an ordinary result PICKUP.
+            for (int run = 1; run <= repetitions; run++) {
+                for (int i = 0; i < inputs.size(); i++) {
+                    deltas.add(new Delta(RESULT, run < repetitions ? output.copy()
+                            : i == inputs.size() - 1 ? ItemStack.EMPTY : null));
+                }
+            }
+            for (var input : inputs) deltas.add(new Delta(input.cell + FIRST_CELL, ItemStack.EMPTY));
+            for (var dest : destinations) deltas.add(new Delta(dest.slot(), dest.after().copy()));
+            return new Evidence(state, List.copyOf(deltas), ItemStack.EMPTY, false);
+        }
+
+        boolean complete() { return complete && !rejected; }
+
+        boolean slot(int id, int slot, ItemStack item) {
+            if (rejected || complete || next == deltas.size() || id != ((state + 1) & ClickConfirmation.STATE_MASK)) {
+                return reject();
+            }
+            var delta = deltas.get(next);
+            if (delta.slot != slot || delta.exact != null && !same(delta.exact, item)) return reject();
+            state = id;
+            if (++next == deltas.size() && !cursorRequired) complete = true;
+            return true;
+        }
+
+        boolean cursor(ItemStack item) {
+            if (rejected || complete || !cursorRequired || next != deltas.size() || !same(carried, item)) return reject();
+            complete = true;
+            return true;
+        }
+
+        private boolean reject() { rejected = true; return false; }
+    }
+}

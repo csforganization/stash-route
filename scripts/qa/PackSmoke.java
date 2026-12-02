@@ -74,20 +74,26 @@ final class PackSmoke {
         ctx.runOnClient(mc -> mc.gui.screen().children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
                 .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow().setValue("70"));
         VanillaSmoke.clickButton(ctx, "stashroute.panel.apply");
+        ctx.runOnClient(mc -> TransferClickProbe.begin());
         VanillaSmoke.clickButton(ctx, "stashroute.panel.start_pack");
         attemptBlockedContainerClick(ctx);
         ctx.waitFor(mc -> ironInBox(mc.player.getInventory().getItem(2)) == 70 && mc.gui.screen() == null, 320);
-        awaitReport(ctx, "Moved 70/70 items · Completed");
+        awaitReportCount(ctx, "Packed 70/70 items · Completed", 1);
+        ctx.runOnClient(mc -> { TransferClickProbe.end(); TransferClickProbe.reportBurst("pack-stock", false);
+            TransferClickProbe.reportBurst("pack-box", true); });
         LoopbackSmoke.signal("packed");
         await(ctx, "pack-verified");
         VanillaSmoke.openWarehouse(ctx);
         VanillaSmoke.clickButton(ctx, "stashroute.panel.mode_menu");
         VanillaSmoke.clickButton(ctx, "stashroute.panel.mode_unpack");
         VanillaSmoke.clickGui(ctx, VanillaSmoke.board(ctx).inventory(2));
+        ctx.runOnClient(mc -> TransferClickProbe.begin());
         VanillaSmoke.clickButton(ctx, "stashroute.panel.start_unpack");
         attemptBlockedContainerClick(ctx);
         ctx.waitFor(mc -> ironInBox(mc.player.getInventory().getItem(2)) == 0 && mc.gui.screen() == null, 320);
-        awaitReportCount(ctx, "Moved 70/70 items · Completed", 2);
+        awaitReportCount(ctx, "Unpacked 70/70 items · Completed", 1);
+        ctx.runOnClient(mc -> { TransferClickProbe.end(); TransferClickProbe.reportBurst("unpack-box", true);
+            TransferClickProbe.reportBurst("unpack-stock", false); });
         LoopbackSmoke.signal("unpacked");
         await(ctx, "unpack-verified");
         await(ctx, "multi-unpack-ready");
@@ -104,7 +110,7 @@ final class PackSmoke {
         VanillaSmoke.clickButton(ctx, "stashroute.panel.mode_unpack");
         VanillaSmoke.clickGui(ctx, VanillaSmoke.board(ctx).inventory(2));
         VanillaSmoke.clickButton(ctx, "stashroute.panel.start_unpack");
-        awaitReportCount(ctx, "Moved 70/70 items · Completed", 3);
+        awaitReportCount(ctx, "Unpacked 70/70 items · Completed", 2);
         LoopbackSmoke.signal("multi-unpacked");
         await(ctx, "multi-unpack-verified");
         System.out.println("STASHROUTE_QA_PORTABLE_CLIENT_PASS");
@@ -115,10 +121,6 @@ final class PackSmoke {
                 && mc.player.containerMenu != mc.player.inventoryMenu, 160);
         ctx.runOnClient(mc -> mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId, 0, 0,
                 net.minecraft.world.inventory.ContainerInput.PICKUP, mc.player));
-    }
-
-    private static void awaitReport(ClientGameTestContext ctx, String message) {
-        awaitReportCount(ctx, message, 1);
     }
 
     private static void awaitReportCount(ClientGameTestContext ctx, String message, long count) {

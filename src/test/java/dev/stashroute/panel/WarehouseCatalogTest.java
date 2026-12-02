@@ -145,6 +145,29 @@ class WarehouseCatalogTest {
         assertEquals(2L, catalog.amount(ItemIdentity.of(diamond)));
     }
 
+    @Test
+    void shulkerSearchReturnsTheRealBoxOnceEvenWhenSeveralContentsMatch() {
+        var first = new ItemStack(Items.DIAMOND, 3);
+        var other = named(new ItemStack(Items.EMERALD, 7), "Emerald Marker");
+        var registry = net.minecraft.core.registries.BuiltInRegistries.ITEM;
+        var red = registry.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace("red_shulker_box")).orElseThrow();
+        var blue = registry.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace("blue_shulker_box")).orElseThrow();
+        var filled = new ItemStack(red);
+        filled.set(DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(
+                List.of(ItemStack.EMPTY, first, other, other.copy())));
+        var empty = new ItemStack(blue);
+        var catalog = WarehouseCatalog.fromSlots(List.of(List.of(filled, empty)));
+        var result = catalog.search("emerald marker");
+        assertEquals(1, result.size());
+        assertEquals(ItemIdentity.of(filled), result.getFirst().item());
+        assertTrue(result.getFirst().contentBadge().is(Items.DIAMOND));
+        assertEquals(1, result.getFirst().contentBadge().getCount());
+        assertEquals(result, catalog.search("minecraft:red_shulker_box"));
+        assertTrue(result.getFirst().stack().is(red));
+        assertTrue(catalog.search("minecraft:blue_shulker_box").getFirst().contentBadge().isEmpty());
+        assertEquals(0, catalog.amount(ItemIdentity.of(other)));
+    }
+
     private static ItemStack named(ItemStack item, String name) {
         item.set(DataComponents.CUSTOM_NAME, Component.literal(name));
         return item;

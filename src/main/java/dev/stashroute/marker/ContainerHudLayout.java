@@ -12,10 +12,16 @@ record ContainerHudLayout(int x, int y, int width, int height, int columns, int 
     private static final int FOOTER = 13;
 
     static Optional<ContainerHudLayout> fit(int screenWidth, int screenHeight, int entries) {
+        return fit(screenWidth, screenHeight, entries, screenWidth);
+    }
+
+    static Optional<ContainerHudLayout> fit(int screenWidth, int screenHeight, int entries, int reservedRight) {
+        boolean mirror = reservedRight < screenWidth;
         int preferredX = screenWidth / 2 + 12;
-        int rightSpace = screenWidth - MARGIN - preferredX;
-        boolean beside = rightSpace >= MIN_WIDTH;
-        int maxWidth = beside ? rightSpace : screenWidth - 2 * MARGIN;
+        int sideSpace = mirror ? Math.min(screenWidth / 2 - 12, reservedRight) - MARGIN : screenWidth - MARGIN - preferredX;
+        boolean beside = sideSpace >= MIN_WIDTH;
+        if (mirror && !beside) return Optional.empty();
+        int maxWidth = beside ? sideSpace : screenWidth - 2 * MARGIN;
         int width = Math.min(maxWidth, MAX_COLUMNS * CELL + 2 * MARGIN);
         int bottom = beside ? screenHeight - 60 : Math.min(screenHeight - 60, screenHeight / 2 - 12);
         int available = bottom - MARGIN;
@@ -30,6 +36,7 @@ record ContainerHudLayout(int x, int y, int width, int height, int columns, int 
         int visible = Math.min(entries, usedRows * columns);
         int height = HEADER + usedRows * CELL + (visible < entries ? FOOTER : 0);
         int x = beside ? preferredX : (screenWidth - width) / 2;
+        if (mirror) x = MARGIN;
         int y = beside ? Math.clamp(screenHeight / 2 - 24, MARGIN, bottom - height) : bottom - height;
         return Optional.of(new ContainerHudLayout(x, y, width, height, columns, visible));
     }

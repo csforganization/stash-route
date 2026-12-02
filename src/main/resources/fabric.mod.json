@@ -8,7 +8,8 @@
   "icon": "assets/stashroute/icon.png",
   "environment": "client",
   "entrypoints": {
-    "client": ["dev.stashroute.client.StashRouteClient"]
+    "client": ["dev.stashroute.client.StashRouteClient"],
+    "modmenu": ["dev.stashroute.client.StashRouteModMenu"]
   },
   "mixins": ["stashroute.client.mixins.json", "stashroute.baritone.mixins.json"],
   "depends": {
@@ -22,6 +23,8 @@
     "xaeroworldmap": "1.47.2",
     "xaerominimap": "26.6.2",
     "xaeroplus": "2.37.2",
-    "jecharacters": "4.6.9"
+    "jecharacters": "4.6.9",
+    "inventoryprofilesnext": "2.3.8",
+    "modmenu": "20.0.4"
   }
 }

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "artifactKey": "gameplay-061",
+  "type": "contained-tcp-client-test",
+  "source": "docs/acceptance-26.2.md",
+  "summary": "隔离双端验证原生导入、常驻绑定 HUD 缺额 6→3→3→0、扫描无点击、普通存取有/无 IPN 4/32 击；全部玩法标记在退出 watchdog 之前。",
+  "verifier": "lead",
+  "sliceId": "gameplay-061",
+  "evidenceStatus": "evidence-finalized",
+  "updatedAt": "2026-12-02"
+}

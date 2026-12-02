@@ -84,6 +84,10 @@ final class LoopbackSmoke {
                 CategorySmoke.host(context, server, GUEST);
             } else if (signalled("markers")) {
                 MarkerSmoke.host(context, server, 42 - moved);
+            } else if (signalled("preparation")) {
+                PreparationSmoke.host(context, server, GUEST);
+            } else if (signalled("preparation-absent")) {
+                PreparationSmoke.hostAbsent(context, server, GUEST, moved);
             } else if (signalled("pack")) {
                 PackSmoke.host(context, server, GUEST, 42 - moved);
             } else if (signalled("cookery")) {
@@ -132,6 +136,10 @@ final class LoopbackSmoke {
                 CategorySmoke.guest(context);
             } else if (signalled("markers")) {
                 MarkerSmoke.guest(context, 42 - moved);
+            } else if (signalled("preparation")) {
+                PreparationSmoke.guest(context);
+            } else if (signalled("preparation-absent")) {
+                PreparationSmoke.guestAbsent(context, moved);
             } else if (signalled("pack")) {
                 PackSmoke.guest(context);
             } else if (signalled("cookery")) {

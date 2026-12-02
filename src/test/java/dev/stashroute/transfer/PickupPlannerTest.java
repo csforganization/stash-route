@@ -2,6 +2,7 @@ package dev.stashroute.transfer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -53,11 +54,32 @@ class PickupPlannerTest {
     }
 
     @Test
+    void compactsExactAmountsWithoutChangingCreditOrTheRecoverySlot() {
+        var original = PickupPlanner.plan(64, 64, 0, 64, 30).orElseThrow();
+        var compact = PickupPlanner.compact(original, 64, 64);
+        assertEquals(32, original.steps().size());
+        assertEquals(4, compact.steps().size());
+        assertEquals(new PickupPlanner.Counts(34, 30, 0), compact.steps().getLast().after());
+        assertEquals(30, compact.steps().stream().mapToInt(PickupPlanner.Step::credit).sum());
+        assertTrue(compact.steps().subList(1, 3).stream().allMatch(step ->
+                step.side() == PickupPlanner.Side.SOURCE && step.button() == 1));
+    }
+
+    @Test
+    void compactionKeepsAnAlreadyMinimalFullStackMove() {
+        var fullStack = PickupPlanner.plan(64, 64, 0, 64, 64).orElseThrow();
+        assertSame(fullStack, PickupPlanner.compact(fullStack, 64, 64));
+        assertEquals(2, fullStack.steps().size());
+    }
+
+    @Test
     void everySmallPlanCanBeIndependentlySimulatedWithoutExcessOrCursorResidue() {
         for (int source = 1; source <= 24; source++) {
             for (int target = 0; target < 16; target++) {
                 for (int requested = 1; requested <= 24; requested++) {
-                    var plan = PickupPlanner.plan(source, 64, target, 16, requested).orElseThrow();
+                    var base = PickupPlanner.plan(source, 64, target, 16, requested).orElseThrow();
+                    var plan = PickupPlanner.compact(base, 64, 16);
+                    assertTrue(plan.steps().size() <= base.steps().size());
                     int exact = Math.min(Math.min(source, 16 - target), requested);
                     int s = source, t = target, c = 0, credited = 0;
                     for (var step : plan.steps()) {

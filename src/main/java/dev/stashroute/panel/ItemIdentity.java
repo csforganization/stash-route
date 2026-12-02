@@ -5,7 +5,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /** Hashable immutable component-exact identity, deliberately excluding stack count. */
-final class ItemIdentity {
+public final class ItemIdentity {
     private final ItemStack stack;
     private final int hash;
 
@@ -15,23 +15,23 @@ final class ItemIdentity {
         hash = StackEquivalence.hash(stack);
     }
 
-    static ItemIdentity of(ItemStack stack) {
+    public static ItemIdentity of(ItemStack stack) {
         return new ItemIdentity(stack);
     }
 
-    ItemStack stack() {
+    public ItemStack stack() {
         return stack.copy();
     }
 
-    Item itemType() {
+    public Item itemType() {
         return stack.getItem();
     }
 
-    boolean matches(ItemStack other) {
+    public boolean matches(ItemStack other) {
         return !other.isEmpty() && StackEquivalence.sameItem(stack, other);
     }
 
-    long availableIn(ItemStack other) {
+    public long availableIn(ItemStack other) {
         return matches(other) ? other.getCount() : 0;
     }
 

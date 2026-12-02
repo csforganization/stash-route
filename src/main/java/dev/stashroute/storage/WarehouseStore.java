@@ -117,6 +117,9 @@ public final class WarehouseStore {
             return Collections.unmodifiableMap(new LinkedHashMap<>(containers));
         }
 
+        /** Changes when a server-backed snapshot, classification or region changes. */
+        public long revision() { return revision; }
+
         /** Returns the current immutable classified snapshot, or null if the key is not classified. */
         public StoredContainer entry(ContainerKey key) {
             return containers.get(key);

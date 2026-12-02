@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "artifactKey": "final-065",
+  "type": "build-and-gameplay",
+  "source": "docs/acceptance-26.2.md",
+  "summary": "235 JVM；同哈希三组隔离双端；普通取出零头、装拆盒及备货的仓库和便携菜单均确认实际批次；退出 248 单列。",
+  "verifier": "lead",
+  "sliceId": "closeout-065",
+  "evidenceStatus": "evidence-finalized",
+  "updatedAt": "2026-12-02"
+}

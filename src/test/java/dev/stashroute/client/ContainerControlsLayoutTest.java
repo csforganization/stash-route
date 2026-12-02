@@ -16,6 +16,17 @@ final class ContainerControlsLayoutTest {
         assertEquals(20, shifted.height());
     }
 
+    @Test void preparationHasASeparateButtonAboveTheInventoryBesideWarehouse() {
+        for (int left : new int[]{76, 150}) {
+            var row = ContainerControlsLayout.inventory(370, 238, left, 36, 176);
+            assertTrue(row.prepare().x() >= left);
+            assertTrue(row.prepare().x() + row.prepare().width() < row.warehouse().x());
+            assertTrue(row.warehouse().x() + row.warehouse().width() <= left + 176);
+            assertEquals(row.prepare().y(), row.warehouse().y());
+            assertTrue(row.prepare().y() + row.prepare().height() < 36);
+        }
+    }
+
     @Test void compactSixRowControlDoesNotCoverACustomTitleOrClickSlots() {
         int top = 7;
         var bounds = ContainerControlsLayout.place(360, 236, 92, top, 176, 82, 128);

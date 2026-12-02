@@ -1,6 +1,8 @@
 package dev.stashroute.client;
 
 import dev.stashroute.transfer.PackWorkflow.Summary;
+import dev.stashroute.panel.PreparationReportScreen;
+import dev.stashroute.transfer.PreparationResult;
 import dev.stashroute.transfer.TransferController.OrderResult;
 import dev.stashroute.transfer.TransferController.Phase;
 import dev.stashroute.transfer.TransferController.Reason;
@@ -80,6 +82,28 @@ final class TaskFeedback {
             message.append("\n").append(staged);
         }
         finish(message, recovery);
+    }
+
+    void updatePreparation(long stored, long requested, Status status, Component cancelKey) {
+        if (!pending) return;
+        Component phase = status.active() ? localized("phase", status.phase()) : text("prepare.active");
+        progress = new Progress(text("prepare.progress", stored, requested), text("progress_hint", phase, cancelKey));
+    }
+
+    void finishPreparation(PreparationResult value) {
+        if (!consumeTask()) return;
+        var summary = PreparationReportScreen.summary(value).copy();
+        if (value.cause() != Reason.NONE && value.cause() != Reason.NO_STOCK) {
+            diagnostic.accept(text("prepare.detail", localized("reason", value.cause())));
+        }
+        value.outstanding().forEach((item, count) -> diagnostic.accept(text("prepare.log_target", item.stack().getHoverName(), count)));
+        value.missingRaw().forEach((item, count) -> diagnostic.accept(text("prepare.log_raw", item.stack().getHoverName(), count)));
+        value.surplusStored().forEach((item, count) -> diagnostic.accept(text("prepare.log_surplus_stored", item.stack().getHoverName(), count)));
+        value.surplusCarried().forEach((item, count) -> diagnostic.accept(text("prepare.log_surplus_carried", item.stack().getHoverName(), count)));
+        if (value.surplusCause() != Reason.NONE) diagnostic.accept(text("prepare.surplus_reason", localized("reason", value.surplusCause())));
+        if (value.surplusUncertain()) summary.append("\n").append(text("prepare.surplus_uncertain"));
+        else if (!value.surplusCarried().isEmpty()) summary.append("\n").append(text("prepare.surplus_left_hint"));
+        finish(summary.append("\n").append(text("prepare.report_hint")), value.recovery());
     }
 
     private boolean consumeTask() {

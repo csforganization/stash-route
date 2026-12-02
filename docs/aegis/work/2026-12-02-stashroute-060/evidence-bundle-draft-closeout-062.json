@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "artifactKey": "final-062",
+  "type": "build-and-gameplay",
+  "source": "docs/acceptance-26.2.md",
+  "summary": "213 项 JVM；同哈希三组双端；库存两处角标与备货数量网格实机；整组 3 对 6 次、锁槽和混合零头验证；退出 248 单列。",
+  "verifier": "lead",
+  "sliceId": "closeout-062",
+  "evidenceStatus": "evidence-finalized",
+  "updatedAt": "2026-12-02"
+}

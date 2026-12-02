@@ -1,6 +1,7 @@
 package dev.stashroute.client;
 
 import dev.stashroute.storage.MenuTracker;
+import dev.stashroute.storage.PreparationDraftStore;
 import dev.stashroute.storage.StorageScope;
 import dev.stashroute.storage.WarehouseStore;
 import net.minecraft.client.Minecraft;
@@ -13,16 +14,19 @@ import net.minecraft.world.level.storage.LevelResource;
 final class WarehouseSession {
     final MenuTracker menus = new MenuTracker();
     private final WarehouseStore store;
+    private final PreparationDraftStore drafts;
     private final Minecraft client;
     ClientPacketListener connection;
     ClientLevel level;
     StorageScope scope;
     WarehouseStore.Bucket bucket;
+    private PreparationDraftStore.Draft draft;
     String activeRegion;
 
-    WarehouseSession(Minecraft client, WarehouseStore store) {
+    WarehouseSession(Minecraft client, WarehouseStore store, PreparationDraftStore drafts) {
         this.client = client;
         this.store = store;
+        this.drafts = drafts;
     }
 
     boolean current(ClientPacketListener listener) {
@@ -39,6 +43,7 @@ final class WarehouseSession {
             if (connection == candidate && candidate != null) menus.changeSequenceDomain();
             else menus.reset();
             bucket = null;
+            draft = null;
             scope = null;
             activeRegion = null;
             connection = candidate;
@@ -50,6 +55,17 @@ final class WarehouseSession {
         scope = new StorageScope(id, world.dimension().identifier());
         bucket = store.open(scope, world.registryAccess());
         menus.bindBucket(bucket);
+    }
+
+    PreparationDraftStore.Draft preparationDraft() {
+        if (bucket == null || scope == null || level == null) return null;
+        if (draft == null) draft = drafts.open(scope, level.registryAccess());
+        return draft;
+    }
+
+    PreparationDraftStore.Draft openPreparationDraft() {
+        if (draft != null && draft.readOnly()) draft = null;
+        return preparationDraft();
     }
 
     private String worldId(ClientPacketListener listener) {

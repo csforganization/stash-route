@@ -5,6 +5,7 @@ import dev.stashroute.panel.SelectionQueue.Target;
 import dev.stashroute.panel.TransferOrder.Direction;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.Region;
+import dev.stashroute.client.ItemTileRenderer;
 import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.storage.StoredContainer;
 import dev.stashroute.storage.WarehouseStore;
@@ -53,7 +54,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
     private final PanelContext context;
     private final BiConsumer<List<TransferOrder>, Set<ContainerKey>> onStart;
     private final Consumer<WarehouseScreen> onBatch;
-    private final BiConsumer<RegionScan.Mode, Region> onScan;
+    private final BiConsumer<RegionScan.Mode, WarehouseScope> onScan;
     private final BooleanSupplier portableInstalled;
     private final BooleanSupplier portableAvailable;
     private final java.util.function.Supplier<Component> portableUnavailable;
@@ -94,7 +95,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
 
     public WarehouseScreen(Screen parent, PanelContext context,
                            BiConsumer<List<TransferOrder>, Set<ContainerKey>> onStart, Consumer<WarehouseScreen> onBatch,
-                           BiConsumer<RegionScan.Mode, Region> onScan, BooleanSupplier portableInstalled,
+                           BiConsumer<RegionScan.Mode, WarehouseScope> onScan, BooleanSupplier portableInstalled,
                            BooleanSupplier portableAvailable, java.util.function.Supplier<Component> portableUnavailable,
                            BiConsumer<PackRequest, Set<ContainerKey>> onPack) {
         super(text("title"));
@@ -261,12 +262,8 @@ public final class WarehouseScreen extends Screen implements PanelService {
                 painted = null;
                 gesture = null;
             }
-            Map<ContainerKey, StoredContainer> visible = new LinkedHashMap<>();
-            if (scope.active() && bucket != null) {
-                bucket.entries().forEach((key, container) -> {
-                    if (scope.allows(key, context.loaded())) visible.put(key, container);
-                });
-            }
+            var visible = bucket == null ? Map.<ContainerKey, StoredContainer>of()
+                    : scope.included(bucket.entries(), context.loaded());
             if (!included.equals(visible)) {
                 included = visible;
                 catalog = WarehouseCatalog.fromSlots(visible.values().stream().map(StoredContainer::slots).toList());
@@ -346,9 +343,9 @@ public final class WarehouseScreen extends Screen implements PanelService {
         queueNext.active = queuePage < queuePages() - 1;
         choose.visible = scope.choices().size() > 1;
         choose.active = choose.visible;
-        scan.visible = scope.mode() == WarehouseScope.Mode.REGION;
-        scan.active = scan.visible;
-        choose.setRectangle(scan.visible ? 86 : side, 18, scan.visible ? right - 90 : right, top + 20);
+        scan.active = scope.active();
+        scan.setTooltip(scan.active ? null : Tooltip.create(text("pick_first")));
+        choose.setRectangle(86, 18, right - 90, top + 20);
         transferMode.visible = portableInstalled.getAsBoolean();
         transferMode.active = portableReady();
         if (portableSupported != transferMode.active) {
@@ -395,29 +392,26 @@ public final class WarehouseScreen extends Screen implements PanelService {
 
     private void openCache() {
         refresh(true);
-        if (!originalSession() || scope.mode() != WarehouseScope.Mode.REGION) return;
+        if (!originalSession() || !scope.active()) return;
         ViewToken locked = token;
-        Region region = scope.region();
         BooleanSupplier stillCurrent = () -> {
             refresh(true);
-            return originalSession() && locked.equals(token) && scope.mode() == WarehouseScope.Mode.REGION;
+            return originalSession() && locked.equals(token) && scope.active();
         };
         List<PanelActionScreen.Option> options = List.of(
-                scanOption(RegionScan.Mode.MISSING, region, stillCurrent),
-                scanOption(RegionScan.Mode.ALL, region, stillCurrent));
-        minecraft.gui.setScreen(new PanelActionScreen(this, text("cache_menu"),
-                text("region", region.name()), stillCurrent, options));
+                scanOption(RegionScan.Mode.MISSING, stillCurrent), scanOption(RegionScan.Mode.ALL, stillCurrent));
+        minecraft.gui.setScreen(new PanelActionScreen(this, text("cache_menu"), scopeLabel(), stillCurrent, options));
     }
 
-    private PanelActionScreen.Option scanOption(RegionScan.Mode scanMode, Region region, BooleanSupplier stillCurrent) {
+    private PanelActionScreen.Option scanOption(RegionScan.Mode scanMode, BooleanSupplier stillCurrent) {
         return new PanelActionScreen.Option(() -> {
-            int count = RegionScan.targets(region, included, scanMode).size();
+            int count = RegionScan.targets(included, scanMode).size();
             return scanMode == RegionScan.Mode.MISSING
                     ? text("scan_missing", count)
                     : text("scan_all", count);
-        }, () -> !RegionScan.targets(region, included, scanMode).isEmpty(), () -> {
-            if (stillCurrent.getAsBoolean() && !RegionScan.targets(region, included, scanMode).isEmpty()) {
-                onScan.accept(scanMode, region);
+        }, () -> !RegionScan.targets(included, scanMode).isEmpty(), () -> {
+            if (stillCurrent.getAsBoolean() && !RegionScan.targets(included, scanMode).isEmpty()) {
+                onScan.accept(scanMode, scope);
             }
         });
     }
@@ -508,8 +502,8 @@ public final class WarehouseScreen extends Screen implements PanelService {
                 boolean selected = selectable && queue().contains(Target.withdraw(entry.item()));
                 slot(g, x, y, hovered && selectable, selected ? WITHDRAW : 0);
                 if (entry != null) {
-                    ItemStack item = entry.item().stack();
-                    g.item(item, x + 1, y + 1);
+                    ItemStack item = entry.stack();
+                    ItemTileRenderer.stockIcon(g, item, entry.contentBadge(), x + 1, y + 1);
                     badge(g, compact(entry.amount()), x + cell - 1, y + cell - 9);
                     if (hovered) {
                         tooltip = item;

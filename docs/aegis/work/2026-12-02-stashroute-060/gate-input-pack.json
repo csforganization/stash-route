@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "baselineRefs": [
+    "README.md",
+    "docs/acceptance-26.2.md"
+  ],
+  "impactStatement": "docs/aegis/work/2026-12-02-stashroute-060/impact-statement-draft.json",
+  "compatPlan": "Minecraft Java 26.2 / Fabric。普通存取及手动装拆不依赖新增选装模组；库存缓存格式不变。",
+  "retirementPlan": "旧 Litematica 反射桥和仓库面板投影入口移除，旧启动 QA shim 随投影依赖退役",
+  "evidenceBundle": [
+    "docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-closeout-062.json",
+    "docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-closeout-063.json",
+    "docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-closeout-064.json",
+    "docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-closeout-065.json",
+    "docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-game-play-060.json",
+    "docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-gameplay-061.json",
+    "docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-jvm-060.json",
+    "docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-jvm-061.json"
+  ]
+}

@@ -23,6 +23,39 @@ class ContainerFaceGeometryTest {
         }
     }
 
+    @Test void centersBothHorizontalCrystalsOnSingleAndCombinedChestBounds() {
+        // Use inset shape bounds and both possible double-chest orientations, not unit block centers.
+        var single = new AABB(10.0625, 20, 30.0625, 10.9375, 20.875, 30.9375);
+        var alongX = new AABB(10.0625, 20, 30.0625, 11, 20.875, 30.9375)
+                .minmax(new AABB(11, 20, 30.0625, 11.9375, 20.875, 30.9375));
+        var alongZ = new AABB(10.0625, 20, 30.0625, 10.9375, 20.875, 31)
+                .minmax(new AABB(10.0625, 20, 31, 10.9375, 20.875, 31.9375));
+        for (var bounds : List.of(single, alongX, alongZ)) {
+            for (var side : List.of(Direction.UP, Direction.DOWN)) {
+                var center = ContainerFaceGeometry.face(bounds, side).crystalCenter();
+                assertEquals((bounds.minX + bounds.maxX) / 2, center.x, 1e-9, side + " X midpoint");
+                assertEquals((bounds.minZ + bounds.maxZ) / 2, center.z, 1e-9, side + " Z midpoint");
+                assertEquals(side == Direction.UP ? bounds.maxY + .011 : bounds.minY - .011,
+                        center.y, 1e-9, side + " unchanged outward offset");
+            }
+        }
+    }
+
+    @Test void sideCrystalsKeepTheirRaisedPlacementAndOutwardOffset() {
+        double y = CHEST.minY + CHEST.getYsize() * .67;
+        assertCrystal(Direction.NORTH, 11, y, CHEST.minZ - .011);
+        assertCrystal(Direction.SOUTH, 11, y, CHEST.maxZ + .011);
+        assertCrystal(Direction.WEST, CHEST.minX - .011, y, 30.5);
+        assertCrystal(Direction.EAST, CHEST.maxX + .011, y, 30.5);
+    }
+
+    private static void assertCrystal(Direction side, double x, double y, double z) {
+        var center = ContainerFaceGeometry.face(CHEST, side).crystalCenter();
+        assertEquals(x, center.x, 1e-9, side + " X");
+        assertEquals(y, center.y, 1e-9, side + " Y");
+        assertEquals(z, center.z, 1e-9, side + " Z");
+    }
+
     @Test void enumeratesAllVisibleOuterFacesAndRejectsCameraInside() {
         assertEquals(java.util.Set.of(Direction.UP, Direction.SOUTH, Direction.EAST),
                 java.util.Set.copyOf(ContainerFaceGeometry.exposedFaces(CHEST, new Vec3(13, 22, 32))));
@@ -39,6 +72,14 @@ class ContainerFaceGeometryTest {
                 new AABB(10.5, 20, 31, 11.5, 21, 32)));
         assertFalse(ContainerFaceGeometry.fullyCovered(face, Direction.SOUTH,
                 new AABB(10, 20, 31.01, 12, 21, 32)));
+        assertTrue(ContainerFaceGeometry.fullyCovered(face, Direction.UP,
+                new AABB(10, 20.875, 30, 12, 21.875, 31)));
+        assertTrue(ContainerFaceGeometry.fullyCovered(face, Direction.DOWN,
+                new AABB(10, 19, 30, 12, 20, 31)));
+        assertFalse(ContainerFaceGeometry.fullyCovered(face, Direction.UP,
+                new AABB(10, 20.875, 30, 11, 21.875, 31)));
+        assertFalse(ContainerFaceGeometry.fullyCovered(face, Direction.DOWN,
+                new AABB(11, 19, 30, 12, 20, 31)));
     }
 
     @Test void doubleChestBorderSpansTheTwoHalvesWithoutAnInnerSeam() {

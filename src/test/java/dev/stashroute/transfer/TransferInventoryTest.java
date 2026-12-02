@@ -2,19 +2,27 @@ package dev.stashroute.transfer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.stashroute.panel.TransferOrder.Direction;
 import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StoredContainer;
 import dev.stashroute.storage.VanillaTestBootstrap;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.EntityEquipment;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.BeforeAll;
@@ -81,6 +89,85 @@ class TransferInventoryTest {
         assertEquals(-1, TransferInventory.cacheRank(Direction.DEPOSIT, missing, pearl, membership));
         assertFalse(cached.rule().accepts(stone));
         assertFalse(cached.rule().accepts(ItemStack.EMPTY, membership));
+    }
+
+    @Test
+    void locksArePhysicalInventorySlotsForPreflightAndFixedWithdrawal() throws ReflectiveOperationException {
+        var inventory = new Inventory(null, new EntityEquipment());
+        inventory.setItem(18, new ItemStack(Items.STONE, 63));
+        var locks = new HashSet<Integer>();
+        for (int i = 0; i < TransferMenu.PLAYER_SLOTS; i++) locks.add(i);
+        var policy = new InventoryProfilesSlots.Policy(true, locks);
+        locks.clear(); // A subsequent IPN lock change must not mutate this planning snapshot.
+        var item = new ItemStack(Items.STONE);
+        var storage = new SimpleContainer(27);
+        storage.setItem(0, new ItemStack(Items.STONE, 64));
+        var binding = chestSnapshot(inventory, storage);
+
+        assertTrue(TransferInventory.playerHasSpace(inventory, item, 18, InventoryProfilesSlots.Policy.VANILLA));
+        assertFalse(TransferInventory.playerHasSpace(inventory, item, 18, policy));
+        assertFalse(TransferInventory.playerHasSpace(inventory, item, -1, policy));
+        assertNull(TransferInventory.withdraw(binding, null, item, 1, 18, policy));
+    }
+
+    @Test
+    void exactCompactionParticipatesInWithdrawalCandidateRanking() throws ReflectiveOperationException {
+        var inventory = new Inventory(null, new EntityEquipment());
+        var storage = new SimpleContainer(27);
+        storage.setItem(0, new ItemStack(Items.STONE, 34));
+        storage.setItem(1, new ItemStack(Items.STONE, 64));
+        var binding = chestSnapshot(inventory, storage);
+        var item = new ItemStack(Items.STONE);
+        var baseline = TransferInventory.withdraw(binding, null, item, 30, 18);
+        var ipn = TransferInventory.withdraw(binding, null, item, 30, 18, new InventoryProfilesSlots.Policy(true, Set.of()));
+
+        assertEquals(0, baseline.source());
+        assertEquals(32, baseline.plan().steps().size());
+        assertEquals(1, ipn.source());
+        assertEquals(binding.playerSlots[18], ipn.target());
+        assertEquals(4, ipn.plan().steps().size());
+        assertEquals(new PickupPlanner.Counts(34, 30, 0), ipn.plan().steps().getLast().after());
+        assertEquals(30, ipn.plan().steps().stream().mapToInt(PickupPlanner.Step::credit).sum());
+        assertTrue(inventory.getItem(18).isEmpty());
+        assertEquals(64, storage.getItem(1).getCount());
+    }
+
+    @Test
+    void depositCompactsOnlyTheSelectedSourceAndPreservesExactQuantity() throws ReflectiveOperationException {
+        var inventory = new Inventory(null, new EntityEquipment());
+        inventory.setItem(18, new ItemStack(Items.STONE, 64));
+        inventory.setItem(19, new ItemStack(Items.STONE, 30));
+        var storage = new SimpleContainer(27);
+        var binding = chestSnapshot(inventory, storage);
+        var item = new ItemStack(Items.STONE);
+        var ipn = new InventoryProfilesSlots.Policy(true, Set.of(19));
+
+        var normal = TransferInventory.deposit(binding, null, 18, item, 30);
+        var optimized = TransferInventory.deposit(binding, null, 18, item, 30, ipn);
+        assertEquals(binding.playerSlots[18], optimized.source());
+        assertEquals(normal.target(), optimized.target());
+        assertEquals(32, normal.plan().steps().size());
+        assertEquals(4, optimized.plan().steps().size());
+        assertEquals(new PickupPlanner.Counts(34, 30, 0), optimized.plan().steps().getLast().after());
+        assertEquals(64, inventory.getItem(18).getCount());
+        assertEquals(30, inventory.getItem(19).getCount());
+        assertTrue(storage.isEmpty());
+    }
+
+    private static TransferMenu chestSnapshot(Inventory inventory, SimpleContainer storage) throws ReflectiveOperationException {
+        var menu = ChestMenu.threeRows(1, inventory, storage);
+        var mapping = new int[TransferMenu.PLAYER_SLOTS];
+        var items = new ArrayList<ItemStack>();
+        for (int i = 0; i < menu.slots.size(); i++) {
+            var slot = menu.getSlot(i);
+            items.add(slot.getItem());
+            if (slot.container == inventory) mapping[slot.getContainerSlot()] = i;
+        }
+        // The fixture uses a genuine vanilla menu shape without starting a client or altering production visibility.
+        var constructor = TransferMenu.class.getDeclaredConstructor(AbstractContainerMenu.class, Screen.class,
+                int.class, int[].class, int.class, List.class, ItemStack.class);
+        constructor.setAccessible(true);
+        return constructor.newInstance(menu, null, storage.getContainerSize(), mapping, menu.getStateId(), items, ItemStack.EMPTY);
     }
 
     @Test

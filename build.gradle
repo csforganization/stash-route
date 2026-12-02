@@ -7,6 +7,10 @@ version = project.version
 
 repositories {
     mavenCentral()
+    maven {
+        url = uri('https://maven.terraformersmc.com/releases/')
+        content { includeModule('com.terraformersmc', 'modmenu') }
+    }
     ivy {
         url = uri('https://github.com/cabaletta/baritone/releases/download')
         patternLayout { artifact('v[revision]/[artifact]-[revision].[ext]') }
@@ -25,6 +29,9 @@ dependencies {
         def dependency = baritone != null ? files(baritone) : 'cabaletta:baritone-api-fabric:1.19.0'
         compileOnly dependency
         runtimeOnly dependency
+        def modMenu = providers.gradleProperty('modMenuJar').orNull
+        if (modMenu != null) compileOnly files(modMenu)
+        else compileOnly('com.terraformersmc:modmenu:20.0.4') { transitive = false }
     }
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'

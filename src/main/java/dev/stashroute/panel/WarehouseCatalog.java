@@ -1,6 +1,7 @@
 package dev.stashroute.panel;
 
 import dev.stashroute.client.SearchQuery;
+import dev.stashroute.storage.ShulkerStacks;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -60,7 +61,10 @@ public final class WarehouseCatalog {
     List<Entry> search(String query) {
         var search = new SearchQuery(query);
         if (search.isEmpty()) return entries;
-        return entries.stream().filter(entry -> matches(entry.stack(), search)).toList();
+        return entries.stream().filter(entry -> {
+            var boxOrItem = entry.stack();
+            return matches(boxOrItem, search) || ShulkerStacks.items(boxOrItem).anyMatch(item -> matches(item, search));
+        }).toList();
     }
 
     List<Entry> view(String query, StockSort order, Locale locale) {
@@ -88,9 +92,11 @@ public final class WarehouseCatalog {
     }
 
     public record Entry(ItemIdentity item, long amount) {
-        /** A defensive icon copy; the aggregate count is exposed by amount(). */
+        /** The actual box or item; search, tooltip and transfer identity use this stack. */
         public ItemStack stack() {
             return item.stack();
         }
+
+        public ItemStack contentBadge() { return ShulkerStacks.contentBadge(stack()); }
     }
 }

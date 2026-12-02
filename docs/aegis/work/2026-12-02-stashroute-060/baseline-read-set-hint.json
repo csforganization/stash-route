@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "candidateDocs": [
+    "README.md",
+    "docs/acceptance-26.2.md",
+    "docs/superpowers/specs/quick-shulker-packing.md"
+  ],
+  "whyRelevant": "行为边界、仓库交互与 26.2 版兼容矩阵的既存权威；产品需求来自本次更新计划。",
+  "missingAuthority": []
+}

@@ -1,0 +1,104 @@
+package dev.stashroute.transfer;
+
+import dev.stashroute.panel.ItemIdentity;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import net.minecraft.client.ClientRecipeBook;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.context.ContextMap;
+import net.minecraft.world.flag.FeatureFlagSet;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.display.RecipeDisplayEntry;
+import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+
+/** Client-thread snapshot of ordinary, already synchronized crafting displays. */
+public final class CraftRecipes {
+    private static final int MAX_SLOT_DEPTH = 8;
+    private static final int MAX_SLOT_NODES = 128;
+    private static final int MAX_ALTERNATIVES = 128;
+
+    private CraftRecipes() {}
+
+    public static List<CraftPlan.Recipe> capture(LocalPlayer player, ClientLevel level) {
+        if (player == null || level == null) return List.of();
+        return capture(player.getRecipeBook(), SlotDisplayContext.fromLevel(level), level.enabledFeatures());
+    }
+
+    static List<CraftPlan.Recipe> capture(ClientRecipeBook book, ContextMap context, FeatureFlagSet features) {
+        return book.getCollections().stream()
+                .flatMap(collection -> collection.getRecipes().stream())
+                // Collection traversal is not ordered by server display id.
+                .sorted(Comparator.comparingInt(entry -> entry.id().index()))
+                .map(entry -> captureEntry(entry, context, features))
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private static CraftPlan.Recipe captureEntry(RecipeDisplayEntry entry, ContextMap context, FeatureFlagSet features) {
+        // 26.2 omits placement requirements from the recipe-book packet for special recipes.
+        var requirements = entry.craftingRequirements().orElse(List.of());
+        if (requirements.isEmpty() || requirements.size() > 9) return null;
+        var display = entry.display();
+        if (!(display.craftingStation() instanceof SlotDisplay.ItemSlotDisplay station)
+                || station.item().value() != Items.CRAFTING_TABLE
+                || !(display.result() instanceof SlotDisplay.ItemStackSlotDisplay
+                        || display.result() instanceof SlotDisplay.ItemSlotDisplay)
+                || !display.result().isEnabled(features)) return null;
+
+        final List<SlotDisplay> slots;
+        final int width;
+        if (display instanceof ShapedCraftingRecipeDisplay shaped) {
+            width = shaped.width();
+            int height = shaped.height();
+            slots = shaped.ingredients();
+            if (width < 1 || width > 3 || height < 1 || height > 3 || slots.size() != width * height) return null;
+        } else if (display instanceof ShapelessCraftingRecipeDisplay shapeless) {
+            slots = shapeless.ingredients();
+            width = 3;
+            if (slots.isEmpty() || slots.size() > 9) return null;
+        } else {
+            return null;
+        }
+
+        var ingredients = new ArrayList<CraftPlan.Ingredient>();
+        var budget = new int[]{MAX_SLOT_NODES};
+        for (int i = 0; i < slots.size(); i++) {
+            SlotDisplay slot = slots.get(i);
+            if (slot == SlotDisplay.Empty.INSTANCE && display instanceof ShapedCraftingRecipeDisplay) continue;
+            if (!plainInput(slot, 0, budget)) return null;
+            List<ItemStack> stacks = slot.resolveForStacks(context);
+            if (stacks.isEmpty() || stacks.size() > MAX_ALTERNATIVES) return null;
+            if (ingredients.size() >= requirements.size()) return null;
+            var requirement = requirements.get(ingredients.size());
+            for (var stack : stacks) {
+                if (stack.isEmpty() || stack.getCount() != 1 || stack.getItem().getCraftingRemainder() != null
+                        || !stack.getItem().isEnabled(features) || !requirement.test(stack)) return null;
+            }
+            var alternatives = stacks.stream().map(ItemIdentity::of).distinct().map(ItemIdentity::stack).toList();
+            ingredients.add(new CraftPlan.Ingredient(3 * (i / width) + i % width, alternatives));
+        }
+        List<ItemStack> results = entry.resultItems(context);
+        if (ingredients.size() != requirements.size() || results.size() != 1 || results.getFirst().isEmpty()) return null;
+        return new CraftPlan.Recipe(results.getFirst(), ingredients);
+    }
+
+    private static boolean plainInput(SlotDisplay display, int depth, int[] budget) {
+        if (depth >= MAX_SLOT_DEPTH || --budget[0] < 0) return false;
+        return switch (display) {
+            case SlotDisplay.ItemSlotDisplay ignored -> true;
+            case SlotDisplay.ItemStackSlotDisplay ignored -> true;
+            case SlotDisplay.TagSlotDisplay ignored -> true;
+            case SlotDisplay.Composite composite -> !composite.contents().isEmpty()
+                    && composite.contents().stream().allMatch(child -> plainInput(child, depth + 1, budget));
+            // Includes WithRemainder and dynamic/informational demos, even inside a composite.
+            default -> false;
+        };
+    }
+}

@@ -23,6 +23,18 @@ class ContainerHudLayoutTest {
     }
 
     @Test
+    void checklistMovesContainerPreviewToOppositeSide() {
+        var normal = ContainerHudLayout.fit(427, 240, 5).orElseThrow();
+        var mirrored = ContainerHudLayout.fit(427, 240, 5, 223).orElseThrow();
+        assertTrue(Math.abs(normal.width() - mirrored.width()) <= 1);
+        assertEquals(normal.visible(), mirrored.visible());
+        assertTrue(mirrored.x() + mirrored.width() < 427 / 2);
+        var narrow = ContainerHudLayout.fit(320, 180, 5, 164).orElseThrow();
+        assertTrue(narrow.x() + narrow.width() <= 164);
+        assertTrue(ContainerHudLayout.fit(240, 180, 5, 124).isEmpty());
+    }
+
+    @Test
     void emptyOrUnknownCacheStillFitsHeader() {
         var layout = ContainerHudLayout.fit(320, 180, 0).orElseThrow();
         assertEquals(0, layout.visible());

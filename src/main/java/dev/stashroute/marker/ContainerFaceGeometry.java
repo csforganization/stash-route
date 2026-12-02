@@ -21,7 +21,11 @@ final class ContainerFaceGeometry {
                     at(width - margin, height - margin, 0), at(margin, height - margin, 0));
         }
 
-        Vec3 crystalCenter() { return at(width * .5, height * .67, .003); }
+        Vec3 crystalCenter() {
+            // Center horizontal faces while keeping the raised crystal on vertical faces.
+            double vFraction = normal.y == 0 ? .67 : .5;
+            return at(width * .5, height * vFraction, .003);
+        }
     }
 
     private ContainerFaceGeometry() {}

@@ -1,14 +1,17 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.panel.TransferOrder;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.ContainerResolver;
+import dev.stashroute.panel.WarehouseScope;
 import dev.stashroute.storage.Region;
 import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StoredContainer;
 import dev.stashroute.storage.WarehouseStore;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -96,6 +99,8 @@ public final class TransferController {
         NETWORK_ERROR("Could not send the normal interaction"),
         PORTABLE_RECONNECT("The previous portable menu could not be verified; reconnect before trying again"),
         OPEN_FENCE("Previous interaction is still unconfirmed"),
+        INVENTORY_SLOT_LOCKED("The inventory slot is locked by Inventory Profiles Next"),
+        CRAFT_TABLE_REQUIRED("Keep a crafting table in a non-selected inventory slot"),
         SCAN_PARTIAL("Some containers could not be scanned"), SCAN_EMPTY_HANDS("Empty both hands before scanning");
 
         private final String label;
@@ -112,7 +117,13 @@ public final class TransferController {
     public record ScanFailure(ContainerKey key, Reason reason) {}
     public record ScanStatus(int total, int scanned, int failed, int remaining, List<ScanFailure> failures) {}
 
-    private record Sent(PickupPlanner.Step step, int slot, ClickConfirmation<ItemStack> evidence) {}
+    private record Sent(int credit, int pickupSlot, ClickConfirmation<ItemStack> evidence) {
+        boolean whole() { return pickupSlot < 0; }
+    }
+
+    private record BatchPending(int orderIndex, Sent sent) {}
+    private record PlannedClick(int orderIndex, int revision, int slot, int button, ContainerInput input,
+                                ItemStack beforeCursor, Sent sent) {}
 
     private final Minecraft client;
     private final Access access;
@@ -139,20 +150,28 @@ public final class TransferController {
     private TransferInventory.Move move;
     private int nextStep;
     private List<Integer> stagingSlots = List.of();
+    private ItemStack[] heldSnapshot;
+    private boolean ordinaryQueue;
     private final Set<ContainerKey> checkedStorage = new HashSet<>();
     private Sent pending;
+    private final ArrayDeque<BatchPending> sentTail = new ArrayDeque<>();
+    private boolean burstInFlight;
+    private int batchLimit;
     private long clock;
     private long deadline;
     private boolean walking;
     private boolean waitingOpenFence;
     private boolean automaticUse;
     private boolean manualRecovery;
+    private boolean sendingMenuInput;
 
     public TransferController(Minecraft client, Access access, Walker walker) {
         this.client = Objects.requireNonNull(client, "client");
         this.access = Objects.requireNonNull(access, "access");
         this.walker = Objects.requireNonNull(walker, "walker");
     }
+
+    public boolean sendingMenuInput() { return sendingMenuInput; }
 
     /** The current transfer target for read-only HUD display, or null while no target is active. */
     public ContainerKey activeTarget() {
@@ -161,13 +180,26 @@ public final class TransferController {
     }
 
     /** Called from the warehouse panel. True means the caller may now close its own panel. */
-    public boolean start(List<TransferOrder> requested) { return start(requested, List.of()); }
+    public boolean start(List<TransferOrder> requested) {
+        if (!startPrepared(requested, List.of(), List.of())) return false;
+        ordinaryQueue = true;
+        return true;
+    }
 
     public boolean start(List<TransferOrder> requested, List<Integer> destinations) {
+        return startPrepared(requested, destinations, List.of());
+    }
+
+    /** Projection-only inventory lease including the state before the first warehouse click. */
+    boolean startPrepared(List<TransferOrder> requested, List<Integer> destinations, List<ItemStack> held) {
+        if (!held.isEmpty() && held.size() != TransferMenu.PLAYER_SLOTS) return false;
         if ((!destinations.isEmpty() && (destinations.size() != requested.size()
                 || destinations.stream().anyMatch(slot -> slot < 0 || slot >= TransferMenu.PLAYER_SLOTS)))
                 || requested.isEmpty() || !begin(false)) return false;
         stagingSlots = List.copyOf(destinations);
+        heldSnapshot = held.isEmpty() ? null : held.stream().map(ItemStack::copy).toArray(ItemStack[]::new);
+        var config = StashRouteConfig.get();
+        batchLimit = config.fastTransfers() ? config.batchLimit() : 1;
         orders = List.copyOf(requested);
         orderIndex = 0;
         return true;
@@ -190,10 +222,12 @@ public final class TransferController {
         Scope scope = access.scope();
         if (scope == null || !canOperate(current) || current.containerMenu != current.inventoryMenu
                 || !current.inventoryMenu.getCarried().isEmpty()) return false;
-        if (scan && (!(scope.identity() instanceof Region) || scope.allowedKeys().isEmpty()
+        if (scan && (!(scope.identity() instanceof Region || scope.identity() == WarehouseScope.Mode.LOADED) || scope.allowedKeys().isEmpty()
                 || !current.getMainHandItem().isEmpty() || !current.getOffhandItem().isEmpty())) return false;
         orders = List.of();
         stagingSlots = List.of();
+        heldSnapshot = null;
+        ordinaryQueue = false;
         checkedStorage.clear();
         results.clear();
         scanPending.clear();
@@ -233,6 +267,7 @@ public final class TransferController {
             abort(Reason.INTERFERENCE);
             return;
         }
+        if (binding == null && !expectedPlayerSlots()) { abort(Reason.SOURCE_CHANGED); return; }
         switch (phase) {
             case SELECTING -> {
                 if (scanning()) selectScan(scope);
@@ -264,7 +299,7 @@ public final class TransferController {
         if (!active() || phase == Phase.CANCELLING) return;
         stopWalking();
         if (pending != null) {
-            pending.evidence().stop();
+            if (!burstInFlight) pending.evidence().stop();
             phase = Phase.CANCELLING;
             reason = why;
         } else {
@@ -319,6 +354,7 @@ public final class TransferController {
             return;
         }
         if (phase == Phase.OPENING) {
+            if (!expectedPlayerSlots()) { abort(Reason.SOURCE_CHANGED); return; }
             if (!keyMatches(menu) || scanning() && !access.hasAuthoritativeSnapshot(menu)) {
                 abort(Reason.INTERFERENCE);
                 return;
@@ -331,12 +367,12 @@ public final class TransferController {
             }
             return;
         }
-        if (binding == null || pending == null || !TransferMenu.contentApplied(menu, stateId, rawItems, rawCarried)
-                || !binding.unchangedExcept(pending.slot(), rawItems)) {
+        if (burstInFlight || binding == null || pending == null || !TransferMenu.contentApplied(menu, stateId, rawItems, rawCarried)
+                || !binding.unchangedExcept(pending.evidence()::changesSlot, rawItems)) {
             abort(Reason.INTERFERENCE);
             return;
         }
-        var outcome = pending.evidence().content(stateId, rawItems.get(pending.slot()), rawCarried);
+        var outcome = pending.evidence().contents(stateId, rawItems, rawCarried);
         if (outcome != ClickConfirmation.Outcome.REJECTED) binding.install(stateId, rawItems, rawCarried);
         settle(outcome);
     }
@@ -383,6 +419,14 @@ public final class TransferController {
             int slot = binding.playerSlots[inventorySlot];
             if (!StackEquivalence.matches(binding.items[slot], rawItem) || !binding.matchesLive()) abort(Reason.INTERFERENCE);
         }
+    }
+
+    private boolean expectedPlayerSlots() {
+        if (heldSnapshot == null) return true;
+        for (int i = 0; i < heldSnapshot.length; i++) {
+            if (!StackEquivalence.matches(heldSnapshot[i], player.getInventory().getItem(i))) return false;
+        }
+        return true;
     }
 
     private void verifyUnrelatedMenuUpdate(int menuId) {
@@ -468,13 +512,15 @@ public final class TransferController {
         }
         TransferOrder order = order();
         ItemStack item = order.item();
+        var policy = InventoryProfilesSlots.policy();
         if (order.direction() == TransferOrder.Direction.DEPOSIT) {
+            if (policy.isLocked(order.inventorySlot())) { advance(Reason.INVENTORY_SLOT_LOCKED); return; }
             ItemStack source = player.getInventory().getItem(order.inventorySlot());
             if (!TransferInventory.sameItem(source, item)) {
                 advance(source.isEmpty() && confirmed > 0 ? Reason.NO_STOCK : Reason.SOURCE_CHANGED);
                 return;
             }
-        } else if (!TransferInventory.playerHasSpace(player, item, stagingSlot(orderIndex))) {
+        } else if (!TransferInventory.playerHasSpace(player, item, stagingSlot(orderIndex), policy)) {
             advance(Reason.INVENTORY_FULL);
             return;
         }
@@ -631,6 +677,11 @@ public final class TransferController {
             abort(Reason.INTERFERENCE);
             return;
         }
+        // Adjacent completed orders can reuse their confirmed menu without an empty transition tick.
+        while (move == null && confirmed == order().amount()) {
+            advance(Reason.COMPLETED);
+            if (phase != Phase.TRANSFERRING) return;
+        }
         TransferOrder order = order();
         if (move == null) {
             if (!binding.cursor.isEmpty()) {
@@ -638,24 +689,30 @@ public final class TransferController {
                 return;
             }
             long remaining = order.amount() - confirmed;
-            if (remaining == 0) {
-                advance(Reason.COMPLETED);
+            ItemStack item = order.item();
+            var policy = InventoryProfilesSlots.policy();
+            var whole = preferredWhole(order, remaining, policy);
+            if (whole != null) {
+                sendWholeOrBatch(whole, policy);
                 return;
             }
-            ItemStack item = order.item();
             if (order.direction() == TransferOrder.Direction.DEPOSIT) {
+                if (policy.isLocked(order.inventorySlot())) {
+                    if (releaseForProgress()) advance(Reason.INVENTORY_SLOT_LOCKED);
+                    return;
+                }
                 ItemStack source = binding.items[binding.playerSlots[order.inventorySlot()]];
                 if (!TransferInventory.sameItem(source, item)) {
                     advance(source.isEmpty() && confirmed > 0 ? Reason.NO_STOCK : Reason.SOURCE_CHANGED);
                     return;
                 }
-                move = TransferInventory.deposit(binding, player, order.inventorySlot(), item, remaining);
+                move = TransferInventory.deposit(binding, player, order.inventorySlot(), item, remaining, policy);
                 if (move == null) {
                     tryNext(Reason.CONTAINER_FULL);
                     return;
                 }
             } else {
-                if (!TransferInventory.playerHasSpace(player, item, stagingSlot(orderIndex))) {
+                if (!TransferInventory.playerHasSpace(player, item, stagingSlot(orderIndex), policy)) {
                     advance(Reason.INVENTORY_FULL);
                     return;
                 }
@@ -663,19 +720,26 @@ public final class TransferController {
                     tryNext(Reason.NO_STOCK);
                     return;
                 }
-                move = TransferInventory.withdraw(binding, player, item, remaining, stagingSlot(orderIndex));
+                move = TransferInventory.withdraw(binding, player, item, remaining, stagingSlot(orderIndex), policy);
                 if (move == null) {
                     tryNext(Reason.INVENTORY_FULL);
                     return;
                 }
             }
             nextStep = 0;
+            if (tryExactBatch(policy)) return;
         }
-        sendNext(order.item());
+        sendNext(order);
     }
 
-    private void sendNext(ItemStack item) {
+    private void sendNext(TransferOrder order) {
         if (!mayDispatch()) return;
+        int playerSlot = order.direction() == TransferOrder.Direction.DEPOSIT ? move.source() : move.target();
+        if (InventoryProfilesSlots.policy().isLocked(binding.menu.getSlot(playerSlot).getContainerSlot())) {
+            abort(Reason.INVENTORY_SLOT_LOCKED);
+            return;
+        }
+        ItemStack item = order.item();
         PickupPlanner.Step step = move.plan().steps().get(nextStep);
         var before = step.before();
         if (pending != null || !StackEquivalence.matches(binding.items[move.source()], TransferInventory.stack(item, before.source()))
@@ -686,19 +750,143 @@ public final class TransferController {
         }
         boolean source = step.side() == PickupPlanner.Side.SOURCE;
         int slot = source ? move.source() : move.target();
-        int state = binding.menu.getStateId();
+        int state = binding.state;
+        var evidence = new ClickConfirmation<>(slot, state,
+                TransferInventory.stack(item, source ? step.after().source() : step.after().target()),
+                TransferInventory.stack(item, step.after().carried()), StackEquivalence::matches);
+        dispatch(slot, step.button(), ContainerInput.PICKUP, new Sent(step.credit(), slot, evidence));
+    }
+
+    private WholeStackMove.Plan preferredWhole(TransferOrder order, long remaining, InventoryProfilesSlots.Policy policy) {
+        if (!ordinaryQueue) return null;
+        var whole = WholeStackMove.plan(binding, player, order, remaining, policy);
+        if (whole == null || order.direction() != TransferOrder.Direction.WITHDRAW
+                || whole.amount() == remaining || remaining > order.item().getMaxStackSize()) return whole;
+        // An exact two-click withdrawal beats (or ties) pulling one whole stack and a remainder.
+        var exact = TransferInventory.withdraw(binding, player, order.item(), remaining, -1, policy);
+        return exact != null && exact.plan().amount() == remaining && exact.plan().steps().size() <= 2 ? null : whole;
+    }
+
+    private void sendWholeOrBatch(WholeStackMove.Plan plan, InventoryProfilesSlots.Policy policy) {
+        if (batchLimit > 1 && pending == null && ownsLiveTarget() && binding.matchesLive()) {
+            var steps = WholeStackMove.batch(binding, player.getInventory(), orders, orderIndex,
+                    order().amount() - confirmed, policy, batchLimit, index -> {
+                        var order = orders.get(index);
+                        return order.direction() == TransferOrder.Direction.WITHDRAW || canDepositHere(order, policy);
+                    }, plan);
+            if (steps.size() > 1) {
+                sendBatch(steps.stream().map(step -> {
+                    var move = step.plan();
+                    var evidence = ClickConfirmation.slotsOnly(step.state(), move.changes(), ItemStack.EMPTY, StackEquivalence::matches);
+                    return new PlannedClick(step.orderIndex(), step.state(), move.source(), 0, ContainerInput.QUICK_MOVE,
+                            ItemStack.EMPTY, new Sent(move.amount(), -1, evidence));
+                }).toList());
+                return;
+            }
+        }
+        sendWhole(plan);
+    }
+
+    /** Simulate only complete cursor-empty moves on detached slots, keeping the order's pinned source/target. */
+    private boolean tryExactBatch(InventoryProfilesSlots.Policy policy) {
+        if (batchLimit < 2 || pending != null || !ownsLiveTarget() || !binding.matchesLive()
+                || !WholeStackMove.vanillaSnapshot(binding, player.getInventory())) return false;
+        var simulated = binding.items.clone();
+        var clicks = new ArrayList<PlannedClick>();
+        int revision = binding.state, index = orderIndex;
+        long left = order().amount() - confirmed;
+        var part = move;
+        var direction = order().direction();
+        int hand = player.getInventory().getSelectedSlot();
+        while (part != null && clicks.size() + part.plan().steps().size() <= batchLimit) {
+            var order = orders.get(index);
+            var item = order.item();
+            if (item.getItem() instanceof net.minecraft.world.item.BundleItem
+                    || item.has(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS)) break;
+            int playerSlot = direction == TransferOrder.Direction.DEPOSIT ? part.source() : part.target();
+            if (binding.menu.getSlot(playerSlot).getContainerSlot() == hand) break;
+            for (var step : part.plan().steps()) {
+                boolean source = step.side() == PickupPlanner.Side.SOURCE;
+                int slot = source ? part.source() : part.target();
+                var after = TransferInventory.stack(item, source ? step.after().source() : step.after().target());
+                var evidence = new ClickConfirmation<>(slot, revision, after,
+                        TransferInventory.stack(item, step.after().carried()), StackEquivalence::matches);
+                clicks.add(new PlannedClick(index, revision, slot, step.button(), ContainerInput.PICKUP,
+                        TransferInventory.stack(item, step.before().carried()), new Sent(step.credit(), slot, evidence)));
+                simulated[slot] = after;
+                revision = (revision + 1) & ClickConfirmation.STATE_MASK;
+            }
+            left -= part.plan().amount();
+            if (clicks.size() + 2 > batchLimit) break;
+            if (left == 0) {
+                if (++index >= orders.size() || orders.get(index).direction() != direction) break;
+                left = orders.get(index).amount();
+            }
+            var next = orders.get(index);
+            part = direction == TransferOrder.Direction.WITHDRAW
+                    ? TransferInventory.withdraw(binding, simulated, player, next.item(), left, stagingSlot(index), policy)
+                    : canDepositHere(next, policy)
+                        ? TransferInventory.deposit(binding, simulated, player, next.inventorySlot(), next.item(), left, policy) : null;
+        }
+        if (clicks.size() < 2) return false;
+        move = null; // Already-sent actions advance through their evidence queue, not nextStep.
+        sendBatch(clicks);
+        return true;
+    }
+
+    /** Vanilla TCP order, but not a transaction: each already-sent click can still execute. */
+    private void sendBatch(List<PlannedClick> steps) {
+        if (!mayDispatch()) return;
+        if (!connection.isAcceptingMessages()) {
+            abort(Reason.DISCONNECTED);
+            return;
+        }
+        if (pending != null || !sentTail.isEmpty() || !binding.cursor.isEmpty() || !binding.matchesLive()) {
+            abort(Reason.INTERFERENCE);
+            return;
+        }
         try {
-            var evidence = new ClickConfirmation<>(slot, state,
-                    TransferInventory.stack(item, source ? step.after().source() : step.after().target()),
-                    TransferInventory.stack(item, step.after().carried()), StackEquivalence::matches);
+            phase = Phase.AWAITING_CONFIRMATION;
+            deadline = clock + CLICK_TICKS;
+            burstInFlight = true;
+            sendingMenuInput = true;
+            for (var step : steps) {
+                var carried = HashedStack.create(step.beforeCursor(), connection.decoratedHashOpsGenenerator());
+                var packet = new ServerboundContainerClickPacket(binding.menu.containerId, step.revision(), (short) step.slot(),
+                        (byte) step.button(), step.input(), Int2ObjectMaps.emptyMap(), carried);
+                // Register before send: a failed send can't prove the packet didn't go out.
+                if (pending == null) pending = step.sent();
+                else sentTail.addLast(new BatchPending(step.orderIndex(), step.sent()));
+                connection.send(packet);
+            }
+        } catch (RuntimeException ex) {
+            abort(Reason.NETWORK_ERROR);
+        } finally {
+            sendingMenuInput = false;
+        }
+    }
+
+    private void sendWhole(WholeStackMove.Plan plan) {
+        if (!mayDispatch()) return;
+        if (pending != null || !binding.cursor.isEmpty() || !binding.matchesLive()) {
+            abort(Reason.INTERFERENCE);
+            return;
+        }
+        var evidence = ClickConfirmation.slotsOnly(binding.state, plan.changes(), ItemStack.EMPTY, StackEquivalence::matches);
+        dispatch(plan.source(), 0, ContainerInput.QUICK_MOVE, new Sent(plan.amount(), -1, evidence));
+    }
+
+    private void dispatch(int slot, int button, ContainerInput input, Sent sent) {
+        try {
             var previousCarried = HashedStack.create(binding.cursor, connection.decoratedHashOpsGenenerator());
-            var packet = new ServerboundContainerClickPacket(binding.menu.containerId, state, (short) slot,
-                    (byte) step.button(), ContainerInput.PICKUP, Int2ObjectMaps.emptyMap(), previousCarried);
-            pending = new Sent(step, slot, evidence);
+            var packet = new ServerboundContainerClickPacket(binding.menu.containerId, binding.state, (short) slot,
+                    (byte) button, input, Int2ObjectMaps.emptyMap(), previousCarried);
+            pending = sent;
             phase = Phase.AWAITING_CONFIRMATION;
             deadline = clock + CLICK_TICKS;
             // No local click simulation and no claim about a changed slot or predicted cursor.
-            connection.send(packet);
+            sendingMenuInput = true;
+            try { connection.send(packet); } finally { sendingMenuInput = false; }
         } catch (RuntimeException ex) {
             abort(Reason.NETWORK_ERROR);
         }
@@ -712,13 +900,76 @@ public final class TransferController {
         if (outcome == ClickConfirmation.Outcome.WAITING) return;
         Sent done = pending;
         pending = null;
-        confirmed += done.step().credit();
+        confirmed += done.credit();
+        if (heldSnapshot != null && done.pickupSlot() >= binding.storageSlots) {
+            int index = binding.menu.getSlot(done.pickupSlot()).getContainerSlot();
+            heldSnapshot[index] = binding.items[done.pickupSlot()].copy();
+        }
+        if (burstInFlight && !settleBatch()) return;
         if (outcome == ClickConfirmation.Outcome.CONFIRMED_AND_STOP) {
             abort(reason);
             return;
         }
-        if (++nextStep == move.plan().steps().size()) move = null;
+        if (move != null && ++nextStep == move.plan().steps().size()) move = null;
         phase = Phase.TRANSFERRING;
+        if (done.whole() && (confirmed < order().amount() || orderIndex + 1 < orders.size())) {
+            // 26.2 drains the inbound packet queue before scheduled client tasks. `execute` can
+            // run inline; `schedule` lets an unexpected later packet in this drain stop the queue.
+            TransferMenu acknowledged = binding;
+            int state = acknowledged.state, index = orderIndex;
+            long amount = confirmed;
+            client.schedule(() -> continueWhole(acknowledged, state, index, amount));
+        }
+    }
+
+    /** Credits only complete acknowledged actions, including on cancellation of an already-sent batch. */
+    private boolean settleBatch() {
+        var next = sentTail.peekFirst();
+        boolean stopping = phase == Phase.CANCELLING;
+        var stopReason = reason;
+        if (next != null) {
+            if (next.orderIndex() != orderIndex) {
+                if (next.orderIndex() != orderIndex + 1 || confirmed != order().amount()) {
+                    abort(Reason.INTERFERENCE);
+                    return false;
+                }
+                recordProgress(Reason.COMPLETED, true, true);
+            }
+            pending = sentTail.removeFirst().sent();
+            phase = stopping ? Phase.CANCELLING : Phase.AWAITING_CONFIRMATION;
+            return false;
+        }
+        burstInFlight = false;
+        if (stopping) {
+            abort(stopReason);
+            return false;
+        }
+        return true;
+    }
+
+    private void continueWhole(TransferMenu acknowledged, int state, int index, long amount) {
+        if (!ordinaryQueue || phase != Phase.TRANSFERRING || pending != null || move != null || sendingMenuInput
+                || binding != acknowledged || binding.state != state || orderIndex != index || confirmed != amount) return;
+        if (!connection.isAcceptingMessages()) {
+            abort(Reason.DISCONNECTED);
+            return;
+        }
+        if (validateContext() == null || !mayDispatch()) return;
+        if (!binding.cursor.isEmpty() || !binding.matchesLive() || reachable(target) == null) {
+            abort(Reason.INTERFERENCE);
+            return;
+        }
+
+        long remaining = order().amount() - confirmed;
+        boolean next = remaining == 0;
+        if (next && index + 1 >= orders.size()) return;
+        var candidate = next ? orders.get(index + 1) : order();
+        var policy = InventoryProfilesSlots.policy();
+        if (candidate.direction() == TransferOrder.Direction.DEPOSIT && !canDepositHere(candidate, policy)) return;
+        var plan = preferredWhole(candidate, next ? candidate.amount() : remaining, policy);
+        if (plan == null) return; // The existing tick path owns precise moves, menu changes and completion.
+        if (next) recordProgress(Reason.COMPLETED, true, true);
+        sendWholeOrBatch(plan, policy);
     }
 
     private void tryNext(Reason miss) {
@@ -743,6 +994,11 @@ public final class TransferController {
             retain = canKeepMenuFor(orders.get(orderIndex + 1));
         }
         if (!retain && (more || outcome == Reason.COMPLETED) && !releaseForProgress()) return;
+        recordProgress(outcome, more, retain);
+    }
+
+    /** Records an order after the caller has proved it may keep or release its menu. */
+    private void recordProgress(Reason outcome, boolean more, boolean retain) {
         results.add(new OrderResult(order(), confirmed, outcome));
         if (outcome != Reason.COMPLETED && firstPartial == Reason.NONE) firstPartial = outcome;
         if (more) {
@@ -762,12 +1018,17 @@ public final class TransferController {
         if (binding == null || pending != null || move != null || !binding.cursor.isEmpty()
                 || !ownsLiveTarget() || !binding.matchesLive() || reachable(target) == null) return false;
         ItemStack item = next.item();
-        if (next.direction() == TransferOrder.Direction.WITHDRAW) {
-            return TransferInventory.withdraw(binding, player, item, next.amount(), stagingSlot(orderIndex + 1)) != null;
-        }
+        var policy = InventoryProfilesSlots.policy();
+        if (next.direction() == TransferOrder.Direction.DEPOSIT && !canDepositHere(next, policy)) return false;
+        if (preferredWhole(next, next.amount(), policy) != null) return true;
+        return next.direction() == TransferOrder.Direction.WITHDRAW
+                ? TransferInventory.withdraw(binding, player, item, next.amount(), stagingSlot(orderIndex + 1), policy) != null
+                : TransferInventory.deposit(binding, player, next.inventorySlot(), item, next.amount(), policy) != null;
+    }
+
+    private boolean canDepositHere(TransferOrder order, InventoryProfilesSlots.Policy policy) {
         StoredContainer entry = bucket.entry(target);
-        return entry != null && entry.rule().accepts(item, access.categoryMembership())
-                && TransferInventory.deposit(binding, player, next.inventorySlot(), item, next.amount()) != null;
+        return entry != null && !policy.isLocked(order.inventorySlot()) && entry.rule().accepts(order.item(), access.categoryMembership());
     }
 
     /** Successful progression alone closes an owned, empty-cursor vanilla GUI. */
@@ -780,7 +1041,8 @@ public final class TransferController {
                 abort(Reason.INTERFERENCE);
                 return false;
             }
-            player.closeContainer();
+            sendingMenuInput = true;
+            try { player.closeContainer(); } finally { sendingMenuInput = false; }
         }
         binding = null;
         move = null;
@@ -795,9 +1057,11 @@ public final class TransferController {
                 scanFailures.add(new ScanFailure(target, failure));
             }
         } else {
+            int lastSentOrder = sentTail.isEmpty() ? orderIndex : sentTail.getLast().orderIndex();
             results.add(new OrderResult(order(), confirmed, failure));
             for (int i = orderIndex + 1; i < orders.size(); i++) {
-                results.add(new OrderResult(orders.get(i), 0, Reason.NOT_ATTEMPTED));
+                // A later sent click may already have executed; do not report it as not attempted.
+                results.add(new OrderResult(orders.get(i), 0, i <= lastSentOrder ? failure : Reason.NOT_ATTEMPTED));
             }
         }
         finish(failure);
@@ -806,15 +1070,18 @@ public final class TransferController {
     private void finish(Reason outcome) {
         stopWalking();
         // A dispatched click may still be processed after a stop. Never close or try to fix the GUI.
-        manualRecovery = pending != null || binding != null && (!binding.cursor.isEmpty()
+        manualRecovery = pending != null || !sentTail.isEmpty() || binding != null && (!binding.cursor.isEmpty()
                 || !binding.menu.getCarried().isEmpty());
         target = null;
         binding = null;
         move = null;
         pending = null;
+        sentTail.clear();
+        burstInFlight = false;
         player = null;
         level = null;
         connection = null;
+        heldSnapshot = null;
         bucket = null;
         scopeIdentity = null;
         tried.clear();

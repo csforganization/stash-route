@@ -1,30 +1,36 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.client.StashRouteConfig;
+import dev.stashroute.storage.ShulkerStacks;
 import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.transfer.TransferController.Reason;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import java.util.Set;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.ShulkerBoxMenu;
+import net.minecraft.world.inventory.ShulkerBoxSlot;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 
@@ -41,7 +47,8 @@ public final class PortableShulker {
     private enum Phase { OPENING, READY, CLICK, WRITEBACK }
     private record Bound(AbstractContainerMenu menu, AbstractContainerScreen<?> screen,
                          int[] playerSlots, ItemStack[] items) {}
-    private record Sent(PickupPlanner.Step step, int slot, int evidenceState, ClickConfirmation<ItemStack> evidence) {}
+    private record Sent(PickupPlanner.Step step, int slot, int evidenceState, ClickConfirmation<ItemStack> evidence,
+                        PortablePickupBatch.Click batched) {}
 
     private final Minecraft client;
     private Phase phase;
@@ -56,18 +63,22 @@ public final class PortableShulker {
     private ItemStack expectedBox, cursor;
     private List<Stage> stages = List.of();
     private int boxSlot, moved, taskMoved, taskIndex, ticks, state, stepIndex;
-    private boolean intoBox, manualRecovery;
+    private boolean intoBox, manualRecovery, sendingMenuInput, optimize;
     private Bound bound;
     private TransferInventory.Move move;
     private Sent pending;
+    private final ArrayDeque<Sent> sentTail = new ArrayDeque<>();
+    private int batchLimit;
     private Reason stopping, closing;
 
     public PortableShulker(Minecraft client) { this.client = Objects.requireNonNull(client, "client"); }
 
-    public static boolean installed() { return FabricLoader.getInstance().isModLoaded("quickshulker"); }
+    public boolean sendingMenuInput() { return sendingMenuInput; }
+
+    public static boolean installed() { return QuickOpen.installed(); }
 
     public boolean available() {
-        return installed() && client.getConnection() != null && !needsReconnect() && QuickApi.available();
+        return installed() && client.getConnection() != null && !needsReconnect() && QuickOpen.available();
     }
 
     /** A timed out or otherwise ambiguous open cannot be correlated safely until reconnect. */
@@ -83,12 +94,16 @@ public final class PortableShulker {
 
     /** Execute ordered tasks in one verified menu. The first task shortfall stops the batch without rollback. */
     public boolean startBatch(int boxSlot, ItemStack expectedBox, List<Task> tasks, boolean intoBox) {
+        return startBatch(boxSlot, expectedBox, tasks, intoBox, false);
+    }
+
+    boolean startBatch(int boxSlot, ItemStack expectedBox, List<Task> tasks, boolean intoBox, boolean optimize) {
         var current = client.player;
         if (active() || !available() || !client.isWindowActive() || client.level == null || client.gameMode == null
                 || current == null || !canOperate(current) || !idle(current)
                 || boxSlot < 0 || boxSlot >= PLAYER || !isBox(expectedBox)
                 || !same(current.getInventory().getItem(boxSlot), expectedBox) || !contentsMatch(expectedBox, null)) return false;
-        int menuSlot = inventoryMenuSlot(boxSlot);
+        int menuSlot = QuickOpen.menuSlot(boxSlot);
         var inventory = current.getInventory();
         var selected = current.inventoryMenu.getSlot(menuSlot);
         if (selected.container != inventory || selected.getContainerSlot() != boxSlot
@@ -116,13 +131,20 @@ public final class PortableShulker {
         this.expectedBox = expectedBox.copy();
         this.stages = List.copyOf(stages);
         this.intoBox = intoBox;
+        this.optimize = optimize;
+        var config = StashRouteConfig.get();
+        batchLimit = config.fastTransfers() && ShulkerStacks.isVanillaBox(expectedBox)
+                && !expectedBox.has(DataComponents.CONTAINER_LOOT) && !expectedBox.has(DataComponents.BLOCK_ENTITY_DATA)
+                && FabricLoader.getInstance().getModContainer("quickshulker").filter(mod ->
+                        mod.getMetadata().getVersion().getFriendlyString().equals("3.1.0-26.2")).isPresent()
+                ? config.batchLimit() : 1;
         moved = taskMoved = taskIndex = 0;
         manualRecovery = false;
         result = null;
         phase = Phase.OPENING;
         ticks = WAIT;
         try {
-            QuickApi.open(menuSlot);
+            QuickOpen.open(menuSlot);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             finish(Reason.NETWORK_ERROR, true);
         }
@@ -165,7 +187,7 @@ public final class PortableShulker {
         if (phase == Phase.WRITEBACK) {
             if (menuId == player.inventoryMenu.containerId) {
                 if (!TransferMenu.contentApplied(player.inventoryMenu, stateId, rawItems, rawCarried)
-                        || !rawCarried.isEmpty() || !acceptClosedBox(rawItems.get(inventoryMenuSlot(boxSlot)))) {
+                        || !rawCarried.isEmpty() || !acceptClosedBox(rawItems.get(QuickOpen.menuSlot(boxSlot)))) {
                     finish(Reason.INTERFERENCE, true);
                 }
             } else if (!closedLive()) finish(Reason.INTERFERENCE, true);
@@ -186,7 +208,7 @@ public final class PortableShulker {
             }
             return;
         }
-        if (pending == null || stateId != nextState(state)
+        if (pending == null || pending.batched() != null || stateId != nextState(state)
                 || !TransferMenu.contentApplied(menu, stateId, rawItems, rawCarried)) {
             finish(Reason.INTERFERENCE, true);
             return;
@@ -213,13 +235,13 @@ public final class PortableShulker {
     public void onSlot(int menuId, int stateId, int slot, ItemStack raw) {
         if (!mayRead()) return;
         if (phase == Phase.WRITEBACK) {
-            if (menuId == player.inventoryMenu.containerId && slot == inventoryMenuSlot(boxSlot)) {
+            if (menuId == player.inventoryMenu.containerId && slot == QuickOpen.menuSlot(boxSlot)) {
                 if (stateId != player.inventoryMenu.getStateId() || !acceptClosedBox(raw)) finish(Reason.INTERFERENCE, true);
             } else if (!closedLive()) finish(Reason.INTERFERENCE, true);
             return;
         }
         if (menuId != player.containerMenu.containerId || player.containerMenu == player.inventoryMenu) {
-            if (bound != null && menuId == player.inventoryMenu.containerId && slot == inventoryMenuSlot(boxSlot)) {
+            if (bound != null && menuId == player.inventoryMenu.containerId && slot == QuickOpen.menuSlot(boxSlot)) {
                 if (stateId != player.inventoryMenu.getStateId() || !acceptBox(raw) || !matchesLive()) {
                     finish(Reason.INTERFERENCE, true);
                 }
@@ -234,7 +256,8 @@ public final class PortableShulker {
         if (slot == boxMenuSlot()) {
             // Storage slots precede player slots in the broadcast. The exact outer writeback may
             // follow storage, but can never substitute for the awaited click's slot evidence.
-            if (!acceptBox(raw)) finish(Reason.INTERFERENCE, true);
+            if (pending != null && pending.batched() != null && (!pending.batched().expectsOuter(state, stateId)
+                    || !matchesOuter(raw)) || !acceptBox(raw)) finish(Reason.INTERFERENCE, true);
             else {
                 state = stateId;
                 if (!matchesLive()) finish(Reason.INTERFERENCE, true);
@@ -263,7 +286,8 @@ public final class PortableShulker {
             finish(Reason.INTERFERENCE, true);
             return;
         }
-        var outcome = pending.evidence().cursor(raw);
+        var outcome = pending.batched() == null ? pending.evidence().cursor(raw)
+                : pending.batched().confirmCursor(state, pending.evidence(), raw);
         if (outcome != ClickConfirmation.Outcome.REJECTED) cursor = raw.copy();
         settle(outcome);
     }
@@ -322,7 +346,12 @@ public final class PortableShulker {
                     return;
                 }
             }
-            move = plan();
+            var locks = InventoryProfilesSlots.locked();
+            if (locks.contains(task().stagingSlot())) {
+                close(Reason.INVENTORY_SLOT_LOCKED);
+                return;
+            }
+            move = plan(task(), taskMoved, bound.items());
             if (move == null) {
                 var stage = bound.menu().getSlot(stageMenuSlot(task().stagingSlot()));
                 var stack = bound.items()[stageMenuSlot(task().stagingSlot())];
@@ -333,6 +362,7 @@ public final class PortableShulker {
                 return;
             }
             stepIndex = 0;
+            if (batchLimit > 1 && vanillaBatchMenu() && matchesOuter(outer()) && sendBatch(planBatch(locks))) return;
         }
         var step = move.plan().steps().get(stepIndex);
         var before = step.before();
@@ -350,18 +380,92 @@ public final class PortableShulker {
             var evidence = new ClickConfirmation<>(slot, state,
                     stack(source ? step.after().source() : step.after().target()), stack(step.after().carried()),
                     StackEquivalence::matches);
-            pending = new Sent(step, slot, nextState(state), evidence);
+            pending = new Sent(step, slot, nextState(state), evidence, null);
             phase = Phase.CLICK;
             ticks = WAIT;
             // Normal vanilla click without local simulation or predicted slot/cursor changes.
-            connection.send(packet);
+            sendingMenuInput = true;
+            try { connection.send(packet); } finally { sendingMenuInput = false; }
         } catch (RuntimeException failure) {
             finish(Reason.NETWORK_ERROR, pending != null);
         }
     }
 
-    private TransferInventory.Move plan() {
-        var task = task();
+    private boolean vanillaBatchMenu() {
+        if (bound.menu().getClass() != ShulkerBoxMenu.class || bound.screen().getClass() != ShulkerBoxScreen.class) return false;
+        for (int slot = 0; slot < bound.items().length; slot++) {
+            var expected = slot < STORAGE ? ShulkerBoxSlot.class : Slot.class;
+            if (bound.menu().getSlot(slot).getClass() != expected) return false;
+        }
+        return true;
+    }
+
+    private List<PortablePickupBatch.Click> planBatch(Set<Integer> locks) {
+        // Planner replaces entries on this array. No menu ItemStack is changed by the simulation.
+        var simulated = bound.items().clone();
+        var clicks = new ArrayList<PortablePickupBatch.Click>();
+        int predictedState = state;
+        int index = taskIndex;
+        int transferred = taskMoved;
+        TransferInventory.Move candidate = move;
+        while (index < stages.size() && clicks.size() < batchLimit && candidate != null) {
+            var task = stages.get(index).task();
+            if (locks.contains(task.stagingSlot()) || task.stagingSlot() == player.getInventory().getSelectedSlot()
+                    || task.item.getItem() instanceof BundleItem || task.item.has(DataComponents.BUNDLE_CONTENTS)
+                    || !BuiltInRegistries.ITEM.getKey(task.item.getItem()).getNamespace().equals("minecraft")) break;
+            var next = PortablePickupBatch.append(index, predictedState, STORAGE, batchLimit - clicks.size(),
+                    task.item, candidate, simulated);
+            if (next.isEmpty()) break;
+            clicks.addAll(next);
+            predictedState = next.getLast().lastState();
+            transferred += candidate.plan().amount();
+            if (transferred == task.amount()) {
+                index++;
+                transferred = 0;
+            }
+            candidate = index < stages.size() && clicks.size() < batchLimit
+                    ? plan(stages.get(index).task(), transferred, simulated) : null;
+        }
+        return clicks;
+    }
+
+    /** Prepare packets before sending any, and correlate only the actions actually attempted. */
+    private boolean sendBatch(List<PortablePickupBatch.Click> clicks) {
+        if (clicks.size() < 2) return false;
+        if (!mayRead()) return true;
+        if (!matchesLive() || !connection.isAcceptingMessages()) {
+            finish(Reason.INTERFERENCE, true);
+            return true;
+        }
+        try {
+            var packets = new ArrayList<ServerboundContainerClickPacket>(clicks.size());
+            var evidence = new ArrayList<Sent>(clicks.size());
+            var hasher = connection.decoratedHashOpsGenenerator();
+            for (var click : clicks) {
+                packets.add(new ServerboundContainerClickPacket(bound.menu().containerId, click.sentState(),
+                        (short) click.slot(), (byte) click.step().button(), ContainerInput.PICKUP,
+                        Int2ObjectMaps.emptyMap(), HashedStack.create(click.beforeCursor(), hasher)));
+                evidence.add(new Sent(click.step(), click.slot(), click.slotState(), click.evidence(), click));
+            }
+            phase = Phase.CLICK;
+            ticks = WAIT;
+            sendingMenuInput = true;
+            try {
+                for (int i = 0; i < packets.size(); i++) {
+                    if (pending == null) pending = evidence.get(i);
+                    else sentTail.addLast(evidence.get(i));
+                    connection.send(packets.get(i));
+                }
+            } finally {
+                sendingMenuInput = false;
+            }
+        } catch (RuntimeException failure) {
+            finish(Reason.NETWORK_ERROR, pending != null);
+        }
+        return true;
+    }
+
+    private TransferInventory.Move plan(Task task, int alreadyMoved, ItemStack[] items) {
         int stage = stageMenuSlot(task.stagingSlot());
         var item = task.item;
         TransferInventory.Move best = null;
@@ -370,14 +474,18 @@ public final class PortableShulker {
             int source = intoBox ? stage : i;
             int target = intoBox ? i : stage;
             var sourceSlot = bound.menu().getSlot(source);
-            var src = bound.items()[source];
-            var dst = bound.items()[target];
+            var src = items[source];
+            var dst = items[target];
             if (!TransferInventory.sameItem(src, item) || !sourceSlot.mayPickup(player)
                     || !dst.isEmpty() && !TransferInventory.sameItem(dst, item)) continue;
             var candidate = PickupPlanner.plan(src.getCount(), TransferInventory.limit(sourceSlot, item),
-                    dst.getCount(), TransferInventory.limit(bound.menu().getSlot(target), item), task.amount() - taskMoved);
+                    dst.getCount(), TransferInventory.limit(bound.menu().getSlot(target), item), task.amount() - alreadyMoved);
             if (candidate.isEmpty()) continue;
             var pick = candidate.get();
+            if (optimize && !item.has(DataComponents.BUNDLE_CONTENTS)) {
+                pick = PickupPlanner.compact(pick, TransferInventory.limit(sourceSlot, item),
+                        TransferInventory.limit(bound.menu().getSlot(target), item));
+            }
             // Fill existing matching stacks first so one type does not consume empty box space
             // that a later batch task needs for a different type.
             boolean usesEmpty = intoBox && dst.isEmpty();
@@ -397,10 +505,15 @@ public final class PortableShulker {
             return;
         }
         if (outcome == ClickConfirmation.Outcome.WAITING) return;
-        int credit = pending.step().credit();
+        var confirmed = pending;
+        pending = null;
+        int credit = confirmed.step().credit();
         moved += credit;
         taskMoved += credit;
-        pending = null;
+        if (confirmed.batched() != null) {
+            settleBatch();
+            return;
+        }
         if (outcome == ClickConfirmation.Outcome.CONFIRMED_AND_STOP) {
             finish(stopping, false);
             return;
@@ -409,8 +522,33 @@ public final class PortableShulker {
         phase = Phase.READY;
     }
 
+    private void settleBatch() {
+        var next = sentTail.peekFirst();
+        if (next != null) {
+            int nextTask = next.batched().taskIndex();
+            if (nextTask != taskIndex) {
+                if (nextTask != taskIndex + 1 || taskMoved != task().amount() || !cursor.isEmpty()) {
+                    finish(Reason.INTERFERENCE, true);
+                    return;
+                }
+                taskIndex = nextTask;
+                taskMoved = 0;
+            }
+            pending = sentTail.removeFirst();
+            ticks = WAIT;
+        } else if (!cursor.isEmpty() || !matchesOuter(outer())) {
+            finish(Reason.INTERFERENCE, true);
+        } else if (stopping != null) {
+            finish(stopping, false);
+        } else {
+            move = null;
+            phase = Phase.READY;
+        }
+    }
+
     private void close(Reason reason) {
-        if (!matchesLive() || !cursor.isEmpty() || pending != null || !player.inventoryMenu.getCarried().isEmpty()) {
+        if (!matchesLive() || !cursor.isEmpty() || pending != null || !sentTail.isEmpty()
+                || !player.inventoryMenu.getCarried().isEmpty()) {
             finish(Reason.INTERFERENCE, true);
             return;
         }
@@ -418,7 +556,8 @@ public final class PortableShulker {
         phase = Phase.WRITEBACK;
         ticks = WAIT;
         try {
-            player.closeContainer();
+            sendingMenuInput = true;
+            try { player.closeContainer(); } finally { sendingMenuInput = false; }
         } catch (RuntimeException failure) {
             finish(Reason.NETWORK_ERROR, true);
         }
@@ -480,8 +619,9 @@ public final class PortableShulker {
     void requestStop(Reason reason) {
         if (!active() || stopping != null) return;
         stopping = reason;
-        if (pending != null) pending.evidence().stop();
-        else if (phase != Phase.WRITEBACK) finish(reason, phase == Phase.OPENING);
+        if (pending != null) {
+            if (pending.batched() == null) pending.evidence().stop();
+        } else if (phase != Phase.WRITEBACK) finish(reason, phase == Phase.OPENING);
     }
 
     private void unrelated() {
@@ -523,7 +663,7 @@ public final class PortableShulker {
 
     private void finish(Reason reason, boolean uncertain) {
         if (phase == Phase.OPENING && uncertain) ambiguousOpen = new WeakReference<>(connection);
-        manualRecovery = uncertain || pending != null || bound != null && (cursor == null || !cursor.isEmpty()
+        manualRecovery = uncertain || pending != null || !sentTail.isEmpty() || bound != null && (cursor == null || !cursor.isEmpty()
                 || !bound.menu().getCarried().isEmpty() || !matchesOuter(outer()));
         result = new Result(moved, reason);
         phase = null;
@@ -533,6 +673,7 @@ public final class PortableShulker {
         expectedBox = cursor = null;
         stages = List.of();
         pending = null;
+        sentTail.clear();
         bound = null;
         move = null;
         stopping = closing = null;
@@ -549,7 +690,6 @@ public final class PortableShulker {
     private int stageMenuSlot(int slot) { return bound.playerSlots()[slot]; }
     private ItemStack stack(int count) { return TransferInventory.stack(task().item, count); }
     private static int nextState(int state) { return (state + 1) & ClickConfirmation.STATE_MASK; }
-    private static int inventoryMenuSlot(int index) { return index < 9 ? 36 + index : index; }
     private static boolean same(ItemStack a, ItemStack b) { return StackEquivalence.matches(a, b); }
     private static boolean canOperate(LocalPlayer player) {
         return player.isAlive() && !player.isSpectator() && !player.getAbilities().instabuild;
@@ -559,21 +699,4 @@ public final class PortableShulker {
                 && block.getBlock() instanceof ShulkerBoxBlock;
     }
 
-    private static final class QuickApi {
-        // Only the ordinary QuickShulker entry point; never construct a custom payload.
-        private static final String PACKET = "net.kyrptonaught.quickshulker.network.OpenShulkerPacket";
-        private static final Method OPEN = find();
-        private static final Identifier CHANNEL = Identifier.fromNamespaceAndPath("quickshulker", "open_shulker_packet");
-        static boolean available() { return OPEN != null && ClientPlayNetworking.canSend(CHANNEL); }
-        static void open(int menuSlot) throws ReflectiveOperationException { OPEN.invoke(null, menuSlot); }
-        private static Method find() {
-            try {
-                var method = Class.forName(PACKET, false, PortableShulker.class.getClassLoader())
-                        .getMethod("sendOpenPacket", int.class);
-                return Modifier.isStatic(method.getModifiers()) && method.getReturnType() == void.class ? method : null;
-            } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-                return null;
-            }
-        }
-    }
 }
