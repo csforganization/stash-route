@@ -5,7 +5,7 @@
 ## 候选产物
 
 - 客户端 JAR：`build/libs/stashroute-0.6.6.jar`，656549 字节，SHA-256 `c2796de3c1aaa88309c078a801c4548a991adedbeb9c77f8022f30e80bfb4d85`。
-- GitHub 源码包：`build/distributions/stashroute-0.6.6-project.zip`，5519567 字节，SHA-256 `d96e02b75ad8340ab18291ec5b647face32d431f6878661f6dc668b7755606ee`。
+- GitHub 源码包：`build/distributions/stashroute-0.6.6-project.zip`（从发布提交的 `sourceZip` 构建）。
 - Modrinth、CurseForge 只上传 `stashroute-0.6.6.jar`；不要上传 `-sources.jar`。
 
 ## 验证与边界
