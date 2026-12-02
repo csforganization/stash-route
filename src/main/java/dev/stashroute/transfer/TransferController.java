@@ -97,6 +97,8 @@ public final class TransferController {
         TARGET_CHANGED("The cached container is no longer at its recorded position"),
         UNSUPPORTED_MODE("Unavailable in creative, spectator, or while dead"),
         NETWORK_ERROR("Could not send the normal interaction"),
+        QUICK_SHULKER_REQUIRED("Install Quick Shulker to use preparation"),
+        QUICK_SHULKER_UNSUPPORTED("Quick Shulker portable opening is not available on this connection"),
         PORTABLE_RECONNECT("The previous portable menu could not be verified; reconnect before trying again"),
         OPEN_FENCE("Previous interaction is still unconfirmed"),
         INVENTORY_SLOT_LOCKED("The inventory slot is locked by Inventory Profiles Next"),

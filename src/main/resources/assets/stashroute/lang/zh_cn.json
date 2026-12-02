@@ -4,6 +4,8 @@
   "stashroute.scan.failure": "[StashRoute] 容器 (%s, %s, %s)：%s",
   "stashroute.scan.result": "缓存扫描：成功 %s，失败 %s，未完成 %s · %s",
   "stashroute.reason.portable_reconnect": "上一次便携潜影盒开盒未能确认。请检查背包和光标，重新连接服务器再试。",
+  "stashroute.reason.quick_shulker_required": "请安装快捷潜影盒（Quick Shulker）以使用备货。",
+  "stashroute.reason.quick_shulker_unsupported": "备货需要兼容版本的快捷潜影盒（Quick Shulker）和支持便携开盒的服务器。",
   "stashroute.pack.unsupported": "当前连接未提供可用的 Quick Shulker 开盒功能。",
   "stashroute.reason.open_fence": "上一次交互尚未确认；请正常右键打开并关上一只容器后重试。",
   "stashroute.reason.scan_partial": "部分容器未能扫描",

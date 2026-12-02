@@ -69,8 +69,16 @@ public final class ProjectionPreparation {
         this.openFence = openFence;
     }
 
+    public Reason startDependency() {
+        if (!PortableShulker.installed()) return Reason.QUICK_SHULKER_REQUIRED;
+        if (portable.needsReconnect() || craftMenu.needsReconnect()) return Reason.PORTABLE_RECONNECT;
+        return portable.available() ? Reason.NONE : Reason.QUICK_SHULKER_UNSUPPORTED;
+    }
+
     /** Returns NONE on acceptance; no interaction is sent until the tick after the panel is closed. */
     public Reason start(ProjectionRequest job) {
+        var unavailable = startDependency();
+        if (unavailable != Reason.NONE) return unavailable;
         var p = client.player;
         var at = scope.get();
         if (active() || warehouse.status().active() || portable.active() || craftMenu.active() || at == null
@@ -80,8 +88,6 @@ public final class ProjectionPreparation {
         if (p.isShiftKeyDown()) return Reason.RELEASE_SNEAK;
         if (p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()) return Reason.INTERFERENCE;
         if (!p.getMainHandItem().isEmpty() || !p.getOffhandItem().isEmpty()) return Reason.SCAN_EMPTY_HANDS;
-        if (portable.needsReconnect() || craftMenu.needsReconnect()) return Reason.PORTABLE_RECONNECT;
-        if (!portable.available()) return Reason.OPEN_FAILED;
         var inv = new PreparationInventory(p, InventoryProfilesSlots.locked());
         if (inv.work(-1).size() < 2) return Reason.INVENTORY_FULL;
         int craftingTable = job.craft() ? inv.tableSlot() : -1;

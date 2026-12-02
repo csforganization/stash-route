@@ -53,6 +53,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -212,7 +213,9 @@ public final class StashRouteClient implements ClientModInitializer {
 
     private void inventoryButtons(InventoryScreen inventory, int w, int h) {
         var open = Button.builder(text("stashroute.open"), b -> openWarehouse(inventory)).build();
+        boolean prepareInstalled = PortableShulker.installed();
         var prepare = Button.builder(text("stashroute.prepare.open"), b -> openPreparation(inventory)).build();
+        if (!prepareInstalled) prepare.setTooltip(Tooltip.create(reasonText(TransferController.Reason.QUICK_SHULKER_REQUIRED)));
         Runnable update = () -> {
             var recipes = (RecipeScreenLayoutAccessor) (Object) inventory;
             var panel = (ContainerScreenLayoutAccessor) inventory;
@@ -221,7 +224,8 @@ public final class StashRouteClient implements ClientModInitializer {
             place(prepare, row.prepare());
             open.visible = prepare.visible = !active() && (!recipes.stashroute$recipeBookCoversPanel()
                     || !recipes.stashroute$recipeBook().isVisible());
-            open.active = prepare.active = open.visible && inventory.getMenu().getCarried().isEmpty();
+            open.active = open.visible && inventory.getMenu().getCarried().isEmpty();
+            prepare.active = open.active && prepareInstalled;
         };
         update.run();
         Screens.getWidgets(inventory).add(open);
@@ -349,6 +353,7 @@ public final class StashRouteClient implements ClientModInitializer {
     }
 
     private void openPreparation(InventoryScreen parent) {
+        if (!PortableShulker.installed()) return;
         session.sync();
         var bucket = session.bucket;
         var level = client.level;
@@ -391,7 +396,8 @@ public final class StashRouteClient implements ClientModInitializer {
 
     private Component preparationUnavailable(WarehouseStore.Bucket bucket, ProjectionRequest draft) {
         if (session.bucket != bucket) return text("stashroute.reason.scope_changed");
-        if (!portable.available() || craftMenu.needsReconnect()) return portableUnavailable();
+        var dependency = preparation.startDependency();
+        if (dependency != TransferController.Reason.NONE) return reasonText(dependency);
         var warehouse = preparationWarehouse(bucket, draft.warehouseId());
         if (!warehouse.active()) {
             if (draft.warehouseId().isEmpty()) return text("stashroute.panel.pick_first");
@@ -434,7 +440,11 @@ public final class StashRouteClient implements ClientModInitializer {
             return null;
         }
         clearStarted();
-        return text("stashroute.reason." + refused.name().toLowerCase(Locale.ROOT));
+        return reasonText(refused);
+    }
+
+    private static Component reasonText(TransferController.Reason reason) {
+        return text("stashroute.reason." + reason.name().toLowerCase(Locale.ROOT));
     }
 
     private boolean readyToStart() {

@@ -4,6 +4,8 @@
   "stashroute.scan.failure": "[StashRoute] Container (%s, %s, %s): %s",
   "stashroute.scan.result": "Cache scan: %s scanned, %s failed, %s unfinished · %s",
   "stashroute.reason.portable_reconnect": "The last portable shulker open was not confirmed. Check your inventory and cursor, then reconnect.",
+  "stashroute.reason.quick_shulker_required": "Install Quick Shulker to use preparation.",
+  "stashroute.reason.quick_shulker_unsupported": "Preparation requires a compatible Quick Shulker version and a server that supports portable opening.",
   "stashroute.pack.unsupported": "Quick Shulker portable opening is not available on this connection.",
   "stashroute.reason.open_fence": "Previous interaction is still unconfirmed. Open and close a container normally before retrying.",
   "stashroute.reason.scan_partial": "Some containers could not be scanned",
