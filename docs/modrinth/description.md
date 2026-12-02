@@ -46,7 +46,7 @@ StashRoute is a **client-side warehouse manager** for Minecraft Java Edition **2
 
 1. Install a **26.2 Fabric** instance with Java 25, Fabric Loader and Fabric API.
 2. Put `baritone-api-fabric-1.19.0.jar` in your `mods` folder.
-3. Put `stashroute-0.6.5.jar` in `mods`. Do **not** install the `-sources.jar`.
+3. Put `stashroute-0.6.6.jar` in `mods`. Do **not** install the `-sources.jar`.
 4. Optional: add Xaero's World Map / Minimap / XaeroPlus and Quick Shulker for the integrations listed above.
 5. Launch. Before upgrading, disable the old StashRoute jar and back up `config/stashroute/`; the new version reads old settings and caches, but old versions do not understand rules written by newer ones.
 

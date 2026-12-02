@@ -1,6 +1,6 @@
-# StashRoute — CurseForge 发布清单（0.6.5）
+# StashRoute — CurseForge 发布清单（0.6.6）
 
-上传需要用你自己的 CurseForge 账号完成。第 0 节是 2026-12-01 01:05 用项目 ID 实查的状态（0.6.5 准备阶段未重新核对线上页面）；第 2 节起的字段与校验值对应本轮 0.6.5 产物。
+上传需要用你自己的 CurseForge 账号完成。第 0 节是 2026-12-01 01:05 用项目 ID 实查的状态（0.6.6 准备阶段未重新核对线上页面）；第 2 节起的字段与校验值对应本轮 0.6.6 产物。
 
 ## 0. 现状
 
@@ -36,24 +36,24 @@
 
 许可证为空不会阻止上传文件，但页面会显示成未授权状态，别人无法判断能不能整合进整合包。
 
-## 2. 上传 0.6.5
+## 2. 上传 0.6.6
 
 项目页 → **Files** → **Upload File**。
 
 | 字段 | 填写值 |
 | --- | --- |
-| File | `build/libs/stashroute-0.6.5.jar` |
-| Display name | `StashRoute 0.6.5` |
+| File | `build/libs/stashroute-0.6.6.jar` |
+| Display name | `StashRoute 0.6.6` |
 | Release type | **Release** |
 | Game version | 勾选 **26.2**（若列表没有，先在项目的 Game Versions 里启用 26.2） |
 | Mod loader | **Fabric** |
-| Changelog | 粘贴 `changelog-0.6.5.md` 全文 |
+| Changelog | 粘贴 `changelog-0.6.6.md` 全文 |
 
 上传前核对文件：
 
-- SHA-256 `6ae4cf71646f8108b059de13cc0da6223a34c99ecc88d4962ac2e1fddd76ad2c`
-- 大小 `650108` 字节
-- 内含 `fabric.mod.json` 的 `"version": "0.6.5"`，字节码 Java 25
+- SHA-256 `c2796de3c1aaa88309c078a801c4548a991adedbeb9c77f8022f30e80bfb4d85`
+- 大小 `656549` 字节
+- 内含 `fabric.mod.json` 的 `"version": "0.6.6"`，字节码 Java 25
 
 图库可继续使用现有横幅。**不要**上传 `-sources.jar`。
 
@@ -71,7 +71,7 @@ StashRoute 的 `fabric.mod.json` 把 Baritone 写成硬依赖，缺了 Fabric �
 ## 4. 发布后自检
 
 1. 无痕窗口打开项目页：简介、4 张截图、分类、许可证都在。
-2. 文件区能看到 `StashRoute 0.6.5`，标签为 **26.2 / Fabric / Release**，下载后 SHA-256 与第 2 节一致。
+2. 文件区能看到 `StashRoute 0.6.6`，标签为 **26.2 / Fabric / Release**，下载后 SHA-256 与第 2 节一致。
 3. 用 CurseForge App 或第三方启动器搜索 `StashRoute`，确认能搜到、能安装。
 4. 把 File ID 回填进 `metadata.json` 的 `release.fileId`，以后版本可以走 API 自动化（Token 只放在你自己的环境变量里）。
-5. 与 GitHub Release v0.6.5、Modrinth 的版本号保持一致，以 `gradle.properties` 的 `version` 为准。
+5. 与 GitHub Release v0.6.6、Modrinth 的版本号保持一致，以 `gradle.properties` 的 `version` 为准。

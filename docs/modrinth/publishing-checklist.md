@@ -1,14 +1,14 @@
-# StashRoute — Modrinth 发布清单（0.6.5）
+# StashRoute — Modrinth 发布清单（0.6.6）
 
-上传需要用你自己的 Modrinth 账号完成。第 0 节是 2026-12-01 01:05 的实际状态（0.6.5 准备阶段未重新核对线上页面）；1.2 节之后的校验值对应本轮 0.6.5 产物。
+上传需要用你自己的 Modrinth 账号完成。0.6.6 发布准备阶段于 2026-12-03 检查：匿名公开 API 返回 HTTP 404；维护者此前记录项目仍在审核。第 1.2 节后的文件校验值对应本轮 0.6.6 候选产物。
 
 ## 0. 现状
 
 - Project ID：`U8I9wFLG`
-- 0.5.2 版本 ID：`m1Wg1UVR`（历史记录；0.6.5 上传后才有新 ID，需回填 `metadata.json`）
+- 0.5.2 版本 ID：`m1Wg1UVR`（历史记录；0.6.6 上传后才有新 ID，需回填 `metadata.json`）
 - 状态：**审核中**（维护者确认）
 
-审核期间 Modrinth 的公开 API 对未通过的项目一律返回 404，搜索也搜不到，所以现在无法从外部核对任何字段——这不是 ID 写错，也不用重传。若项目已过审，下面 1.1 节直接可用。
+匿名 API 目前返回 404；此前维护者确认项目仍在审核。等待页面公开后再执行下方发布字段核对。
 
 ## 1. 通过审核后核对
 
@@ -16,24 +16,24 @@
 
 先确认页面能打开：<https://modrinth.com/mod/stashroute>。项目未过审前这段会 404，属预期。
 
-### 1.2 上传 0.6.5
+### 1.2 上传 0.6.6
 
 项目页 → **Versions** → **Create version**，然后按下表填写。
 
 | 字段 | 值 |
 | --- | --- |
-| Version name / number | `StashRoute 0.6.5` / `0.6.5` |
+| Version name / number | `StashRoute 0.6.6` / `0.6.6` |
 | Channel | Release |
 | Loaders / Game versions | 只勾 Fabric / 只勾 26.2 |
-| Changelog | `changelog-0.6.5.md` 全文 |
-| File | `build/libs/stashroute-0.6.5.jar`（不要传 `-sources.jar`） |
+| Changelog | `changelog-0.6.6.md` 全文 |
+| File | `build/libs/stashroute-0.6.6.jar`（不要传 `-sources.jar`） |
 | Dependencies | 必选 `P7dR8mSH`（Fabric API）；可选 `NcUtCpym`、`1bokaNcj`、`EnPUzSTg` |
 
-文件校验：大小 `650108` 字节，SHA-1 `336bd002e3e220a7bbb82065ffb8cef0cdbe99e9`，SHA-256 `6ae4cf71646f8108b059de13cc0da6223a34c99ecc88d4962ac2e1fddd76ad2c`，`fabric.mod.json` 内版本 `0.6.5`、字节码 Java 25。
+文件校验：大小 `656549` 字节，SHA-1 `82552ac8e3efb2edaf95e14c86dfe853dabe941e`，SHA-256 `c2796de3c1aaa88309c078a801c4548a991adedbeb9c77f8022f30e80bfb4d85`，`fabric.mod.json` 内版本 `0.6.6`、字节码 Java 25。
 
 ### 1.3 上传后自查脚本
 
-把版本号写死成 0.6.5，直接按版本号取，避免依赖旧的版本 ID：
+把版本号写死成 0.6.6，直接按版本号取，避免依赖旧的版本 ID：
 
 ```sh
 python3 - <<'PY'
@@ -43,7 +43,7 @@ def get(u):
     return json.load(urllib.request.urlopen(r, timeout=20))
 p = get('https://api.modrinth.com/v2/project/U8I9wFLG')
 vers = get('https://api.modrinth.com/v2/project/U8I9wFLG/version')
-v = next(x for x in vers if x['version_number'] == '0.6.5')
+v = next(x for x in vers if x['version_number'] == '0.6.6')
 print('slug      :', p['slug'])
 print('summary   :', p['summary'], f"({len(p['summary'])} chars)")
 print('categories:', p['categories'])
@@ -54,7 +54,7 @@ print('deps      :', [(d.get('project_id'), d['dependency_type']) for d in v['de
 for f in v['files']:
     print('file      :', f['filename'], f['size'])
     print('            sha1  =', f['hashes']['sha1'])
-    print('            want  = 336bd002e3e220a7bbb82065ffb8cef0cdbe99e9 (650108 bytes)')
+    print('            want  = 82552ac8e3efb2edaf95e14c86dfe853dabe941e (656549 bytes)')
 PY
 ```
 
@@ -67,11 +67,11 @@ PY
 | categories | `storage`、`management`、`utility`（界面限制数量时至少 `storage` + `management`） |
 | side | `client=required`、`server=unsupported` |
 | license | `mit` |
-| version | `0.6.5`、`release`、`["fabric"]`、`["26.2"]` |
+| version | `0.6.6`、`release`、`["fabric"]`、`["26.2"]` |
 | deps | 必须有 `P7dR8mSH`（Fabric API，required）；可选 `NcUtCpym`、`1bokaNcj`、`EnPUzSTg` |
-| file | 只有 `stashroute-0.6.5.jar`，大小与本地一致 |
+| file | 只有 `stashroute-0.6.6.jar`，大小与本地一致 |
 
-下载后自行比对 SHA-256：`sha256sum stashroute-0.6.5.jar`，应为 `6ae4cf71646f8108b059de13cc0da6223a34c99ecc88d4962ac2e1fddd76ad2c`。
+下载后自行比对 SHA-256：`sha256sum stashroute-0.6.6.jar`，应为 `c2796de3c1aaa88309c078a801c4548a991adedbeb9c77f8022f30e80bfb4d85`。
 
 ## 2. 项目级字段（首版已填，升版通常不动）
 
@@ -106,7 +106,7 @@ PY
 
 ## 5. 收尾
 
-1. 上传后跑 1.3 节的脚本，逐项对照。
-2. 用 Modrinth App 或 Prism 装一次：应只拉 `stashroute-0.6.5.jar`；缺 Baritone 时启动报依赖错误是预期行为。
+1. 0.6.6 未上传时匿名 API 查询不到版本是预期情况；先确认项目过审并公开，再运行以下脚本。，逐项对照。
+2. 用 Modrinth App 或 Prism 装一次：应只拉 `stashroute-0.6.6.jar`；缺 Baritone 时启动报依赖错误是预期行为。
 3. 把新版本 ID 回填 `metadata.json` 的 `release.versionId`，`verification.publicApiVisible` 改成 `true`，填上实际核对时间。
-4. 与 GitHub Release v0.6.5、CurseForge 的版本号保持一致，以 `gradle.properties` 的 `version` 为准。
+4. 与 GitHub Release v0.6.6、CurseForge 的版本号保持一致，以 `gradle.properties` 的 `version` 为准。

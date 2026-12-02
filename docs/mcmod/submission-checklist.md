@@ -6,7 +6,7 @@ MC百科（mcmod.cn）不是发布平台，是**人工审核的 wiki 收录站**
 
 百科的条目要有可验证的公开来源，审核员会点开相关链接核对。GitHub Release 本身就算有效来源，但审核员通常更习惯点 CurseForge / Modrinth 页面：
 
-- 提交前确认 [GitHub Releases](https://github.com/csforganization/stash-route/releases) 有可下载的 0.6.5 文件。
+- 提交前确认 [GitHub Releases](https://github.com/csforganization/stash-route/releases) 有可下载的 0.6.6 文件。
 - 提交时核对 CurseForge（1842539）和 Modrinth（U8I9wFLG）外链是否公开可访问。2026-12-01 的历史状态见两平台的发布清单。
 
 ## 1. 提交入口
@@ -55,4 +55,4 @@ Baritone 是硬依赖，前置关系务必填；填错或漏填，玩家照着�
 
 1. 打开条目页，核对：前置关系、支持版本、运行环境、协议、三个外链都能点开。
 2. 把条目 URL 和 class id 回填到 `metadata.json`。
-3. 以后每次版本更新，记得同步百科的"支持的 MC 版本"和正文里的版本号（本次材料为 0.6.5）。
+3. 以后每次版本更新，记得同步百科的"支持的 MC 版本"和正文里的版本号（本次材料为 0.6.6）。
