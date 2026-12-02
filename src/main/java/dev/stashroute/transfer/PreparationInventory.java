@@ -105,9 +105,44 @@ final class PreparationInventory {
         return new Load(List.copyOf(orders), List.copyOf(slots), Map.copyOf(after));
     }
 
-    boolean fit(CraftPlan.Plan plan, Load load, int box) {
+    boolean fit(CraftPlan.Plan plan, Load load, int box, boolean fast) {
+        var slots = work(box);
         var simulated = new ArrayList<ItemStack>();
-        for (int slot : work(box)) simulated.add(load.after().getOrDefault(slot, expected[slot]).copy());
+        for (int slot : slots) simulated.add(load.after().getOrDefault(slot, expected[slot]).copy());
+        if (fitsIndividually(plan, simulated)) return true;
+        if (!fast) return false;
+        var menu = new ItemStack[46];
+        java.util.Arrays.fill(menu, ItemStack.EMPTY);
+        for (int slot = 0; slot < expected.length; slot++) {
+            menu[craftingMenuSlot(slot)] = load.after().getOrDefault(slot, expected[slot]);
+        }
+        return fitsBatches(plan, menu, slots.stream().mapToInt(PreparationInventory::craftingMenuSlot).toArray());
+    }
+
+    private static int craftingMenuSlot(int slot) { return slot < 9 ? slot + 37 : slot + 1; }
+
+    /** Forecast tight layouts with the same vanilla seed and merge planner used by the live bench. */
+    static boolean fitsBatches(CraftPlan.Plan plan, ItemStack[] emptyMenu, int[] work) {
+        var menu = emptyMenu.clone();
+        long actions = 0;
+        for (var step : plan.steps()) {
+            if (step.state() != CraftPlan.State.READY) continue;
+            if (step.runs() <= 0 || step.runs() > 192 - actions) return false;
+            actions += step.runs();
+            var inputs = step.inputs();
+            var output = step.output();
+            for (int left = (int) step.runs(); left > 0;) {
+                var batch = CraftBatch.plan(menu, 10, work, inputs, output, left, input -> Math.min(64, input.item().getMaxStackSize()),
+                        slot -> Math.min(64, menu[slot].getMaxStackSize()), slot -> Math.min(64, output.getMaxStackSize()));
+                if (batch == null) return false;
+                batch.forecastInventory(menu, 10, output);
+                left -= batch.repetitions();
+            }
+        }
+        return actions > 0;
+    }
+
+    private static boolean fitsIndividually(CraftPlan.Plan plan, List<ItemStack> simulated) {
         long actions = 0;
         for (var step : plan.steps()) {
             if (step.state() != CraftPlan.State.READY) continue;

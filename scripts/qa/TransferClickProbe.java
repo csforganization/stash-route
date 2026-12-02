@@ -7,7 +7,10 @@ import net.minecraft.world.inventory.ContainerInput;
 public final class TransferClickProbe {
     record Counts(int pickup, int quickMove, int other) {}
     private static boolean armed;
-    private static int pickup, quickMove, other, craftingResultQuickMoves;
+    private static int pickup, quickMove, other, craftingResultQuickMoves, craftingResultPickups;
+    private static final java.util.Set<Integer> craftingMenus = new java.util.HashSet<>();
+    private static long firstCraft, lastCraft;
+    private static int craftingClicks;
     private static long first, last;
     private static final java.util.Map<Integer, Sample> samples = new java.util.HashMap<>();
     record Sample(boolean portable, int count, long first, long last) {
@@ -16,9 +19,10 @@ public final class TransferClickProbe {
     private TransferClickProbe() {}
 
     static void begin() {
-        pickup = quickMove = other = craftingResultQuickMoves = 0;
-        first = last = 0;
+        pickup = quickMove = other = craftingResultQuickMoves = craftingResultPickups = craftingClicks = 0;
+        first = last = firstCraft = lastCraft = 0;
         samples.clear();
+        craftingMenus.clear();
         armed = true;
     }
     static Sample largest(boolean portable) {
@@ -39,11 +43,23 @@ public final class TransferClickProbe {
         return new Counts(pickup, quickMove, other);
     }
     static int craftingResultQuickMoves() { return craftingResultQuickMoves; }
+    static int craftingResultPickups() { return craftingResultPickups; }
+    static int craftingMenus() { return craftingMenus.size(); }
+    static int craftingClicks() { return craftingClicks; }
+    static long craftingSpanMs() { return (lastCraft - firstCraft) / 1_000_000; }
+    static long portableMenus() { return samples.values().stream().filter(Sample::portable).count(); }
+
     public static void sent(ServerboundContainerClickPacket packet, boolean crafting, boolean portable) {
         if (!armed || packet.containerId() <= 0) return;
-        if (crafting && packet.slotNum() == 0 && packet.containerInput() == ContainerInput.QUICK_MOVE) craftingResultQuickMoves++;
         last = System.nanoTime();
-        if (!crafting) {
+        if (crafting) {
+            craftingClicks++;
+            if (firstCraft == 0) firstCraft = last;
+            lastCraft = last;
+            craftingMenus.add(packet.containerId());
+            if (packet.slotNum() == 0 && packet.containerInput() == ContainerInput.QUICK_MOVE) craftingResultQuickMoves++;
+            if (packet.slotNum() == 0 && packet.containerInput() == ContainerInput.PICKUP) craftingResultPickups++;
+        } else {
             var sample = samples.get(packet.containerId());
             samples.put(packet.containerId(), sample == null ? new Sample(portable, 1, last, last)
                     : new Sample(portable, sample.count() + 1, sample.first(), last));

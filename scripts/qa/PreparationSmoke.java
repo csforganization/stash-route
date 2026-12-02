@@ -43,6 +43,8 @@ final class PreparationSmoke {
     private static final String SINGLE = "stashroute.prepare.single", CRAFT = "stashroute.prepare.craft";
     private static final BlockPos HUD_START = new BlockPos(0, -59, 12);
     private static final int PERSONAL_SLOT = 27, TABLE_SLOT = 8;
+    private static final int BULK_PLANKS = 300;
+    private static final String BULK_CRAFT = "craft throughput";
     private static final Map<Item, Long> DIRECT = Map.of(Items.BRICKS, 2L, Items.QUARTZ_BLOCK, 2L);
     private static final Map<Item, Long> FENCES = Map.of(Items.OAK_FENCE, 6L);
     private static final Block[] DIRECT_BLOCKS = {Blocks.BRICKS, Blocks.BRICKS, Blocks.QUARTZ_BLOCK, Blocks.QUARTZ_BLOCK};
@@ -141,6 +143,23 @@ final class PreparationSmoke {
                 new ItemStack(Items.OAK_PLANKS, 30)), new ItemStack(Items.OAK_PLANKS, 2)), List.of(personal(), table()), 10);
         signal("craft-batch-verified");
         System.out.println("STASHROUTE_QA_CRAFT_BATCH_SERVER_PASS runs=8 produced=32 returned=30 excess=2 cursor=empty");
+
+        var bulkWood = List.of(new ItemStack(Items.SHULKER_BOX), new ItemStack(Items.OAK_LOG, 64),
+                new ItemStack(Items.OAK_LOG, 11));
+        fixture(server, guest, true, bulkWood);
+        server.runOnServer(s -> {
+            var p = s.getPlayerList().getPlayerByName(guest);
+            p.getInventory().setItem(TABLE_SLOT, ItemStack.EMPTY);
+            p.getInventory().setItem(10, table());
+            p.inventoryMenu.broadcastChanges();
+        });
+        signal("craft-bulk-ready");
+        await(ctx, "craft-bulk-done");
+        assertServer(server, guest, "75 recipes with an empty protected hotbar slot", List.of(packed(Items.SHULKER_BOX,
+                new ItemStack(Items.OAK_PLANKS, 64), new ItemStack(Items.OAK_PLANKS, 64), new ItemStack(Items.OAK_PLANKS, 64),
+                new ItemStack(Items.OAK_PLANKS, 64), new ItemStack(Items.OAK_PLANKS, 44))), List.of(personal(), table()), 10);
+        signal("craft-bulk-verified");
+        System.out.println("STASHROUTE_QA_CRAFT_BULK_SERVER_PASS runs=75 packed=300 protectedSlot=empty cursor=empty");
 
         fixture(server, guest, false, directStock(1));
         signal("return-ready");
@@ -251,6 +270,30 @@ final class PreparationSmoke {
         await(ctx, "craft-batch-verified");
         System.out.println("STASHROUTE_QA_CRAFT_BATCH_CLIENT_PASS runs=8 resultQuickMoves=" + resultClicks);
 
+        await(ctx, "craft-bulk-ready");
+        refreshStock(ctx, List.of(new ItemStack(Items.SHULKER_BOX), new ItemStack(Items.OAK_LOG, 64),
+                new ItemStack(Items.OAK_LOG, 11)), true);
+        var bulk = Map.of(Items.OAK_PLANKS, (long) BULK_PLANKS);
+        ctx.runOnClient(mc -> TransferClickProbe.begin());
+        assertResult(run(ctx, BULK_CRAFT, repeated(Blocks.OAK_PLANKS, BULK_PLANKS), bulk, false, true, false),
+                "COMPLETE", "COMPLETED", bulk, Map.of(), Map.of());
+        var metrics = ctx.computeOnClient(mc -> {
+            TransferClickProbe.end();
+            check(mc.player.getInventory().getSelectedSlot() == TABLE_SLOT && mc.player.getMainHandItem().isEmpty(),
+                    "bulk fixture must leave the highest-priority hotbar slot protected and empty");
+            int quickMoves = TransferClickProbe.craftingResultQuickMoves();
+            int pickups = TransferClickProbe.craftingResultPickups();
+            check(quickMoves == 5 && pickups == 5 && TransferClickProbe.craftingMenus() == 1,
+                    "75 runs must take five seeded result batches on one workbench: " + quickMoves + "/" + pickups);
+            check(TransferClickProbe.portableMenus() == 1, "all 300 planks must enter the box in one menu");
+            return "runs=75 quickMoves=" + quickMoves + " pickups=" + pickups
+                    + " workbenchClicks=" + TransferClickProbe.craftingClicks() + " workbenchSpanMs=" + TransferClickProbe.craftingSpanMs()
+                    + " workbenchMenus=1 boxMenus=1";
+        });
+        signal("craft-bulk-done");
+        await(ctx, "craft-bulk-verified");
+        System.out.println("STASHROUTE_QA_CRAFT_BULK_CLIENT_PASS " + metrics);
+
         await(ctx, "return-ready");
         refreshStock(ctx, directStock(1), false);
         setStackLimitRule(ctx);
@@ -301,27 +344,33 @@ final class PreparationSmoke {
         assertMods(false, true);
         await(ctx, "absent-ready");
         VanillaSmoke.closeToWorld(ctx);
-        PreparationFileFixture.writePlan(ctx, "QA without optional mods", Blocks.BRICKS);
-        openPreparation(ctx);
-        assertDefaultDraft(ctx);
-        importFile(ctx, PreparationFileFixture.PLAN, false);
-        findCatalogItem(ctx, Items.IRON_INGOT, "minecraft:iron_ingot");
-        VanillaSmoke.clickButtonMatching(ctx, b -> catalogItem(b, Items.IRON_INGOT), "Iron Ingot catalog item");
-        editAmount(ctx, 1, 3);
+        ctx.getInput().pressKey(opts -> opts.keyInventory);
+        ctx.waitForScreen(InventoryScreen.class);
+        double[] lockedButton = ctx.computeOnClient(mc -> {
+            var button = mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                    .filter(b -> VanillaSmoke.labelIs(b, "stashroute.prepare.open")).findFirst().orElseThrow();
+            check(button.visible && !button.active, "preparation entry must be visible but disabled without Quick Shulker");
+            try {
+                var holderField = net.minecraft.client.gui.components.AbstractWidget.class.getDeclaredField("tooltip");
+                holderField.setAccessible(true);
+                var tooltip = call(holderField.get(button), "get");
+                check(tooltip != null && keyIs((Component) field(tooltip, "message"), "stashroute.reason.quick_shulker_required"),
+                        "disabled preparation entry must explain its missing dependency");
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError("could not read the preparation button tooltip", e);
+            }
+            return new double[] {button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0};
+        });
+        VanillaSmoke.clickGui(ctx, lockedButton);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof InventoryScreen), "disabled entry opened preparation");
         VanillaSmoke.closeToWorld(ctx);
-        openPreparation(ctx);
-        assertDraft(ctx, "QA without optional mods", Map.of(Items.BRICKS, 1L, Items.IRON_INGOT, 3L));
-        ctx.runOnClient(mc -> check(VanillaSmoke.findButton(mc, b -> VanillaSmoke.labelIs(b, "stashroute.prepare.start")) == null,
-                "Start must stay disabled without portable menus, even when the draft can be imported and edited"));
-        VanillaSmoke.closeToWorld(ctx);
-        assertSavedHud(ctx, "QA without optional mods", Map.of(Items.BRICKS, 1L, Items.IRON_INGOT, 3L), Map.of(Items.BRICKS, 1L));
         check(Integer.toString(42 - moved).equals(VanillaSmoke.selectStockMaximum(ctx)),
                 "ordinary warehouse UI no longer works without preparation mods");
         VanillaSmoke.closeToWorld(ctx);
         signal("absent-done");
         await(ctx, "absent-verified");
         assertBoundHud(ctx, moved);
-        System.out.println("STASHROUTE_QA_PREPARATION_ABSENT_CLIENT_PASS startDisabled=true draftEditable=true nativeImport=true normalStock=" + (42 - moved));
+        System.out.println("STASHROUTE_QA_PREPARATION_ABSENT_CLIENT_PASS entryDisabled=true missingDependencyTooltip=true normalStock=" + (42 - moved));
     }
 
     private static void assertBoundHud(ClientGameTestContext ctx, int moved) throws IOException {
@@ -335,18 +384,8 @@ final class PreparationSmoke {
         });
         VanillaSmoke.clickButton(ctx, "stashroute.region.save");
         VanillaSmoke.closeToWorld(ctx);
-        openPreparation(ctx);
-        selectDraftItem(ctx, Items.IRON_INGOT, 3);
-        editAmount(ctx, 3, 48);
-        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().startsWith("Warehouse:"), "warehouse binding");
-        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().equals(warehouse), warehouse);
-        ctx.waitFor(mc -> screenIs(mc, PREP), 80);
-        var id = ctx.computeOnClient(mc -> (String) call(draftRequest(mc), "warehouseId"));
-        check(!id.isEmpty(), "warehouse binding was not saved");
-        VanillaSmoke.closeToWorld(ctx);
-        openPreparation(ctx);
-        check(ctx.computeOnClient(mc -> id.equals(call(draftRequest(mc), "warehouseId"))), "reopening lost warehouse binding");
-        VanillaSmoke.closeToWorld(ctx);
+        // Simulate a saved list from a previous installation with the required mod.
+        ctx.runOnClient(mc -> saveHudFixture(warehouse, true));
         awaitBound(ctx, warehouse, 6, moved, 42L - moved);
         saveScreenshot(ctx, "stashroute-062-bound-materials-grid");
         signal("bound-hud-ready");
@@ -373,14 +412,33 @@ final class PreparationSmoke {
         VanillaSmoke.openStorage(ctx, VanillaSmoke.RIGHT, 6, 3);
         VanillaSmoke.closeToWorld(ctx);
         awaitBound(ctx, warehouse, 0, 0, 0);
-        openPreparation(ctx);
-        VanillaSmoke.clickButton(ctx, "stashroute.prepare.clear");
-        VanillaSmoke.clickButton(ctx, "stashroute.prepare.clear");
-        VanillaSmoke.closeToWorld(ctx);
+        ctx.runOnClient(mc -> saveHudFixture(warehouse, false));
         ctx.waitFor(mc -> idle(mc) && savedHud() == null, 80);
         signal("bound-hud-done");
         await(ctx, "bound-hud-verified");
         System.out.println("STASHROUTE_QA_BOUND_HUD_CLIENT_PASS noTask=true outsideBoundRegion=true missing=6->3->3->0 clearHides=true conservedMove=true");
+    }
+
+    private static void saveHudFixture(String warehouse, boolean populated) {
+        var client = clientController();
+        var session = field(client, "session");
+        var draft = call(session, "preparationDraft");
+        var region = ((List<?>) call(field(session, "bucket"), "regions")).stream()
+                .filter(r -> warehouse.equals(call(r, "name"))).findFirst().orElseThrow();
+        try {
+            var type = Class.forName("dev.stashroute.panel.ProjectionRequest");
+            var identity = Class.forName("dev.stashroute.panel.ItemIdentity").getMethod("of", ItemStack.class);
+            var iron = identity.invoke(null, new ItemStack(Items.IRON_INGOT));
+            var bricks = identity.invoke(null, new ItemStack(Items.BRICKS));
+            var request = type.getConstructor(String.class, Map.class, boolean.class, boolean.class, String.class)
+                    .newInstance("QA saved list", populated ? Map.of(iron, 48L, bricks, 1L) : Map.of(), false, false, call(region, "id"));
+            check(draft.getClass().getMethod("save", type).invoke(draft, request).equals(true), "could not seed test draft");
+            var owner = field(client, "preparation");
+            check(owner.getClass().getMethod("start", type).invoke(owner, request).toString().equals("QUICK_SHULKER_REQUIRED"),
+                    "direct preparation start bypassed the missing dependency gate");
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("could not seed a saved draft in the absence fixture", e);
+        }
     }
 
     private static void awaitBound(ClientGameTestContext ctx, String warehouse, long missing, long carried, long cached) {
@@ -483,7 +541,8 @@ final class PreparationSmoke {
                               boolean single, boolean craft, boolean reopenReport) throws IOException {
         String title = "QA " + name;
         PreparationFileFixture.writePlan(ctx, title, blocks);
-        ctx.getInput().pressKey(opts -> opts.keyHotbarSlots[0]);
+        int selected = BULK_CRAFT.equals(name) ? TABLE_SLOT : 0;
+        ctx.getInput().pressKey(opts -> opts.keyHotbarSlots[selected]);
         ctx.waitFor(mc -> idle(mc) && mc.player.getMainHandItem().isEmpty() && mc.player.getOffhandItem().isEmpty(), 80);
         Object previous = ctx.computeOnClient(mc -> lastReport());
         openPreparation(ctx);

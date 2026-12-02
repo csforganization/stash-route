@@ -217,6 +217,68 @@ class PortableCraftingTest {
     }
 
     @Test
+    void seedEnablesFullBatchWithSplitIngredientsButNeverWritesProtectedMatchingStack() {
+        var stock = craftingStock();
+        var log = new ItemStack(Items.OAK_LOG);
+        var output = new ItemStack(Items.OAK_PLANKS, 4);
+        stock[10] = log.copyWithCount(7);
+        stock[11] = log.copyWithCount(9);
+        stock[45] = ItemStack.EMPTY; // selected hotbar slot, excluded from work
+        var plan = CraftBatch.plan(stock, 10, new int[]{10, 11}, List.of(new Input(0, log)), output,
+                16, input -> 64, i -> 64, i -> 64);
+        assertEquals(16, plan.repetitions());
+        assertEquals(List.of(new PortableCrafting.Deposit(11, 4)), plan.seed());
+        assertEquals(List.of(11, 1, 10, 1), plan.fill().stream().map(PortableCrafting.Placement::slot).toList());
+        assertEquals(16, plan.fill().getLast().after().getCount());
+        assertTrue(plan.fill().getLast().carried().isEmpty());
+        stock[45] = output.copyWithCount(60);
+        assertNull(CraftBatch.plan(stock, 10, new int[]{10, 11}, List.of(new Input(0, log)), output,
+                16, input -> 64, i -> 64, i -> 64));
+    }
+
+    @Test
+    void seedMergesInReverseOrderBeforeAProtectedPartialStack() {
+        var stock = craftingStock();
+        var log = new ItemStack(Items.OAK_LOG);
+        var output = new ItemStack(Items.OAK_PLANKS, 4);
+        stock[10] = log.copyWithCount(16);
+        stock[11] = output.copyWithCount(60); // protected merge target
+        stock[12] = ItemStack.EMPTY;
+        stock[45] = ItemStack.EMPTY; // protected empty target
+        var plan = CraftBatch.plan(stock, 10, new int[]{10, 12}, List.of(new Input(0, log)), output,
+                16, input -> 64, i -> 64, i -> 64);
+        assertEquals(16, plan.repetitions());
+        assertEquals(List.of(new PortableCrafting.Deposit(12, 4)), plan.seed());
+        assertEquals(60, stock[11].getCount());
+    }
+
+    @Test
+    void gridSplitPlacesSixteenFromFullSourceInFourExactClicks() {
+        var ordinary = PickupPlanner.plan(64, 64, 0, 64, 16).orElseThrow();
+        var compact = CraftBatch.compactFill(ordinary, 64);
+        assertEquals(4, compact.steps().size());
+        assertEquals(new PickupPlanner.Counts(48, 16, 0), compact.steps().getLast().after());
+        assertEquals(List.of(1, 0, 1, 0), compact.steps().stream().map(PickupPlanner.Step::button).toList());
+        assertEquals(ordinary, CraftBatch.compactFill(ordinary, 16));
+    }
+
+    @Test
+    void preparationForecastFitsSixteenRunsWithOnlyOneWorkSlot() {
+        var stock = craftingStock();
+        var log = new ItemStack(Items.OAK_LOG);
+        var output = new ItemStack(Items.OAK_PLANKS, 4);
+        stock[10] = log.copyWithCount(16);
+        stock[45] = ItemStack.EMPTY;
+        var step = new CraftPlan.Step(output, 16, List.of(new Input(0, log)), CraftPlan.State.READY, List.of());
+        var plan = new CraftPlan.Plan(java.util.Map.of(), java.util.Map.of(), List.of(step), 64);
+        assertTrue(PreparationInventory.fitsBatches(plan, stock, new int[]{10}));
+        stock[10] = log.copyWithCount(17);
+        assertFalse(PreparationInventory.fitsBatches(plan, stock, new int[]{10}));
+        assertEquals(17, stock[10].getCount());
+        assertTrue(stock[45].isEmpty());
+    }
+
+    @Test
     void batchDeclinesIngredientsWithRemaindersAndUnsupportedOutputHooks() {
         var stock = craftingStock();
         stock[10] = new ItemStack(Items.HONEY_BOTTLE, 2);

@@ -1,5 +1,6 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.ProjectionRequest;
 import dev.stashroute.panel.TransferOrder;
@@ -54,7 +55,7 @@ public final class ProjectionPreparation {
     private Map<ItemIdentity, Long> surplusMissing;
     private List<TransferOrder> surplusOrders = List.of();
     private Reason surplusCause;
-    private boolean surplusUncertain;
+    private boolean surplusUncertain, gatherCraftOutput;
     private PreparationResult result;
     private int box, table, fenceTicks;
     private ItemIdentity emptyBox;
@@ -114,7 +115,7 @@ public final class ProjectionPreparation {
         surplusStored.clear();
         surplusOrders = List.of();
         surplusCause = Reason.NONE;
-        surplusUncertain = false;
+        surplusUncertain = gatherCraftOutput = false;
         terminal = null;
         surplusMissing = null;
         return Reason.NONE;
@@ -213,7 +214,25 @@ public final class ProjectionPreparation {
         }
         var contents = boxSlots(inventory.at(box));
         if (left.isEmpty()) { returnBox(); return; }
-        if (fill(left, contents)) return;
+        var allNeeded = new LinkedHashMap<ItemIdentity, Long>(left);
+        var held = inventory.counts(box);
+        var packing = fillTasks(left, contents);
+        if (!packing.isEmpty() && (!gatherCraftOutput || hasDirect(left, stock, Map.of()))) {
+            fill(packing);
+            return;
+        }
+        if (!packing.isEmpty()) {
+            // Reserve everything already staged before forecasting additional crafts for this box.
+            for (var task : packing) {
+                var item = task.item();
+                var key = ItemIdentity.of(item);
+                left.merge(key, -(long) task.amount(), Long::sum);
+                held.merge(key, -(long) task.amount(), Long::sum);
+                PackCapacity.reserve(item, contents, task.amount());
+            }
+            left.values().removeIf(n -> n == 0);
+            if (left.isEmpty()) { fill(packing); return; }
+        }
         var direct = new LinkedHashMap<ItemIdentity, Long>();
         var simulated = new ArrayList<>(contents);
         for (var entry : left.entrySet()) {
@@ -229,27 +248,28 @@ public final class ProjectionPreparation {
             var load = inventory.load(direct, box, true);
             if (!load.orders().isEmpty()) { load(load, Leg.TAKE_DIRECT); return; }
         }
-        var held = inventory.counts(box);
         // Finish all reachable existing projection stock before planning any craft. Another type
         // may require a new box (especially in single-item mode).
         if (hasDirect(left, stock, held)) {
-            if (inBox.isEmpty()) finishWithSurplus(Issue.STOPPED, Reason.INVENTORY_FULL);
+            if (!packing.isEmpty()) fill(packing);
+            else if (inBox.isEmpty()) finishWithSurplus(Issue.STOPPED, Reason.INVENTORY_FULL);
             else returnBox();
             return;
         }
         boolean craftSpaceFailure = false;
         if (request.craft()) {
-            var raw = unreserved(stock, left);
-            held = usableHeld(held, left);
+            var raw = unreserved(stock, allNeeded);
+            var materials = usableHeld(inventory.counts(box), allNeeded);
+            boolean fast = StashRouteConfig.get().fastCrafting();
             for (var entry : left.entrySet()) {
                 var key = entry.getKey();
                 long amount = Math.min(entry.getValue(), room(key, contents));
                 if (amount <= 0) continue;
-                for (long chunk = Math.min(64, amount); chunk > 0; chunk /= 2) {
-                    var plan = CraftPlan.plan(key.stack(), chunk, raw, held, recipes);
+                for (long chunk = fast ? amount : Math.min(64, amount); chunk > 0; chunk /= 2) {
+                    var plan = CraftPlan.plan(key.stack(), chunk, raw, materials, recipes);
                     if (plan.supplied() <= 0) break;
                     var load = inventory.load(plan.withdrawals(), box, false);
-                    if (load != null && inventory.fit(plan, load, box)) {
+                    if (load != null && inventory.fit(plan, load, box, fast)) {
                         crafting = new Crafting(plan, addSteps(plan, false), 0);
                         if (!load.orders().isEmpty()) load(load, Leg.LOAD_CRAFT);
                         else startCraft();
@@ -258,6 +278,10 @@ public final class ProjectionPreparation {
                     craftSpaceFailure = true;
                 }
             }
+        }
+        if (!packing.isEmpty()) {
+            fill(packing);
+            return;
         }
         if (inBox.isEmpty() && craftSpaceFailure) {
             // Do not reborrow the same empty box. Return it first if closing out crafted surplus.
@@ -323,7 +347,7 @@ public final class ProjectionPreparation {
         }
     }
 
-    private boolean fill(Map<ItemIdentity, Long> left, List<ItemStack> contents) {
+    private List<PortableShulker.Task> fillTasks(Map<ItemIdentity, Long> left, List<ItemStack> contents) {
         var tasks = new ArrayList<PortableShulker.Task>();
         var capacity = new ArrayList<>(contents);
         var need = new LinkedHashMap<>(left);
@@ -337,12 +361,15 @@ public final class ProjectionPreparation {
             PackCapacity.reserve(item, capacity, n);
             need.merge(key, -(long) n, Long::sum);
         }
-        if (tasks.isEmpty()) return false;
-        if (!permitOpen()) return true;
-        filling = List.copyOf(tasks);
+        return List.copyOf(tasks);
+    }
+
+    private void fill(List<PortableShulker.Task> tasks) {
+        if (!permitOpen()) return;
+        filling = tasks;
+        gatherCraftOutput = false;
         if (!portable.startBatch(box, inventory.at(box), filling, true, InventoryProfilesSlots.optimizationAvailable())) finish(Issue.STOPPED, Reason.OPEN_FAILED);
         else leg = Leg.FILL;
-        return true;
     }
 
     private void filled() {
@@ -372,6 +399,7 @@ public final class ProjectionPreparation {
         while (crafting.step() < crafting.plan().steps().size()
                 && crafting.plan().steps().get(crafting.step()).state() != CraftPlan.State.READY) crafting = crafting.next();
         if (crafting.step() == crafting.plan().steps().size()) {
+            gatherCraftOutput = StashRouteConfig.get().fastCrafting();
             crafting = null;
             leg = Leg.NEXT;
             return;

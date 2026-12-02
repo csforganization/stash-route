@@ -1,9 +1,11 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.transfer.TransferController.Reason;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import java.lang.ref.WeakReference;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -49,8 +51,9 @@ public final class PortableCrafting {
     record IngredientMove(int source, int cellSlot, ItemStack stack, PickupPlanner.Plan plan) {}
     record Deposit(int slot, int count) {}
     private record Repetition(int count, List<Placement> fill, List<Deposit> deposit) {
-        int end() { return fill.size() + 1 + deposit.size(); }
+        int end() { return fill.size() + 1 + deposit.size() + (seeded() ? 1 : 0); }
         boolean batch() { return count > 1; }
+        boolean seeded() { return batch() && !deposit.isEmpty(); }
     }
 
     private final Minecraft client;
@@ -66,6 +69,7 @@ public final class PortableCrafting {
     private int tableSlot, requested, completed, ticks, state, step;
     private Repetition repetition;
     private Evidence pending;
+    private final ArrayDeque<Evidence> sentTail = new ArrayDeque<>();
     private Result result;
     private Reason stopping;
     private boolean manualRecovery, sending;
@@ -206,16 +210,20 @@ public final class PortableCrafting {
     }
 
     private void settle() {
-        pending = null;
+        pending = sentTail.pollFirst();
         if (++step == repetition.end()) {
             if (!emptyTable()) {
                 invalidate();
                 return;
             }
-            completed += repetition.count;
+            completed += repetition.count - (repetition.seeded() ? 1 : 0);
             repetition = null;
+        } else if (repetition.seeded() && step == repetition.end() - 1) {
+            // The seeded result is now confirmed in work inventory, even if the remaining grid is interrupted.
+            completed++;
         }
-        if (stopping != null) finish(stopping, false);
+        if (pending != null) ticks = WAIT;
+        else if (stopping != null) finish(stopping, false);
     }
 
     public void onPlayerInventory(int slot, ItemStack item) {
@@ -283,34 +291,32 @@ public final class PortableCrafting {
         }
         int fill = repetition.fill.size();
         if (step < fill) {
+            if (repetition.batch() && sendFillBatch()) return;
             var place = repetition.fill.get(step);
-            var physical = bound.slots[place.slot];
-            if (!physical.isActive() || (cursor.isEmpty() ? !physical.mayPickup(player)
-                    : TransferInventory.limit(physical, cursor) < place.after.getCount())) {
+            if (!placementAllowed(place, cursor)) {
                 invalidate();
                 return;
             }
-            boolean grid = place.slot < FIRST_PLAYER;
-            ItemStack expectedResult = place.slot == inputs.getLast().cell + FIRST_CELL ? output : null;
-            send(place.slot, place.button, grid ? Evidence.place(state, place.slot, place.after, place.carried, expectedResult)
-                    : Evidence.inventory(state, place.slot, place.after, place.carried));
-        } else if (step == fill) {
+            send(place.slot, place.button, placementEvidence(step, state));
+        } else if (step == fill || repetition.seeded() && step == repetition.end() - 1) {
             var actual = bound.items[RESULT];
-            if (!cursor.isEmpty() || !exactGrid(repetition.count) || !same(actual, output) || !bound.slots[RESULT].isActive()
+            int remaining = repetition.count - (step == fill ? 0 : 1);
+            if (!cursor.isEmpty() || !exactGrid(remaining) || !same(actual, output) || !bound.slots[RESULT].isActive()
                     || !bound.slots[RESULT].mayPickup(player)) {
                 invalidate();
                 return;
             }
-            if (repetition.batch()) {
-                // Recheck every reverse-order destination against the fully staged authoritative menu.
+            if (repetition.batch() && (!repetition.seeded() || step > fill)) {
+                // Recheck the real destination stacks, including any seed, before taking the remaining results.
                 var targets = CraftBatch.destinations(bound.items, FIRST_PLAYER, bound.workSlots, actual,
-                        repetition.count, i -> bound.slots[i].getMaxStackSize(actual), i -> bound.slots[i].mayPlace(actual));
+                        remaining, i -> bound.slots[i].getMaxStackSize(actual),
+                        i -> bound.slots[i].isActive() && bound.slots[i].mayPlace(actual));
                 if (targets == null) {
                     invalidate();
                     return;
                 }
-                send(RESULT, 0, ContainerInput.QUICK_MOVE, Evidence.batch(state, inputs, actual, repetition.count, targets));
-            } else send(RESULT, 0, Evidence.take(state, inputs, actual));
+                send(RESULT, 0, ContainerInput.QUICK_MOVE, Evidence.batch(state, inputs, actual, remaining, targets));
+            } else send(RESULT, 0, Evidence.take(state, inputs, actual, remaining));
         } else {
             var dest = repetition.deposit.get(step - fill - 1);
             var current = bound.items[dest.slot];
@@ -324,13 +330,64 @@ public final class PortableCrafting {
         }
     }
 
+    private boolean placementAllowed(Placement place, ItemStack carried) {
+        var slot = bound.slots[place.slot];
+        return slot.isActive() && (carried.isEmpty() ? slot.mayPickup(player)
+                : slot.mayPlace(carried) && TransferInventory.limit(slot, carried) >= place.after.getCount());
+    }
+
+    private Evidence placementEvidence(int index, int state) {
+        var place = repetition.fill.get(index);
+        if (place.slot >= FIRST_PLAYER) return Evidence.inventory(state, place.slot, place.after, place.carried);
+        // Split sources can place several times in one cell. Only the last occupied cell's preview
+        // must match; before that, a different partial-grid recipe may be displayed.
+        var expected = place.slot == inputs.getLast().cell + FIRST_CELL ? output : null;
+        return Evidence.place(state, place.slot, place.after, place.carried, expected);
+    }
+
+    private boolean sendFillBatch() {
+        int from = step;
+        int limit = Math.min(repetition.fill.size(), from + StashRouteConfig.get().batchLimit());
+        // Never start or end an in-flight wave with a held ingredient.
+        if (!cursor.isEmpty()) return false;
+        while (limit > from && !repetition.fill.get(limit - 1).carried.isEmpty()) limit--;
+        if (limit - from < 2) return false;
+        var packets = new ArrayList<ServerboundContainerClickPacket>(limit - from);
+        var evidence = new ArrayList<Evidence>(limit - from);
+        int predicted = state;
+        var carried = cursor;
+        try {
+            for (int i = from; i < limit; i++) {
+                var place = repetition.fill.get(i);
+                if (!placementAllowed(place, carried)) return false;
+                var expected = placementEvidence(i, predicted);
+                packets.add(packet(place.slot, place.button, ContainerInput.PICKUP, predicted, carried));
+                evidence.add(expected);
+                predicted = expected.lastState();
+                carried = place.carried;
+            }
+            ticks = WAIT;
+            sending = true;
+            for (int i = 0; i < packets.size(); i++) {
+                if (pending == null) pending = evidence.get(i);
+                else sentTail.addLast(evidence.get(i));
+                connection.send(packets.get(i));
+            }
+        } catch (RuntimeException failure) {
+            finish(Reason.NETWORK_ERROR, pending != null);
+        } finally {
+            sending = false;
+        }
+        return true;
+    }
+
     private Reason planNext() {
-        if (dev.stashroute.client.StashRouteConfig.get().fastCrafting() && requested - completed >= 2 && vanillaBatchMenu()) {
+        if (StashRouteConfig.get().fastCrafting() && requested - completed >= 2 && vanillaBatchMenu()) {
             var batch = CraftBatch.plan(bound.items, FIRST_PLAYER, bound.workSlots, inputs, output, requested - completed,
                     input -> gridLimit(input.cell + FIRST_CELL, input.item),
                     slot -> inventoryLimit(slot, bound.items[slot]), slot -> bound.slots[slot].getMaxStackSize(output));
             if (batch != null) {
-                repetition = new Repetition(batch.repetitions(), batch.fill(), List.of());
+                repetition = new Repetition(batch.repetitions(), batch.fill(), batch.seed());
                 return Reason.NONE;
             }
         }
@@ -474,12 +531,15 @@ public final class PortableCrafting {
         send(slot, button, ContainerInput.PICKUP, evidence);
     }
 
+    private ServerboundContainerClickPacket packet(int slot, int button, ContainerInput kind, int state, ItemStack before) {
+        // No predicted slot hashes: the server must return every changed slot as evidence.
+        return new ServerboundContainerClickPacket(bound.menu.containerId, state, (short) slot, (byte) button,
+                kind, Int2ObjectMaps.emptyMap(), HashedStack.create(before, connection.decoratedHashOpsGenenerator()));
+    }
+
     private void send(int slot, int button, ContainerInput kind, Evidence evidence) {
         try {
-            // Report the real pre-click cursor with no predicted slot changes, so vanilla sends the evidence.
-            var packet = new ServerboundContainerClickPacket(bound.menu.containerId, state, (short) slot,
-                    (byte) button, kind, Int2ObjectMaps.emptyMap(),
-                    HashedStack.create(cursor, connection.decoratedHashOpsGenenerator()));
+            var packet = packet(slot, button, kind, state, cursor);
             pending = evidence;
             ticks = WAIT;
             sending = true;
@@ -578,6 +638,7 @@ public final class PortableCrafting {
         workSlots = null;
         repetition = null;
         pending = null;
+        sentTail.clear();
         stopping = null;
     }
 
@@ -621,13 +682,19 @@ public final class PortableCrafting {
         }
 
         static Evidence take(int state, List<Input> inputs, ItemStack actual) {
+            return take(state, inputs, actual, 1);
+        }
+
+        static Evidence take(int state, List<Input> inputs, ItemStack actual, int beforeRuns) {
             var deltas = new ArrayList<Delta>();
-            // ResultSlot.onTake removes one input at a time. Each removal immediately recomputes the
-            // result, then broadcastChanges emits the grid deltas in slot order and finally the cursor.
+            // ResultSlot.onTake updates the preview on each ingredient change, then vanilla
+            // broadcasts the final grid and carried stack. A seed leaves every cell populated.
             for (int i = 0; i < inputs.size(); i++) {
-                deltas.add(new Delta(RESULT, i == inputs.size() - 1 ? ItemStack.EMPTY : null));
+                deltas.add(new Delta(RESULT, beforeRuns > 1 ? actual : i == inputs.size() - 1 ? ItemStack.EMPTY : null));
             }
-            for (var input : inputs) deltas.add(new Delta(input.cell + FIRST_CELL, ItemStack.EMPTY));
+            for (var input : inputs) {
+                deltas.add(new Delta(input.cell + FIRST_CELL, TransferInventory.stack(input.item, beforeRuns - 1)));
+            }
             return new Evidence(state, deltas, actual);
         }
 
@@ -647,6 +714,8 @@ public final class PortableCrafting {
             for (var dest : destinations) deltas.add(new Delta(dest.slot(), dest.after().copy()));
             return new Evidence(state, List.copyOf(deltas), ItemStack.EMPTY, false);
         }
+
+        int lastState() { return (state + deltas.size() - next) & ClickConfirmation.STATE_MASK; }
 
         boolean complete() { return complete && !rejected; }
 
