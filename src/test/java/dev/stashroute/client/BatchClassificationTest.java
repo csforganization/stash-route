@@ -59,6 +59,20 @@ class BatchClassificationTest {
         assertNull(bucket.entry(absent));
     }
 
+    @Test void matchingPreviewCountsDoNotAuthorizeDifferentRows() {
+        var bucket = bucket();
+        var first = key(0);
+        var second = key(2);
+        var draft = new BatchClassification(bucket, NEXT);
+        draft.toggle(first);
+        draft.toggle(second);
+        var shown = draft.preview(false, key -> key.equals(first) ? LIVE : UNLOADED);
+        assertEquals(1, shown.additions());
+        assertEquals(1, shown.unloaded());
+        assertTrue(draft.apply(shown, key -> key.equals(second) ? LIVE : UNLOADED).isEmpty());
+        assertTrue(bucket.entries().isEmpty());
+    }
+
     @Test void explicitOverwriteAndUndoKeepInventoryAndDoNotClobberLaterEdits() {
         var bucket = bucket();
         var existing = key(0);

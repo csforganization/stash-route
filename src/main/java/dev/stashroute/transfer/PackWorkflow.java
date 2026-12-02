@@ -1,10 +1,12 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.PackRequest;
 import dev.stashroute.panel.TransferOrder;
 import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StackEquivalence;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -236,11 +238,19 @@ public final class PackWorkflow {
     }
 
     private void nextUnpack() {
+        var at = scope.get();
+        var membership = categories.get();
+        // No warehouse actions happen during planning. Discard these hints before the next wave.
+        var depositable = new HashMap<ItemIdentity, Boolean>();
         while (box < expected.length) {
             var ready = new ArrayList<PortableShulker.Task>();
             for (var stack : contents(expected[box])) {
                 if (stack.isEmpty() || skippedTypes.stream().anyMatch(skip -> StackEquivalence.sameItem(skip, stack))) continue;
-                if (!canDeposit(stack)) { skippedTypes.add(stack); hadUnplaced = true; continue; }
+                if (!depositable.computeIfAbsent(ItemIdentity.of(stack), ignored -> canDeposit(at, membership, stack))) {
+                    skippedTypes.add(stack);
+                    hadUnplaced = true;
+                    continue;
+                }
                 ready.add(new PortableShulker.Task(stages.get(ready.size()), stack, Math.min(stack.getCount(), stack.getMaxStackSize())));
                 if (ready.size() == stages.size()) break;
             }
@@ -255,13 +265,14 @@ public final class PackWorkflow {
         finish(hadUnplaced ? TransferController.Reason.CONTAINER_FULL : TransferController.Reason.COMPLETED);
     }
 
-    private boolean canDeposit(ItemStack stack) {
-        var at = scope.get();
+    private static boolean canDeposit(TransferController.Scope at, Rule.CategoryMembership membership, ItemStack stack) {
         if (at == null) return false;
         for (var key : at.allowedKeys()) {
             var entry = at.bucket().entry(key);
-            if (entry != null && entry.rule().accepts(stack, categories.get())
-                    && (!entry.scanned() || TransferInventory.cacheRank(TransferOrder.Direction.DEPOSIT, entry, stack, categories.get()) == 0)) return true;
+            if (entry != null) {
+                int rank = TransferInventory.cacheRank(TransferOrder.Direction.DEPOSIT, entry, stack, membership);
+                if (rank == 0 || rank == 1) return true;
+            }
         }
         return false;
     }

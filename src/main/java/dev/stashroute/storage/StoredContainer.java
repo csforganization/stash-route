@@ -24,6 +24,23 @@ public record StoredContainer(Rule rule, List<ItemStack> slots, long scannedAtMi
         return slots != null;
     }
 
+    /** Test cached membership without exporting or copying any stack. */
+    public boolean hasStock(ItemStack item) {
+        if (slots == null || item.isEmpty()) return false;
+        for (var slot : slots) if (!slot.isEmpty() && StackEquivalence.sameItem(item, slot)) return true;
+        return false;
+    }
+
+    /** A cache hint only; the actual menu still determines placement and capacity. */
+    public boolean hasRoom(ItemStack item) {
+        if (slots == null || item.isEmpty()) return false;
+        int max = item.getMaxStackSize();
+        for (var slot : slots) {
+            if (slot.isEmpty() || slot.getCount() < max && StackEquivalence.sameItem(item, slot)) return true;
+        }
+        return false;
+    }
+
     StoredContainer withRule(Rule replacement) {
         return new StoredContainer(replacement, slots, scannedAtMillis);
     }

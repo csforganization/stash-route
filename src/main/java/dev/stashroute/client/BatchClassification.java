@@ -5,6 +5,7 @@ import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StoredContainer;
 import dev.stashroute.storage.WarehouseStore;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,8 +19,18 @@ final class BatchClassification {
     enum Availability { LIVE, UNLOADED, INVALID }
     enum Disposition { ADD, REMOVE, REPLACE, SAME, UNLOADED, INVALID }
     record Row(ContainerKey key, Disposition disposition, Rule previous) {}
-    record Preview(boolean overwrite, List<Row> rows) {
-        Preview { rows = List.copyOf(rows); }
+    static final class Preview {
+        private final boolean overwrite;
+        private final List<Row> rows;
+        private final EnumMap<Disposition, Integer> counts = new EnumMap<>(Disposition.class);
+
+        Preview(boolean overwrite, List<Row> rows) {
+            this.overwrite = overwrite;
+            this.rows = List.copyOf(rows);
+            for (Row row : this.rows) counts.merge(row.disposition(), 1, Integer::sum);
+        }
+
+        List<Row> rows() { return rows; }
         int additions() { return count(Disposition.ADD); }
         int removals() { return count(Disposition.REMOVE); }
         int replacements() { return count(Disposition.REPLACE); }
@@ -27,9 +38,7 @@ final class BatchClassification {
         int unloaded() { return count(Disposition.UNLOADED); }
         int invalid() { return count(Disposition.INVALID); }
         int changes() { return additions() + removals() + replacements(); }
-        private int count(Disposition type) {
-            return (int) rows.stream().filter(row -> row.disposition() == type).count();
-        }
+        private int count(Disposition type) { return counts.getOrDefault(type, 0); }
     }
     record UndoResult(int changed, int skipped) {}
 
@@ -91,8 +100,8 @@ final class BatchClassification {
     }
 
     Optional<Undo> apply(Preview shown, Function<ContainerKey, Availability> availability) {
-        var current = preview(shown.overwrite(), availability);
-        if (!shown.equals(current) || current.changes() == 0) return Optional.empty();
+        var current = preview(shown.overwrite, availability);
+        if (!shown.rows().equals(current.rows()) || current.changes() == 0) return Optional.empty();
         var changes = new ArrayList<Change>();
         // A distinct rule reference identifies writes from this batch across later inventory scans.
         var applied = new Rule(rule.mode(), rule.ids(), rule.maxStackSize());

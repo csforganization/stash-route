@@ -529,18 +529,19 @@ public final class TransferController {
         ContainerKey best = null;
         int bestRank = Integer.MAX_VALUE;
         double bestDistance = Double.POSITIVE_INFINITY;
-        Map<ContainerKey, StoredContainer> entries = scope.bucket().entries();
+        var categories = access.categoryMembership();
+        Vec3 eye = player.getEyePosition();
         for (ContainerKey key : scope.allowedKeys()) {
             if (tried.contains(key)) continue;
-            StoredContainer entry = entries.get(key);
+            StoredContainer entry = scope.bucket().entry(key);
             if (entry == null) continue;
-            int rank = TransferInventory.cacheRank(order.direction(), entry, item, access.categoryMembership());
+            int rank = TransferInventory.cacheRank(order.direction(), entry, item, categories);
             if (rank < 0) continue;
             if (rank == 2 && checkedStorage.contains(key)) {
                 remember(Reason.CONTAINER_FULL);
                 continue;
             }
-            double distance = distance(key);
+            double distance = distance(key, eye);
             if (best == null || rank < bestRank || rank == bestRank && (distance < bestDistance
                     || distance == bestDistance && compare(key, best) < 0)) {
                 best = key;
@@ -563,19 +564,28 @@ public final class TransferController {
             abort(Reason.INTERFERENCE);
             return;
         }
+        Vec3 eye = player.getEyePosition();
+        ContainerKey nearest = null;
+        double nearestDistance = Double.POSITIVE_INFINITY;
         for (var iterator = scanPending.iterator(); iterator.hasNext();) {
             var key = iterator.next();
             if (!scope.allowedKeys().contains(key) || scope.bucket().entry(key) == null) {
                 scanFailures.add(new ScanFailure(key, Reason.TARGET_CHANGED));
                 iterator.remove();
+                continue;
+            }
+            double distance = distance(key, eye);
+            int byDistance = Double.compare(distance, nearestDistance);
+            if (nearest == null || byDistance < 0 || byDistance == 0 && compareScanKeys(key, nearest) < 0) {
+                nearest = key;
+                nearestDistance = distance;
             }
         }
-        if (scanPending.isEmpty()) {
+        if (nearest == null) {
             finish(scanFailures.isEmpty() ? Reason.COMPLETED : Reason.SCAN_PARTIAL);
             return;
         }
-        target = scanPending.stream().min(java.util.Comparator.comparingDouble(this::distance)
-                .thenComparing(TransferController::compare).thenComparing(key -> key.blockId().toString())).orElseThrow();
+        target = nearest;
         phase = Phase.WALKING;
     }
 
@@ -1120,9 +1130,17 @@ public final class TransferController {
     }
 
     private double distance(ContainerKey key) {
-        Vec3 eye = player.getEyePosition();
+        return distance(key, player.getEyePosition());
+    }
+
+    private static double distance(ContainerKey key, Vec3 eye) {
         double first = eye.distanceToSqr(Vec3.atCenterOf(key.first()));
         return key.second() == null ? first : Math.min(first, eye.distanceToSqr(Vec3.atCenterOf(key.second())));
+    }
+
+    private static int compareScanKeys(ContainerKey a, ContainerKey b) {
+        int coordinates = compare(a, b);
+        return coordinates == 0 ? a.blockId().toString().compareTo(b.blockId().toString()) : coordinates;
     }
 
     private static int compare(ContainerKey a, ContainerKey b) {

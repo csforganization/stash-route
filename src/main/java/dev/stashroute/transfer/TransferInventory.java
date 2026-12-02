@@ -4,7 +4,6 @@ import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.panel.TransferOrder;
 import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StoredContainer;
-import java.util.List;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Inventory;
@@ -33,18 +32,8 @@ final class TransferInventory {
     static int cacheRank(TransferOrder.Direction direction, StoredContainer entry, ItemStack item,
                          Rule.CategoryMembership categories) {
         if (direction == TransferOrder.Direction.DEPOSIT && !entry.rule().accepts(item, categories)) return -1;
-        List<ItemStack> slots = entry.slots();
-        if (slots == null) return direction == TransferOrder.Direction.DEPOSIT ? 1 : -1;
-        if (direction == TransferOrder.Direction.DEPOSIT) {
-            for (ItemStack slot : slots) {
-                if (slot.isEmpty() || sameItem(item, slot) && slot.getCount() < item.getMaxStackSize()) return 0;
-            }
-            return 2;
-        }
-        for (ItemStack slot : slots) {
-            if (sameItem(item, slot)) return 0;
-        }
-        return -1;
+        if (!entry.scanned()) return direction == TransferOrder.Direction.DEPOSIT ? 1 : -1;
+        return direction == TransferOrder.Direction.DEPOSIT ? (entry.hasRoom(item) ? 0 : 2) : (entry.hasStock(item) ? 0 : -1);
     }
 
     static boolean playerHasSpace(LocalPlayer player, ItemStack item) {
