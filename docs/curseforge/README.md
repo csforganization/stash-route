@@ -1,15 +1,16 @@
 # CurseForge 发布材料
 
-StashRoute 发布到 CurseForge 所需的文件（当前待上传版本 **0.6.6**；0.5.2、0.5.4 与 0.6.5 材料保留作历史）。上传本身由维护者在网页或 App 提交。
+StashRoute 发布到 CurseForge 所需的文件（当前待上传版本 **0.6.7**；0.5.2、0.5.4 与 0.6.5 材料保留作历史）。上传本身由维护者在网页或 App 提交。
 
 | 文件 | 用途 |
 | --- | --- |
 | [publishing-checklist.md](publishing-checklist.md) | 逐步上传步骤 + 每个字段该填什么 |
 | [description.md](description.md) | 项目简介全文（英文，粘贴进 Description） |
-| [changelog-0.6.6.md](changelog-0.6.6.md) | 0.6.6 更新日志（粘贴进文件上传页） |
+| [changelog-0.6.7.md](changelog-0.6.7.md) | 0.6.7 更新日志（粘贴进文件上传页） |
+| [changelog-0.6.6.md](changelog-0.6.6.md) | 0.6.6 更新日志（历史） |
 | [changelog-0.5.4.md](changelog-0.5.4.md) | 0.5.4 更新日志（历史） |
 | [changelog-0.5.2.md](changelog-0.5.2.md) | 0.5.2 更新日志（历史） |
-| [metadata.json](metadata.json) | 机器可读的项目/文件元数据；Project ID 已回填 1842539，0.6.6 的 File ID 待上传后补 |
+| [metadata.json](metadata.json) | 机器可读的项目/文件元数据；Project ID 已回填 1842539，0.6.7 的 File ID 待上传后补 |
 
 约定：
 

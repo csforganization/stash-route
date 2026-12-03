@@ -16,14 +16,14 @@
   "icon": "src/main/resources/assets/stashroute/icon.png",
   "repository": "https://github.com/csforganization/stash-route",
   "release": {
-    "displayName": "StashRoute 0.6.6",
-    "file": "build/libs/stashroute-0.6.6.jar",
-    "sha256": "c2796de3c1aaa88309c078a801c4548a991adedbeb9c77f8022f30e80bfb4d85",
+    "displayName": "StashRoute 0.6.7",
+    "file": "build/libs/stashroute-0.6.7.jar",
+    "sha256": "8667dcdc0d51909cdd0c1ac57e6b5b07801580ac8a1a9786d6dd8a1d6ea3b777",
     "releaseType": "release",
     "gameVersion": "26.2",
     "modLoader": "Fabric",
     "java": 25,
-    "changelogFile": "changelog-0.6.6.md",
+    "changelogFile": "changelog-0.6.7.md",
     "fileId": null
   },
   "dependencies": {

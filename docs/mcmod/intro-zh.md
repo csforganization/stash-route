@@ -86,7 +86,7 @@
 
 1. 准备一个 **26.2 Fabric** 实例，配置 Java 25、Fabric Loader 和 Fabric API。
 2. 把 `baritone-api-fabric-1.19.0.jar` 放入 `mods`。
-3. 把 `stashroute-0.6.6.jar` 放入 `mods`。**不要**安装 `-sources.jar`（那是源码包，放进 `mods` 会导致启动失败）。
+3. 把 `stashroute-0.6.7.jar` 放入 `mods`。**不要**安装 `-sources.jar`（那是源码包，放进 `mods` 会导致启动失败）。
 4. 可选：加入 Xaero 的世界地图 / 小地图 / XaeroPlus 与快捷潜影盒，启用对应联动。
 5. 启动游戏。升级前先停用旧版并备份 `config/stashroute/`；新版能读旧配置和缓存，旧版不一定认识新版写入的规则。
 
