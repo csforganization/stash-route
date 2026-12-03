@@ -20,7 +20,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -47,8 +46,13 @@ public final class PortableShulker {
     private enum Phase { OPENING, READY, CLICK, WRITEBACK }
     private record Bound(AbstractContainerMenu menu, AbstractContainerScreen<?> screen,
                          int[] playerSlots, ItemStack[] items) {}
-    private record Sent(PickupPlanner.Step step, int slot, int evidenceState, ClickConfirmation<ItemStack> evidence,
-                        PortablePickupBatch.Click batched) {}
+    private record Sent(int credit, int slot, int evidenceState, ClickConfirmation<ItemStack> evidence,
+                        PortablePickupBatch.Click batched, int quickTask) {
+        boolean quick() { return quickTask >= 0; }
+        boolean burst() { return quick() || batched != null; }
+        int taskIndex() { return quick() ? quickTask : batched.taskIndex(); }
+    }
+    private record Planned(int state, int slot, int button, ContainerInput input, ItemStack cursor, Sent receipt) {}
 
     private final Minecraft client;
     private Phase phase;
@@ -208,7 +212,7 @@ public final class PortableShulker {
             }
             return;
         }
-        if (pending == null || pending.batched() != null || stateId != nextState(state)
+        if (pending == null || pending.burst() || stateId != nextState(state)
                 || !TransferMenu.contentApplied(menu, stateId, rawItems, rawCarried)) {
             finish(Reason.INTERFERENCE, true);
             return;
@@ -251,6 +255,16 @@ public final class PortableShulker {
         if (!owns() || slot < 0 || slot >= bound.items().length || stateId != nextState(state)
                 || stateId != bound.menu().getStateId() || !same(raw, bound.menu().getSlot(slot).getItem())) {
             finish(Reason.INTERFERENCE, true);
+            return;
+        }
+        if (pending != null && pending.quick()) {
+            var outcome = pending.evidence().slot(stateId, slot, raw);
+            if (outcome != ClickConfirmation.Outcome.REJECTED) {
+                state = stateId;
+                bound.items()[slot] = raw.copy();
+                if (slot == boxMenuSlot() && !matchesOuter(raw)) outcome = ClickConfirmation.Outcome.REJECTED;
+            }
+            settle(outcome);
             return;
         }
         if (slot == boxMenuSlot()) {
@@ -351,7 +365,8 @@ public final class PortableShulker {
                 close(Reason.INVENTORY_SLOT_LOCKED);
                 return;
             }
-            move = plan(task(), taskMoved, bound.items());
+            boolean fast = batchLimit > 1 && vanillaBatchMenu() && matchesOuter(outer());
+            move = plan(task(), taskMoved, bound.items(), fast, 0);
             if (move == null) {
                 var stage = bound.menu().getSlot(stageMenuSlot(task().stagingSlot()));
                 var stack = bound.items()[stageMenuSlot(task().stagingSlot())];
@@ -362,7 +377,7 @@ public final class PortableShulker {
                 return;
             }
             stepIndex = 0;
-            if (batchLimit > 1 && vanillaBatchMenu() && matchesOuter(outer()) && sendBatch(planBatch(locks))) return;
+            if (fast && sendBatch(planBatch(locks))) return;
         }
         var step = move.plan().steps().get(stepIndex);
         var before = step.before();
@@ -380,7 +395,7 @@ public final class PortableShulker {
             var evidence = new ClickConfirmation<>(slot, state,
                     stack(source ? step.after().source() : step.after().target()), stack(step.after().carried()),
                     StackEquivalence::matches);
-            pending = new Sent(step, slot, nextState(state), evidence, null);
+            pending = new Sent(step.credit(), slot, nextState(state), evidence, null, -1);
             phase = Phase.CLICK;
             ticks = WAIT;
             // Normal vanilla click without local simulation or predicted slot/cursor changes.
@@ -400,38 +415,74 @@ public final class PortableShulker {
         return true;
     }
 
-    private List<PortablePickupBatch.Click> planBatch(Set<Integer> locks) {
-        // Planner replaces entries on this array. No menu ItemStack is changed by the simulation.
+    private List<Planned> planBatch(Set<Integer> locks) {
         var simulated = bound.items().clone();
-        var clicks = new ArrayList<PortablePickupBatch.Click>();
+        var clicks = new ArrayList<Planned>();
         int predictedState = state;
         int index = taskIndex;
         int transferred = taskMoved;
-        TransferInventory.Move candidate = move;
-        while (index < stages.size() && clicks.size() < batchLimit && candidate != null) {
+        while (index < stages.size() && clicks.size() < batchLimit) {
             var task = stages.get(index).task();
-            if (locks.contains(task.stagingSlot()) || task.stagingSlot() == player.getInventory().getSelectedSlot()
-                    || task.item.getItem() instanceof BundleItem || task.item.has(DataComponents.BUNDLE_CONTENTS)
-                    || !BuiltInRegistries.ITEM.getKey(task.item.getItem()).getNamespace().equals("minecraft")) break;
-            var next = PortablePickupBatch.append(index, predictedState, STORAGE, batchLimit - clicks.size(),
-                    task.item, candidate, simulated);
-            if (next.isEmpty()) break;
-            clicks.addAll(next);
-            predictedState = next.getLast().lastState();
-            transferred += candidate.plan().amount();
+            if (locks.contains(task.stagingSlot()) || task.stagingSlot() == player.getInventory().getSelectedSlot()) break;
+            var whole = planWhole(task, transferred, simulated);
+            int amount;
+            if (whole != null) {
+                var changes = new java.util.HashMap<>(whole.changes());
+                changes.forEach((slot, stack) -> simulated[slot] = stack);
+                var box = expectedBox.copy();
+                box.set(DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(
+                        Arrays.asList(simulated).subList(0, STORAGE)));
+                changes.put(boxMenuSlot(), box);
+                var evidence = ClickConfirmation.slotsOnly(predictedState, changes, ItemStack.EMPTY, StackEquivalence::matches);
+                var sent = new Sent(whole.amount(), whole.source(), -1, evidence, null, index);
+                clicks.add(new Planned(predictedState, whole.source(), 0, ContainerInput.QUICK_MOVE, ItemStack.EMPTY, sent));
+                predictedState = (predictedState + changes.size()) & ClickConfirmation.STATE_MASK;
+                amount = whole.amount();
+            } else {
+                if (!VanillaItemClicks.pickup(task.item)) break;
+                var candidate = index == taskIndex && transferred == taskMoved ? move : plan(task, transferred, simulated, true, 0);
+                if (candidate == null) break;
+                if (clicks.isEmpty() && candidate.plan().steps().size() > batchLimit) {
+                    candidate = plan(task, transferred, simulated, true, batchLimit);
+                    if (candidate == null) break;
+                }
+                var next = PortablePickupBatch.append(index, predictedState, STORAGE, batchLimit - clicks.size(),
+                        task.item, candidate, simulated);
+                if (next.isEmpty()) break;
+                for (var click : next) {
+                    var sent = new Sent(click.step().credit(), click.slot(), click.slotState(), click.evidence(), click, -1);
+                    clicks.add(new Planned(click.sentState(), click.slot(), click.step().button(), ContainerInput.PICKUP,
+                            click.beforeCursor(), sent));
+                }
+                predictedState = next.getLast().lastState();
+                amount = candidate.plan().amount();
+            }
+            transferred += amount;
             if (transferred == task.amount()) {
                 index++;
                 transferred = 0;
             }
-            candidate = index < stages.size() && clicks.size() < batchLimit
-                    ? plan(stages.get(index).task(), transferred, simulated) : null;
         }
         return clicks;
     }
 
+    private WholeStackMove.Plan planWhole(Task task, int transferred, ItemStack[] items) {
+        int stage = stageMenuSlot(task.stagingSlot());
+        int left = task.amount() - transferred;
+        if (intoBox) return WholeStackMove.candidate(bound.menu(), player, STORAGE, items, stage, task.item, left, i -> true);
+        WholeStackMove.Plan best = null;
+        for (int i = 0; i < STORAGE; i++) {
+            if (best != null && items[i].getCount() <= best.amount()) continue;
+            var whole = WholeStackMove.candidate(bound.menu(), player, STORAGE, items, i, task.item, left, slot -> slot == stage);
+            if (whole != null) best = whole;
+            if (best != null && best.amount() == left) return best;
+        }
+        return best;
+    }
+
     /** Prepare packets before sending any, and correlate only the actions actually attempted. */
-    private boolean sendBatch(List<PortablePickupBatch.Click> clicks) {
-        if (clicks.size() < 2) return false;
+    private boolean sendBatch(List<Planned> clicks) {
+        if (clicks.isEmpty()) return false;
         if (!mayRead()) return true;
         if (!matchesLive() || !connection.isAcceptingMessages()) {
             finish(Reason.INTERFERENCE, true);
@@ -442,10 +493,10 @@ public final class PortableShulker {
             var evidence = new ArrayList<Sent>(clicks.size());
             var hasher = connection.decoratedHashOpsGenenerator();
             for (var click : clicks) {
-                packets.add(new ServerboundContainerClickPacket(bound.menu().containerId, click.sentState(),
-                        (short) click.slot(), (byte) click.step().button(), ContainerInput.PICKUP,
-                        Int2ObjectMaps.emptyMap(), HashedStack.create(click.beforeCursor(), hasher)));
-                evidence.add(new Sent(click.step(), click.slot(), click.slotState(), click.evidence(), click));
+                packets.add(new ServerboundContainerClickPacket(bound.menu().containerId, click.state(),
+                        (short) click.slot(), (byte) click.button(), click.input(),
+                        Int2ObjectMaps.emptyMap(), HashedStack.create(click.cursor(), hasher)));
+                evidence.add(click.receipt());
             }
             phase = Phase.CLICK;
             ticks = WAIT;
@@ -465,9 +516,10 @@ public final class PortableShulker {
         return true;
     }
 
-    private TransferInventory.Move plan(Task task, int alreadyMoved, ItemStack[] items) {
+    private TransferInventory.Move plan(Task task, int alreadyMoved, ItemStack[] items, boolean fast, int budget) {
         int stage = stageMenuSlot(task.stagingSlot());
         var item = task.item;
+        boolean compact = (fast || optimize) && VanillaItemClicks.pickup(item);
         TransferInventory.Move best = null;
         boolean bestUsesEmpty = false;
         for (int i = 0; i < STORAGE; i++) {
@@ -478,13 +530,15 @@ public final class PortableShulker {
             var dst = items[target];
             if (!TransferInventory.sameItem(src, item) || !sourceSlot.mayPickup(player)
                     || !dst.isEmpty() && !TransferInventory.sameItem(dst, item)) continue;
-            var candidate = PickupPlanner.plan(src.getCount(), TransferInventory.limit(sourceSlot, item),
-                    dst.getCount(), TransferInventory.limit(bound.menu().getSlot(target), item), task.amount() - alreadyMoved);
+            var sourceLimit = TransferInventory.limit(sourceSlot, item);
+            var targetLimit = TransferInventory.limit(bound.menu().getSlot(target), item);
+            var candidate = PickupPlanner.plan(src.getCount(), sourceLimit, dst.getCount(), targetLimit, task.amount() - alreadyMoved);
             if (candidate.isEmpty()) continue;
             var pick = candidate.get();
-            if (optimize && !item.has(DataComponents.BUNDLE_CONTENTS)) {
-                pick = PickupPlanner.compact(pick, TransferInventory.limit(sourceSlot, item),
-                        TransferInventory.limit(bound.menu().getSlot(target), item));
+            if (compact) pick = PickupPlanner.compact(pick, sourceLimit, targetLimit);
+            if (budget > 0) {
+                pick = PortablePickupBatch.fit(pick, sourceLimit, targetLimit, budget);
+                if (pick == null) continue;
             }
             // Fill existing matching stacks first so one type does not consume empty box space
             // that a later batch task needs for a different type.
@@ -507,10 +561,10 @@ public final class PortableShulker {
         if (outcome == ClickConfirmation.Outcome.WAITING) return;
         var confirmed = pending;
         pending = null;
-        int credit = confirmed.step().credit();
+        int credit = confirmed.credit();
         moved += credit;
         taskMoved += credit;
-        if (confirmed.batched() != null) {
+        if (confirmed.burst()) {
             settleBatch();
             return;
         }
@@ -525,7 +579,7 @@ public final class PortableShulker {
     private void settleBatch() {
         var next = sentTail.peekFirst();
         if (next != null) {
-            int nextTask = next.batched().taskIndex();
+            int nextTask = next.taskIndex();
             if (nextTask != taskIndex) {
                 if (nextTask != taskIndex + 1 || taskMoved != task().amount() || !cursor.isEmpty()) {
                     finish(Reason.INTERFERENCE, true);

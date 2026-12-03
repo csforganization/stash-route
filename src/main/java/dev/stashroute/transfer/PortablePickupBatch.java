@@ -28,6 +28,19 @@ final class PortablePickupBatch {
 
     private PortablePickupBatch() {}
 
+    /** Largest smaller exact move with a cursor-empty boundary inside a fresh click budget. */
+    static PickupPlanner.Plan fit(PickupPlanner.Plan ordinary, int sourceLimit, int targetLimit, int budget) {
+        if (ordinary.steps().size() <= budget) return ordinary;
+        var before = ordinary.steps().getFirst().before();
+        for (int amount = ordinary.amount() - 1; amount > 0; amount--) {
+            var smaller = PickupPlanner.plan(before.source(), sourceLimit, before.target(), targetLimit, amount);
+            if (smaller.isEmpty()) continue;
+            var plan = PickupPlanner.compact(smaller.get(), sourceLimit, targetLimit);
+            if (plan.steps().size() <= budget) return plan;
+        }
+        return null;
+    }
+
     /** Append a complete, cursor-empty move. Mutates only the caller's detached slot array. */
     static List<Click> append(int taskIndex, int state, int storageSize, int limit, ItemStack item,
                               TransferInventory.Move move, ItemStack[] slots) {

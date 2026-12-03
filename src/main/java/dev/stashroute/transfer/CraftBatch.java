@@ -1,6 +1,6 @@
 package dev.stashroute.transfer;
 
-import dev.stashroute.transfer.PortableCrafting.IngredientMove;
+import dev.stashroute.transfer.PortableCrafting.Deposit;
 import dev.stashroute.transfer.PortableCrafting.Input;
 import dev.stashroute.transfer.PortableCrafting.Placement;
 import java.util.ArrayList;
@@ -8,22 +8,22 @@ import java.util.List;
 import java.util.function.IntPredicate;
 import java.util.function.IntUnaryOperator;
 import java.util.function.ToIntFunction;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /** Read-only preflight for one 26.2 vanilla crafting-result QUICK_MOVE. */
 final class CraftBatch {
     private static final int MAX_REPETITIONS = 64;
-    record Plan(int repetitions, List<Placement> fill, List<PortableCrafting.Deposit> seed,
-                List<Destination> collected) {
+    record Take(int runs, List<Deposit> deposits) {
+        int clicks() { return runs + deposits.size(); }
+    }
+    record Collection(List<Take> takes, int shiftRuns, List<Destination> shifted) {
+        int clicks() { return takes.stream().mapToInt(Take::clicks).sum() + (shiftRuns > 0 ? 1 : 0); }
+    }
+    record Plan(int repetitions, List<Placement> fill, Collection collection) {
         void forecastInventory(ItemStack[] items, int firstPlayer, ItemStack output) {
             for (var place : fill) if (place.slot() >= firstPlayer) items[place.slot()] = place.after();
-            for (var deposit : seed) items[deposit.slot()] = output;
-            for (var dest : collected) items[dest.slot] = dest.after;
+            for (var take : collection.takes) applyDeposits(items, output, take.deposits);
+            for (var dest : collection.shifted) items[dest.slot] = dest.after;
         }
     }
     /** Menu index and exact final stack, ordered as the vanilla slot broadcast. */
@@ -34,11 +34,11 @@ final class CraftBatch {
     static Plan plan(ItemStack[] items, int firstPlayer, int[] workSlots, List<Input> inputs, ItemStack output,
                      int remaining, ToIntFunction<Input> gridLimit, IntUnaryOperator sourceLimit,
                      IntUnaryOperator outputLimit) {
-        if (remaining < 2 || !plainOutput(output)) return null;
+        if (remaining < 2 || output.isEmpty() || output.getCount() > output.getMaxStackSize()
+                || !VanillaItemClicks.craftPickup(output)) return null;
         for (var input : inputs) {
             var item = input.item();
-            if (item.getItem().getCraftingRemainder() != null || item.has(DataComponents.BUNDLE_CONTENTS)
-                    || !vanillaItem(item.getItem())) return null;
+            if (item.getItem().getCraftingRemainder() != null || !VanillaItemClicks.pickup(item)) return null;
         }
         int protectedMerge = firstPlayer - 1;
         var work = new boolean[items.length];
@@ -55,38 +55,52 @@ final class CraftBatch {
             var simulated = items.clone();
             var fill = new ArrayList<Placement>();
             if (!fillGrid(simulated, workSlots, inputs, count, protectedMerge, gridLimit, sourceLimit, fill)) continue;
-            var direct = destinations(simulated, firstPlayer, workSlots, output, count, outputLimit, slot -> true);
-            if (direct != null) return new Plan(count, List.copyOf(fill), List.of(), direct);
-            // Seed one whole result in a reserved slot. Vanilla merges there before considering
-            // empty hotbar/locked slots. Never seed a split result: the subsequent merge proof is exact.
-            int seed = -1;
-            for (int slot : workSlots) {
-                if (slot > seed && simulated[slot].isEmpty() && outputLimit.applyAsInt(slot) >= output.getCount()) seed = slot;
-            }
-            // The highest eligible slot merges before every lower slot. Seeding a lower one
-            // could needlessly hit a protected matching stack first in vanilla's reverse pass.
-            if (seed >= 0) {
-                simulated[seed] = output;
-                var collected = destinations(simulated, firstPlayer, workSlots, output, count - 1, outputLimit, i -> true);
-                if (collected != null) {
-                    return new Plan(count, List.copyOf(fill), List.of(new PortableCrafting.Deposit(seed, output.getCount())), collected);
-                }
-            }
+            var collection = collect(simulated, firstPlayer, workSlots, output, count, outputLimit);
+            if (collection != null) return new Plan(count, List.copyOf(fill), collection);
         }
         return null;
     }
 
-    // Default Item/BlockItem inherit Item.onCraftedPostProcess (no-op). Don't predict outputs whose
-    // specialized hooks can rewrite or otherwise change the result during quickMoveStack.
-    private static boolean plainOutput(ItemStack output) {
-        if (output.isEmpty() || output.getCount() > output.getMaxStackSize() || output.has(DataComponents.BUNDLE_CONTENTS)) return false;
-        var item = output.getItem();
-        return (item.getClass() == Item.class || item.getClass() == BlockItem.class) && vanillaItem(item);
+    private static Collection collect(ItemStack[] staged, int firstPlayer, int[] workSlots, ItemStack output,
+                                      int runs, IntUnaryOperator limit) {
+        // Prefer vanilla shift-click, seeding reserved slots from highest to lowest menu priority
+        // so the merge phase can avoid empty hotbar slots even for several output stacks.
+        if (VanillaItemClicks.craftQuickMove(output)) {
+            var inventory = staged.clone();
+            var seeds = new ArrayList<Take>();
+            for (int left = runs; left > 1; left--) {
+                var shifted = destinations(inventory, firstPlayer, workSlots, output, left, limit, slot -> true);
+                if (shifted != null) return new Collection(List.copyOf(seeds), left, shifted);
+                int seed = -1;
+                for (int slot : workSlots) {
+                    if (slot > seed && inventory[slot].isEmpty() && limit.applyAsInt(slot) >= output.getCount()) seed = slot;
+                }
+                if (seed < 0) break;
+                inventory[seed] = output;
+                seeds.add(new Take(1, List.of(new Deposit(seed, output.getCount()))));
+            }
+        }
+        // A protected matching stack may make shift-click impossible. Build full cursor stacks
+        // using ordinary result PICKUP, then write exclusively to the chosen work slots.
+        var inventory = staged.clone();
+        var takes = new ArrayList<Take>();
+        int maxRuns = output.getMaxStackSize() / output.getCount();
+        for (int left = runs; left > 0;) {
+            int n = Math.min(left, maxRuns);
+            var deposits = PortableCrafting.deposits(inventory, workSlots, output.copyWithCount(n * output.getCount()), limit);
+            if (deposits == null) return null;
+            takes.add(new Take(n, deposits));
+            applyDeposits(inventory, output, deposits);
+            left -= n;
+        }
+        return new Collection(List.copyOf(takes), 0, List.of());
     }
 
-    private static boolean vanillaItem(Item item) {
-        return !(item instanceof net.minecraft.world.item.BundleItem)
-                && Identifier.DEFAULT_NAMESPACE.equals(BuiltInRegistries.ITEM.getKey(item).getNamespace());
+    private static void applyDeposits(ItemStack[] items, ItemStack output, List<Deposit> deposits) {
+        for (var deposit : deposits) {
+            var stack = items[deposit.slot()];
+            items[deposit.slot()] = output.copyWithCount(stack.getCount() + deposit.count());
+        }
     }
 
     private static boolean fillGrid(ItemStack[] items, int[] workSlots, List<Input> inputs, int count, int protectedMerge,

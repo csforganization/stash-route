@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.stats.Stats;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -52,7 +53,41 @@ final class PackSmoke {
                     && VanillaSmoke.chestIron(p.getInventory()) == 0 && p.containerMenu == p.inventoryMenu;
         })) throw new AssertionError("multi-batch unpack did not finish without residue");
         LoopbackSmoke.signal("multi-unpack-verified");
-        System.out.println("STASHROUTE_QA_PORTABLE_SERVER_PASS pack=70 unpack=70 multiBatchUnpack=70");
+
+        server.runCommand("item replace entity " + guest + " hotbar.2 with minecraft:shulker_box[minecraft:container=[{slot:0,item:{id:'minecraft:iron_ingot',count:10}},{slot:8,item:{id:'minecraft:iron_ingot',count:20}}]]");
+        int beforeGrouped = chestOpens(server, guest);
+        LoopbackSmoke.signal("grouped-unpack-ready");
+        await(ctx, "grouped-unpacked");
+        if (!server.computeOnServer(s -> {
+            var p = s.getPlayerList().getPlayerByName(guest);
+            return VanillaSmoke.stock(s) == stock + 228 && ironInBox(p.getInventory().getItem(2)) == 0
+                    && p.getInventory().countItem(Items.COBBLESTONE) == 33 * 64
+                    && VanillaSmoke.chestIron(p.getInventory()) == 0 && p.containerMenu == p.inventoryMenu
+                    && p.containerMenu.getCarried().isEmpty();
+        }) || chestOpens(server, guest) - beforeGrouped != 2) {
+            throw new AssertionError("30 split iron must use one reserved staging slot and one warehouse visit after cache refresh");
+        }
+        LoopbackSmoke.signal("grouped-unpack-verified");
+
+        server.runCommand("clear " + guest);
+        server.runCommand("item replace entity " + guest + " hotbar.2 with minecraft:shulker_box[minecraft:container=[{slot:0,item:{id:'minecraft:iron_ingot',count:34}}]]");
+        server.runOnServer(s -> {
+            var left = (Container) s.overworld().getBlockEntity(VanillaSmoke.LEFT);
+            var right = (Container) s.overworld().getBlockEntity(VanillaSmoke.RIGHT);
+            left.clearContent();
+            right.clearContent();
+            for (int i = 0; i < 20; i++) right.setItem(i, new ItemStack(Items.IRON_INGOT, 64));
+            left.setChanged();
+            right.setChanged();
+        });
+        LoopbackSmoke.signal("bulk-pack-ready");
+        await(ctx, "bulk-packed");
+        assertBulk(server, guest, 0, 1314);
+        LoopbackSmoke.signal("bulk-pack-verified");
+        await(ctx, "bulk-unpacked");
+        assertBulk(server, guest, 1314, 0);
+        LoopbackSmoke.signal("bulk-unpack-verified");
+        System.out.println("STASHROUTE_QA_PORTABLE_SERVER_PASS pack=70 unpack=70 multiBatchUnpack=70 grouped=30 bulkPack=1280 bulkUnpack=1314");
     }
 
     static void guest(ClientGameTestContext ctx) throws IOException {
@@ -113,7 +148,77 @@ final class PackSmoke {
         awaitReportCount(ctx, "Unpacked 70/70 items · Completed", 2);
         LoopbackSmoke.signal("multi-unpacked");
         await(ctx, "multi-unpack-verified");
+
+        await(ctx, "grouped-unpack-ready");
+        ctx.getInput().lookAt(VanillaSmoke.RIGHT);
+        ctx.waitTick();
+        ctx.getInput().pressMouse(org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.waitFor(mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen screen
+                && screen.getMenu().getRowCount() == 6 && ironInBox(mc.player.getInventory().getItem(2)) == 30, 160);
+        VanillaSmoke.closeToWorld(ctx);
+        selectBox(ctx, false);
+        ctx.runOnClient(mc -> TransferClickProbe.begin());
+        VanillaSmoke.clickButton(ctx, "stashroute.panel.start_unpack");
+        awaitReportCount(ctx, "Unpacked 30/30 items · Completed", 1);
+        ctx.runOnClient(mc -> reportPortable("grouped-unpack", 4, 0));
+        LoopbackSmoke.signal("grouped-unpacked");
+        await(ctx, "grouped-unpack-verified");
+
+        await(ctx, "bulk-pack-ready");
+        VanillaSmoke.openStorage(ctx, VanillaSmoke.RIGHT, 6, 1280);
+        ctx.waitFor(mc -> ironInBox(mc.player.getInventory().getItem(2)) == 34, 160);
+        VanillaSmoke.closeToWorld(ctx);
+        selectBox(ctx, true);
+        VanillaSmoke.clickGui(ctx, VanillaSmoke.board(ctx).stock(0));
+        ctx.runOnClient(mc -> mc.gui.screen().children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow().setValue("1280"));
+        VanillaSmoke.clickButton(ctx, "stashroute.panel.apply");
+        ctx.runOnClient(mc -> TransferClickProbe.begin());
+        VanillaSmoke.clickButton(ctx, "stashroute.panel.start_pack");
+        awaitReportCount(ctx, "Packed 1280/1280 items · Completed", 1);
+        ctx.runOnClient(mc -> reportPortable("bulk-pack", 21, 21));
+        LoopbackSmoke.signal("bulk-packed");
+        await(ctx, "bulk-pack-verified");
+
+        selectBox(ctx, false);
+        ctx.runOnClient(mc -> TransferClickProbe.begin());
+        VanillaSmoke.clickButton(ctx, "stashroute.panel.start_unpack");
+        awaitReportCount(ctx, "Unpacked 1314/1314 items · Completed", 1);
+        ctx.runOnClient(mc -> reportPortable("bulk-unpack", 38, 4));
+        LoopbackSmoke.signal("bulk-unpacked");
+        await(ctx, "bulk-unpack-verified");
         System.out.println("STASHROUTE_QA_PORTABLE_CLIENT_PASS");
+    }
+
+    private static void selectBox(ClientGameTestContext ctx, boolean into) {
+        VanillaSmoke.openWarehouse(ctx);
+        VanillaSmoke.clickButton(ctx, "stashroute.panel.mode_menu");
+        VanillaSmoke.clickButton(ctx, into ? "stashroute.panel.mode_pack" : "stashroute.panel.mode_unpack");
+        VanillaSmoke.clickGui(ctx, VanillaSmoke.board(ctx).inventory(2));
+    }
+
+    private static void reportPortable(String label, int limit, int minQuickMoves) {
+        TransferClickProbe.end();
+        var sample = TransferClickProbe.largest(true);
+        int quickMoves = TransferClickProbe.portableQuickMoves();
+        if (TransferClickProbe.portableMenus() != 1 || sample.count() > limit || quickMoves < minQuickMoves) {
+            throw new AssertionError(label + " missed its portable batch target: " + sample + " quickMoves=" + quickMoves);
+        }
+        System.out.println("STASHROUTE_QA_PORTABLE_THROUGHPUT_PASS task=" + label + " clicks=" + sample.count()
+                + " quickMoves=" + quickMoves + " menuCount=1 dispatchMs=" + sample.spanMs());
+    }
+
+    private static void assertBulk(TestServerContext server, String guest, int chest, int box) {
+        if (!server.computeOnServer(s -> {
+            var p = s.getPlayerList().getPlayerByName(guest);
+            return VanillaSmoke.stock(s) == chest && ironInBox(p.getInventory().getItem(2)) == box
+                    && VanillaSmoke.chestIron(p.getInventory()) == 0 && p.getInventory().getItem(0).isEmpty()
+                    && p.containerMenu == p.inventoryMenu && p.containerMenu.getCarried().isEmpty();
+        })) throw new AssertionError("bulk pack/unpack did not preserve the exact box/chest quantities and selected slot");
+    }
+
+    private static int chestOpens(TestServerContext server, String guest) {
+        return server.computeOnServer(s -> s.getPlayerList().getPlayerByName(guest).getStats().getValue(Stats.CUSTOM, Stats.OPEN_CHEST));
     }
 
     private static void attemptBlockedContainerClick(ClientGameTestContext ctx) {

@@ -50,11 +50,12 @@ public final class PortableCrafting {
     record Placement(int slot, int button, ItemStack after, ItemStack carried) {}
     record IngredientMove(int source, int cellSlot, ItemStack stack, PickupPlanner.Plan plan) {}
     record Deposit(int slot, int count) {}
-    private record Repetition(int count, List<Placement> fill, List<Deposit> deposit) {
-        int end() { return fill.size() + 1 + deposit.size() + (seeded() ? 1 : 0); }
-        boolean batch() { return count > 1; }
-        boolean seeded() { return batch() && !deposit.isEmpty(); }
+    private record Repetition(int count, List<Placement> fill, CraftBatch.Collection collection, int end, boolean fast) {
+        Repetition(int count, List<Placement> fill, CraftBatch.Collection collection, boolean fast) {
+            this(count, fill, collection, fill.size() + collection.clicks(), fast);
+        }
     }
+    private record PlannedClick(int slot, int button, ContainerInput input, ItemStack before, Evidence evidence) {}
 
     private final Minecraft client;
     private LocalPlayer player;
@@ -144,7 +145,7 @@ public final class PortableCrafting {
     /** Call before competing actions; their effects cannot be attributed to our pending click. */
     public void invalidate() { if (active()) finish(Reason.INTERFERENCE, true); }
 
-    /** Settle at most the already-sent click; don't send another click or close. */
+    /** Settle only the already-sent clicks; do not send a new wave or close. */
     public void requestStop(Reason reason) {
         if (!active() || stopping != null) return;
         stopping = Objects.requireNonNull(reason, "reason");
@@ -210,17 +211,14 @@ public final class PortableCrafting {
     }
 
     private void settle() {
+        completed += pending.credit;
         pending = sentTail.pollFirst();
         if (++step == repetition.end()) {
             if (!emptyTable()) {
                 invalidate();
                 return;
             }
-            completed += repetition.count - (repetition.seeded() ? 1 : 0);
             repetition = null;
-        } else if (repetition.seeded() && step == repetition.end() - 1) {
-            // The seeded result is now confirmed in work inventory, even if the remaining grid is interrupted.
-            completed++;
         }
         if (pending != null) ticks = WAIT;
         else if (stopping != null) finish(stopping, false);
@@ -291,43 +289,86 @@ public final class PortableCrafting {
         }
         int fill = repetition.fill.size();
         if (step < fill) {
-            if (repetition.batch() && sendFillBatch()) return;
+            if (repetition.fast && sendFillBatch()) return;
             var place = repetition.fill.get(step);
             if (!placementAllowed(place, cursor)) {
                 invalidate();
                 return;
             }
             send(place.slot, place.button, placementEvidence(step, state));
-        } else if (step == fill || repetition.seeded() && step == repetition.end() - 1) {
-            var actual = bound.items[RESULT];
-            int remaining = repetition.count - (step == fill ? 0 : 1);
-            if (!cursor.isEmpty() || !exactGrid(remaining) || !same(actual, output) || !bound.slots[RESULT].isActive()
-                    || !bound.slots[RESULT].mayPickup(player)) {
-                invalidate();
+        } else collectResult(step - fill);
+    }
+
+    private void collectResult(int offset) {
+        int remaining = repetition.count;
+        for (var take : repetition.collection.takes()) {
+            if (offset < take.clicks()) {
+                sendTake(take, offset, remaining);
                 return;
             }
-            if (repetition.batch() && (!repetition.seeded() || step > fill)) {
-                // Recheck the real destination stacks, including any seed, before taking the remaining results.
-                var targets = CraftBatch.destinations(bound.items, FIRST_PLAYER, bound.workSlots, actual,
-                        remaining, i -> bound.slots[i].getMaxStackSize(actual),
-                        i -> bound.slots[i].isActive() && bound.slots[i].mayPlace(actual));
-                if (targets == null) {
-                    invalidate();
-                    return;
-                }
-                send(RESULT, 0, ContainerInput.QUICK_MOVE, Evidence.batch(state, inputs, actual, remaining, targets));
-            } else send(RESULT, 0, Evidence.take(state, inputs, actual, remaining));
-        } else {
-            var dest = repetition.deposit.get(step - fill - 1);
-            var current = bound.items[dest.slot];
-            if (cursor.isEmpty() || !ItemStack.isSameItemSameComponents(cursor, output)
-                    || Math.min(cursor.getCount(), room(current, cursor, inventoryLimit(dest.slot, cursor))) != dest.count) {
-                invalidate();
-                return;
-            }
-            send(dest.slot, 0, Evidence.inventory(state, dest.slot, cursor.copyWithCount(current.getCount() + dest.count),
-                    TransferInventory.stack(cursor, cursor.getCount() - dest.count)));
+            offset -= take.clicks();
+            remaining -= take.runs();
         }
+        var actual = bound.items[RESULT];
+        if (offset != 0 || remaining != repetition.collection.shiftRuns() || !cursor.isEmpty()
+                || !collectible(remaining)) {
+            invalidate();
+            return;
+        }
+        // Recheck the real destination stacks, including all confirmed seeds.
+        var targets = CraftBatch.destinations(bound.items, FIRST_PLAYER, bound.workSlots, actual,
+                remaining, i -> bound.slots[i].getMaxStackSize(actual),
+                i -> bound.slots[i].isActive() && bound.slots[i].mayPlace(actual));
+        if (targets == null) {
+            invalidate();
+            return;
+        }
+        send(RESULT, 0, ContainerInput.QUICK_MOVE, Evidence.batch(state, inputs, actual, remaining, targets).credit(remaining));
+    }
+
+    private boolean collectible(int remaining) {
+        return exactGrid(remaining) && same(bound.items[RESULT], remaining > 0 ? output : ItemStack.EMPTY)
+                && (remaining == 0 || bound.slots[RESULT].isActive() && bound.slots[RESULT].mayPickup(player));
+    }
+
+    private void sendTake(CraftBatch.Take take, int offset, int beforeRuns) {
+        int collected = Math.min(offset, take.runs());
+        int carriedCount = collected * output.getCount();
+        for (int i = 0; i < offset - collected; i++) carriedCount -= take.deposits().get(i).count();
+        if (!collectible(beforeRuns - collected) || !same(cursor, TransferInventory.stack(output, carriedCount))) {
+            invalidate();
+            return;
+        }
+        int limit = repetition.fast ? StashRouteConfig.get().batchLimit() : 1;
+        var clicks = new ArrayList<PlannedClick>();
+        int predicted = state;
+        var carried = cursor;
+        for (int index = offset; index < take.clicks() && clicks.size() < limit; index++) {
+            Evidence evidence;
+            ItemStack after;
+            int slot;
+            if (index < take.runs()) {
+                int count = carried.getCount() + output.getCount();
+                if (count > output.getMaxStackSize()) { invalidate(); return; }
+                after = output.copyWithCount(count);
+                slot = RESULT;
+                evidence = Evidence.take(predicted, inputs, output, beforeRuns - index, after);
+            } else {
+                var dest = take.deposits().get(index - take.runs());
+                slot = dest.slot();
+                var current = bound.items[slot];
+                if (Math.min(carried.getCount(), room(current, carried, inventoryLimit(slot, carried))) != dest.count()
+                        || !bound.slots[slot].mayPlace(carried)) { invalidate(); return; }
+                after = TransferInventory.stack(output, carried.getCount() - dest.count());
+                var stack = output.copyWithCount(current.getCount() + dest.count());
+                evidence = Evidence.inventory(predicted, slot, stack, after);
+                if (index == take.clicks() - 1) evidence.credit(take.runs());
+            }
+            clicks.add(new PlannedClick(slot, 0, ContainerInput.PICKUP, carried, evidence));
+            predicted = evidence.lastState();
+            carried = after;
+        }
+        sendWave(clicks);
     }
 
     private boolean placementAllowed(Placement place, ItemStack carried) {
@@ -348,29 +389,35 @@ public final class PortableCrafting {
     private boolean sendFillBatch() {
         int from = step;
         int limit = Math.min(repetition.fill.size(), from + StashRouteConfig.get().batchLimit());
-        // Never start or end an in-flight wave with a held ingredient.
-        if (!cursor.isEmpty()) return false;
-        while (limit > from && !repetition.fill.get(limit - 1).carried.isEmpty()) limit--;
         if (limit - from < 2) return false;
-        var packets = new ArrayList<ServerboundContainerClickPacket>(limit - from);
-        var evidence = new ArrayList<Evidence>(limit - from);
+        var clicks = new ArrayList<PlannedClick>(limit - from);
         int predicted = state;
         var carried = cursor;
+        for (int i = from; i < limit; i++) {
+            var place = repetition.fill.get(i);
+            if (!placementAllowed(place, carried)) return false;
+            var expected = placementEvidence(i, predicted);
+            clicks.add(new PlannedClick(place.slot, place.button, ContainerInput.PICKUP, carried, expected));
+            predicted = expected.lastState();
+            carried = place.carried;
+        }
+        sendWave(clicks);
+        return true;
+    }
+
+    private void sendWave(List<PlannedClick> clicks) {
         try {
-            for (int i = from; i < limit; i++) {
-                var place = repetition.fill.get(i);
-                if (!placementAllowed(place, carried)) return false;
-                var expected = placementEvidence(i, predicted);
-                packets.add(packet(place.slot, place.button, ContainerInput.PICKUP, predicted, carried));
-                evidence.add(expected);
-                predicted = expected.lastState();
-                carried = place.carried;
+            int predicted = state;
+            var packets = new ArrayList<ServerboundContainerClickPacket>(clicks.size());
+            for (var click : clicks) {
+                packets.add(packet(click.slot, click.button, click.input, predicted, click.before));
+                predicted = click.evidence.lastState();
             }
             ticks = WAIT;
             sending = true;
             for (int i = 0; i < packets.size(); i++) {
-                if (pending == null) pending = evidence.get(i);
-                else sentTail.addLast(evidence.get(i));
+                if (pending == null) pending = clicks.get(i).evidence;
+                else sentTail.addLast(clicks.get(i).evidence);
                 connection.send(packets.get(i));
             }
         } catch (RuntimeException failure) {
@@ -378,7 +425,6 @@ public final class PortableCrafting {
         } finally {
             sending = false;
         }
-        return true;
     }
 
     private Reason planNext() {
@@ -387,7 +433,7 @@ public final class PortableCrafting {
                     input -> gridLimit(input.cell + FIRST_CELL, input.item),
                     slot -> inventoryLimit(slot, bound.items[slot]), slot -> bound.slots[slot].getMaxStackSize(output));
             if (batch != null) {
-                repetition = new Repetition(batch.repetitions(), batch.fill(), batch.seed());
+                repetition = new Repetition(batch.repetitions(), batch.fill(), batch.collection(), true);
                 return Reason.NONE;
             }
         }
@@ -432,7 +478,8 @@ public final class PortableCrafting {
         }
         var deposit = deposits(simulated, bound.workSlots, output, i -> inventoryLimit(i, output));
         if (deposit == null) return Reason.INVENTORY_FULL;
-        repetition = new Repetition(1, fillClicks(moves, InventoryProfilesSlots.optimizationAvailable()), deposit);
+        var collection = new CraftBatch.Collection(List.of(new CraftBatch.Take(1, deposit)), 0, List.of());
+        repetition = new Repetition(1, fillClicks(moves, InventoryProfilesSlots.optimizationAvailable()), collection, false);
         return Reason.NONE;
     }
 
@@ -658,7 +705,7 @@ public final class PortableCrafting {
         private final List<Delta> deltas;
         private final ItemStack carried;
         private final boolean cursorRequired;
-        private int state, next;
+        private int state, next, credit;
         private boolean rejected, complete;
 
         private Evidence(int state, List<Delta> deltas, ItemStack carried) {
@@ -682,10 +729,10 @@ public final class PortableCrafting {
         }
 
         static Evidence take(int state, List<Input> inputs, ItemStack actual) {
-            return take(state, inputs, actual, 1);
+            return take(state, inputs, actual, 1, actual);
         }
 
-        static Evidence take(int state, List<Input> inputs, ItemStack actual, int beforeRuns) {
+        static Evidence take(int state, List<Input> inputs, ItemStack actual, int beforeRuns, ItemStack carried) {
             var deltas = new ArrayList<Delta>();
             // ResultSlot.onTake updates the preview on each ingredient change, then vanilla
             // broadcasts the final grid and carried stack. A seed leaves every cell populated.
@@ -695,7 +742,7 @@ public final class PortableCrafting {
             for (var input : inputs) {
                 deltas.add(new Delta(input.cell + FIRST_CELL, TransferInventory.stack(input.item, beforeRuns - 1)));
             }
-            return new Evidence(state, deltas, actual);
+            return new Evidence(state, deltas, carried);
         }
 
         static Evidence batch(int state, List<Input> inputs, ItemStack output, int repetitions,
@@ -713,6 +760,11 @@ public final class PortableCrafting {
             for (var input : inputs) deltas.add(new Delta(input.cell + FIRST_CELL, ItemStack.EMPTY));
             for (var dest : destinations) deltas.add(new Delta(dest.slot(), dest.after().copy()));
             return new Evidence(state, List.copyOf(deltas), ItemStack.EMPTY, false);
+        }
+
+        Evidence credit(int runs) {
+            credit = runs;
+            return this;
         }
 
         int lastState() { return (state + deltas.size() - next) & ClickConfirmation.STATE_MASK; }

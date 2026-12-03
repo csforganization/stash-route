@@ -9,8 +9,9 @@ public final class TransferClickProbe {
     private static boolean armed;
     private static int pickup, quickMove, other, craftingResultQuickMoves, craftingResultPickups;
     private static final java.util.Set<Integer> craftingMenus = new java.util.HashSet<>();
-    private static long firstCraft, lastCraft;
-    private static int craftingClicks;
+    private static long firstCraft, lastCraft, previousResultPickup;
+    private static int craftingClicks, resultWave, largestResultWave, portableQuickMoves;
+    private static final long WAVE_GAP_NANOS = 5_000_000L;
     private static long first, last;
     private static final java.util.Map<Integer, Sample> samples = new java.util.HashMap<>();
     record Sample(boolean portable, int count, long first, long last) {
@@ -20,7 +21,8 @@ public final class TransferClickProbe {
 
     static void begin() {
         pickup = quickMove = other = craftingResultQuickMoves = craftingResultPickups = craftingClicks = 0;
-        first = last = firstCraft = lastCraft = 0;
+        first = last = firstCraft = lastCraft = previousResultPickup = 0;
+        resultWave = largestResultWave = portableQuickMoves = 0;
         samples.clear();
         craftingMenus.clear();
         armed = true;
@@ -44,10 +46,12 @@ public final class TransferClickProbe {
     }
     static int craftingResultQuickMoves() { return craftingResultQuickMoves; }
     static int craftingResultPickups() { return craftingResultPickups; }
+    static int largestResultWave() { return largestResultWave; }
     static int craftingMenus() { return craftingMenus.size(); }
     static int craftingClicks() { return craftingClicks; }
     static long craftingSpanMs() { return (lastCraft - firstCraft) / 1_000_000; }
     static long portableMenus() { return samples.values().stream().filter(Sample::portable).count(); }
+    static int portableQuickMoves() { return portableQuickMoves; }
 
     public static void sent(ServerboundContainerClickPacket packet, boolean crafting, boolean portable) {
         if (!armed || packet.containerId() <= 0) return;
@@ -58,8 +62,14 @@ public final class TransferClickProbe {
             lastCraft = last;
             craftingMenus.add(packet.containerId());
             if (packet.slotNum() == 0 && packet.containerInput() == ContainerInput.QUICK_MOVE) craftingResultQuickMoves++;
-            if (packet.slotNum() == 0 && packet.containerInput() == ContainerInput.PICKUP) craftingResultPickups++;
+            if (packet.slotNum() == 0 && packet.containerInput() == ContainerInput.PICKUP) {
+                craftingResultPickups++;
+                resultWave = previousResultPickup != 0 && last - previousResultPickup < WAVE_GAP_NANOS ? resultWave + 1 : 1;
+                largestResultWave = Math.max(largestResultWave, resultWave);
+                previousResultPickup = last;
+            } else previousResultPickup = 0;
         } else {
+            if (portable && packet.containerInput() == ContainerInput.QUICK_MOVE) portableQuickMoves++;
             var sample = samples.get(packet.containerId());
             samples.put(packet.containerId(), sample == null ? new Sample(portable, 1, last, last)
                     : new Sample(portable, sample.count() + 1, sample.first(), last));

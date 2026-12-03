@@ -252,7 +252,7 @@ final class WholeStackMoveTest {
                 Map.of(0, ItemStack.EMPTY, binding.playerSlots[8], stone(10)));
     }
 
-    @Test void bundleItemAndBundleComponentAreNotPredicted() throws Exception {
+    @Test void shiftMovesBundleStacksWithoutInvokingPickupOverrides() throws Exception {
         var fixture = Fixture.chest(27);
         var bundle = new ItemStack(Items.BUNDLE);
         fixture.storage().setItem(0, bundle);
@@ -261,8 +261,13 @@ final class WholeStackMoveTest {
         fixture.storage().setItem(1, componentBundle);
         var binding = fixture.snapshot();
 
-        assertNull(predict(fixture, binding, withdraw(bundle, 1), 1, IPN));
-        assertNull(predict(fixture, binding, withdraw(componentBundle, 1), 1, IPN));
+        assertFalse(VanillaItemClicks.pickup(bundle));
+        assertFalse(VanillaItemClicks.pickup(componentBundle));
+        assertPlan(fixture, binding, withdraw(bundle, 1), 1, IPN, 0,
+                Map.of(0, ItemStack.EMPTY, binding.playerSlots[8], bundle));
+        var next = fixture.snapshot();
+        assertPlan(fixture, next, withdraw(componentBundle, 1), 1, IPN, 1,
+                Map.of(1, ItemStack.EMPTY, next.playerSlots[7], componentBundle));
     }
 
     @Test void rejectsUnprovenMenuTypesSlotOrderAndModifiedSlots() throws Exception {

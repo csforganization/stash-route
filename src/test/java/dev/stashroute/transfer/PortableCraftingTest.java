@@ -227,13 +227,21 @@ class PortableCraftingTest {
         var plan = CraftBatch.plan(stock, 10, new int[]{10, 11}, List.of(new Input(0, log)), output,
                 16, input -> 64, i -> 64, i -> 64);
         assertEquals(16, plan.repetitions());
-        assertEquals(List.of(new PortableCrafting.Deposit(11, 4)), plan.seed());
+        assertEquals(List.of(new PortableCrafting.Deposit(11, 4)), plan.collection().takes().getFirst().deposits());
         assertEquals(List.of(11, 1, 10, 1), plan.fill().stream().map(PortableCrafting.Placement::slot).toList());
         assertEquals(16, plan.fill().getLast().after().getCount());
         assertTrue(plan.fill().getLast().carried().isEmpty());
         stock[45] = output.copyWithCount(60);
-        assertNull(CraftBatch.plan(stock, 10, new int[]{10, 11}, List.of(new Input(0, log)), output,
-                16, input -> 64, i -> 64, i -> 64));
+        var exact = CraftBatch.plan(stock, 10, new int[]{10, 11}, List.of(new Input(0, log)), output,
+                16, input -> 64, i -> 64, i -> 64);
+        assertEquals(16, exact.repetitions());
+        assertEquals(0, exact.collection().shiftRuns());
+        assertEquals(List.of(new CraftBatch.Take(16, List.of(new PortableCrafting.Deposit(10, 64)))),
+                exact.collection().takes());
+        var unchanged = stock[45];
+        exact.forecastInventory(stock, 10, output);
+        assertTrue(ItemStack.matches(unchanged, stock[45]));
+        assertEquals(64, stock[10].getCount());
     }
 
     @Test
@@ -248,8 +256,27 @@ class PortableCraftingTest {
         var plan = CraftBatch.plan(stock, 10, new int[]{10, 12}, List.of(new Input(0, log)), output,
                 16, input -> 64, i -> 64, i -> 64);
         assertEquals(16, plan.repetitions());
-        assertEquals(List.of(new PortableCrafting.Deposit(12, 4)), plan.seed());
+        assertEquals(List.of(new PortableCrafting.Deposit(12, 4)), plan.collection().takes().getFirst().deposits());
         assertEquals(60, stock[11].getCount());
+    }
+
+    @Test
+    void seedSeveralWorkSlotsBeforeOneShiftMove() {
+        var stock = craftingStock();
+        var log = new ItemStack(Items.OAK_LOG);
+        var output = new ItemStack(Items.OAK_PLANKS, 4);
+        stock[10] = log.copyWithCount(48);
+        stock[11] = stock[12] = stock[45] = ItemStack.EMPTY;
+        var plan = CraftBatch.plan(stock, 10, new int[]{10, 11, 12}, List.of(new Input(0, log)), output,
+                48, input -> 64, i -> 64, i -> 64);
+        assertEquals(48, plan.repetitions());
+        assertEquals(45, plan.collection().shiftRuns());
+        assertEquals(List.of(12, 11, 10), plan.collection().takes().stream().map(t -> t.deposits().getFirst().slot()).toList());
+        plan.forecastInventory(stock, 10, output);
+        assertEquals(64, stock[10].getCount());
+        assertEquals(64, stock[11].getCount());
+        assertEquals(64, stock[12].getCount());
+        assertTrue(stock[45].isEmpty());
     }
 
     @Test
@@ -279,15 +306,19 @@ class PortableCraftingTest {
     }
 
     @Test
-    void batchDeclinesIngredientsWithRemaindersAndUnsupportedOutputHooks() {
+    void batchRejectsRemaindersAndUsesExactPickupForPostProcessedOutput() {
         var stock = craftingStock();
         stock[10] = new ItemStack(Items.HONEY_BOTTLE, 2);
         stock[45] = ItemStack.EMPTY;
         assertNull(CraftBatch.plan(stock, 10, new int[]{10, 45}, List.of(new Input(0, stock[10].copyWithCount(1))),
                 new ItemStack(Items.SUGAR, 3), 2, input -> 64, i -> 64, i -> 64));
         stock[10] = new ItemStack(Items.OAK_PLANKS, 2);
-        assertNull(CraftBatch.plan(stock, 10, new int[]{10, 45}, List.of(new Input(0, new ItemStack(Items.OAK_PLANKS))),
-                new ItemStack(Items.FILLED_MAP), 2, input -> 64, i -> 64, i -> 64));
+        var output = new ItemStack(Items.FILLED_MAP);
+        assertFalse(VanillaItemClicks.craftQuickMove(output));
+        var exact = CraftBatch.plan(stock, 10, new int[]{10, 45}, List.of(new Input(0, new ItemStack(Items.OAK_PLANKS))),
+                output, 2, input -> 64, i -> 64, i -> 64);
+        assertEquals(2, exact.repetitions());
+        assertEquals(0, exact.collection().shiftRuns());
     }
 
     @Test

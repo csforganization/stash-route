@@ -74,6 +74,16 @@ class PortablePickupBatchTest {
         assertEquals(64, original.getCount());
     }
 
+    @Test void anOversizedExactMoveSplitsOnlyAtACursorEmptyBoundary() {
+        var ordinary = PickupPlanner.plan(64, 64, 0, 64, 45).orElseThrow();
+        var prefix = PortablePickupBatch.fit(ordinary, 64, 64, 2);
+        assertEquals(32, prefix.amount());
+        assertEquals(2, prefix.steps().size());
+        assertEquals(new PickupPlanner.Counts(32, 32, 0), prefix.steps().getLast().after());
+        assertTrue(PortablePickupBatch.fit(ordinary, 64, 64, 1) == null);
+        assertEquals(45, ordinary.amount(), "fallback retains the original full exact move");
+    }
+
     private static ItemStack[] inventory() {
         var items = new ItemStack[63];
         Arrays.fill(items, ItemStack.EMPTY);

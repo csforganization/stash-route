@@ -161,6 +161,20 @@ final class PreparationSmoke {
         signal("craft-bulk-verified");
         System.out.println("STASHROUTE_QA_CRAFT_BULK_SERVER_PASS runs=75 packed=300 protectedSlot=empty cursor=empty");
 
+        var exactStock = List.of(new ItemStack(Items.SHULKER_BOX), new ItemStack(Items.OAK_LOG, 16));
+        var protectedPlanks = new ItemStack(Items.OAK_PLANKS, 5);
+        fixture(server, guest, true, exactStock);
+        server.runOnServer(s -> {
+            var p = s.getPlayerList().getPlayerByName(guest);
+            p.getInventory().setItem(7, protectedPlanks.copy());
+            p.inventoryMenu.broadcastChanges();
+        });
+        signal("craft-targeted-ready");
+        await(ctx, "craft-targeted-done");
+        assertServer(server, guest, "exact craft beside a protected matching stack", List.of(packed(Items.SHULKER_BOX,
+                new ItemStack(Items.OAK_PLANKS, 64))), List.of(personal(), table(), protectedPlanks));
+        signal("craft-targeted-verified");
+
         fixture(server, guest, false, directStock(1));
         signal("return-ready");
         await(ctx, "return-done");
@@ -283,8 +297,8 @@ final class PreparationSmoke {
                     "bulk fixture must leave the highest-priority hotbar slot protected and empty");
             int quickMoves = TransferClickProbe.craftingResultQuickMoves();
             int pickups = TransferClickProbe.craftingResultPickups();
-            check(quickMoves == 5 && pickups == 5 && TransferClickProbe.craftingMenus() == 1,
-                    "75 runs must take five seeded result batches on one workbench: " + quickMoves + "/" + pickups);
+            check(quickMoves > 0 && quickMoves <= 2 && pickups <= 5 && TransferClickProbe.craftingMenus() == 1,
+                    "75 runs must take at most two bulk result moves on one workbench: " + quickMoves + "/" + pickups);
             check(TransferClickProbe.portableMenus() == 1, "all 300 planks must enter the box in one menu");
             return "runs=75 quickMoves=" + quickMoves + " pickups=" + pickups
                     + " workbenchClicks=" + TransferClickProbe.craftingClicks() + " workbenchSpanMs=" + TransferClickProbe.craftingSpanMs()
@@ -293,6 +307,23 @@ final class PreparationSmoke {
         signal("craft-bulk-done");
         await(ctx, "craft-bulk-verified");
         System.out.println("STASHROUTE_QA_CRAFT_BULK_CLIENT_PASS " + metrics);
+
+        await(ctx, "craft-targeted-ready");
+        refreshStock(ctx, List.of(new ItemStack(Items.SHULKER_BOX), new ItemStack(Items.OAK_LOG, 16)),
+                List.of(personal(), table(), new ItemStack(Items.OAK_PLANKS, 5)));
+        ctx.runOnClient(mc -> TransferClickProbe.begin());
+        var targeted = Map.of(Items.OAK_PLANKS, 64L);
+        assertResult(run(ctx, "craft targeted", repeated(Blocks.OAK_PLANKS, 64), targeted, false, true, false),
+                "COMPLETE", "COMPLETED", targeted, Map.of(), Map.of());
+        int wave = ctx.computeOnClient(mc -> {
+            TransferClickProbe.end();
+            check(mc.player.getInventory().getItem(7).getCount() == 5, "protected matching stack was modified");
+            return TransferClickProbe.largestResultWave();
+        });
+        check(wave == 16, "protected output route should dispatch 16 exact result clicks together: " + wave);
+        signal("craft-targeted-done");
+        await(ctx, "craft-targeted-verified");
+        System.out.println("STASHROUTE_QA_CRAFT_TARGETED_PASS wave=" + wave + " protected=5 packed=64");
 
         await(ctx, "return-ready");
         refreshStock(ctx, directStock(1), false);
@@ -482,8 +513,11 @@ final class PreparationSmoke {
     }
 
     private static void refreshStock(ClientGameTestContext ctx, List<ItemStack> stock, boolean craft) {
-        ctx.waitFor(mc -> idle(mc) && matchesStacks(nonEmpty(mc.player.getInventory()),
-                craft ? List.of(personal(), table()) : List.of(personal())), 160);
+        refreshStock(ctx, stock, craft ? List.of(personal(), table()) : List.of(personal()));
+    }
+
+    private static void refreshStock(ClientGameTestContext ctx, List<ItemStack> stock, List<ItemStack> inventory) {
+        ctx.waitFor(mc -> idle(mc) && matchesStacks(nonEmpty(mc.player.getInventory()), inventory), 160);
         ctx.getInput().lookAt(VanillaSmoke.RIGHT);
         ctx.waitTick();
         ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);

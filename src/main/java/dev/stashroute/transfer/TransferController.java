@@ -813,8 +813,7 @@ public final class TransferController {
         while (part != null && clicks.size() + part.plan().steps().size() <= batchLimit) {
             var order = orders.get(index);
             var item = order.item();
-            if (item.getItem() instanceof net.minecraft.world.item.BundleItem
-                    || item.has(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS)) break;
+            if (!VanillaItemClicks.pickup(item)) break;
             int playerSlot = direction == TransferOrder.Direction.DEPOSIT ? part.source() : part.target();
             if (binding.menu.getSlot(playerSlot).getContainerSlot() == hand) break;
             for (var step : part.plan().steps()) {

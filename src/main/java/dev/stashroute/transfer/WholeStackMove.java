@@ -9,7 +9,8 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.IntPredicate;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
@@ -17,7 +18,6 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.inventory.ShulkerBoxSlot;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.ItemStack;
 
 /** Read-only prediction of one complete 26.2 vanilla QUICK_MOVE in an already bound storage menu. */
@@ -88,7 +88,6 @@ final class WholeStackMove {
                                      long remaining, InventoryProfilesSlots.Policy policy) {
         if (remaining <= 0 || remaining > order.amount()) return null;
         ItemStack wanted = order.item();
-        if (wanted.getItem() instanceof BundleItem || wanted.has(DataComponents.BUNDLE_CONTENTS)) return null;
         if (order.direction() == TransferOrder.Direction.DEPOSIT) {
             int slot = order.inventorySlot();
             return policy.isLocked(slot) ? null : candidate(binding, inventory, items, binding.playerSlots[slot], wanted, remaining, policy);
@@ -141,40 +140,47 @@ final class WholeStackMove {
 
     private static Plan candidate(TransferMenu binding, Inventory inventory, ItemStack[] items, int source,
                                   ItemStack wanted, long remaining, InventoryProfilesSlots.Policy policy) {
+        int selected = inventory.getSelectedSlot();
+        return candidate(binding.menu, inventory.player, binding.storageSlots, items, source, wanted, remaining,
+                i -> i < binding.storageSlots || !blocked(binding.menu.getSlot(i), true, selected, policy));
+    }
+
+    /** Predict a complete shift-click with an explicit destination predicate. */
+    static Plan candidate(AbstractContainerMenu menu, Player player, int storageSize, ItemStack[] items,
+                          int source, ItemStack wanted, long remaining, IntPredicate allowedDestination) {
         var stack = items[source];
-        var from = binding.menu.getSlot(source);
+        var from = menu.getSlot(source);
         int count = stack.getCount();
         if (stack.isEmpty() || count > remaining || !ItemStack.isSameItemSameComponents(stack, wanted)
-                || !from.mayPickup(inventory.player) || count > from.getMaxStackSize(stack)) return null;
+                || !from.isActive() || !from.mayPickup(player) || count > from.getMaxStackSize(stack)) return null;
 
         var changes = new HashMap<Integer, ItemStack>();
         int left = count;
-        boolean withdraw = source < binding.storageSlots;
+        boolean withdraw = source < storageSize;
         // ChestMenu/ShulkerBoxMenu scan storage forward and player slots in reverse.
         int first = withdraw ? items.length - 1 : 0;
-        int end = withdraw ? binding.storageSlots - 1 : binding.storageSlots;
+        int end = withdraw ? storageSize - 1 : storageSize;
         int step = withdraw ? -1 : 1;
-        int selected = inventory.getSelectedSlot();
         if (stack.isStackable()) {
             for (int i = first; i != end && left > 0; i += step) {
                 ItemStack existing = items[i];
                 if (existing.isEmpty() || !ItemStack.isSameItemSameComponents(stack, existing)) continue;
-                var to = binding.menu.getSlot(i);
+                var to = menu.getSlot(i);
                 int moved = Math.min(left, to.getMaxStackSize(existing) - existing.getCount());
                 if (moved <= 0) continue;
                 // Vanilla can merge without mayPlace. Decline if that would touch a slot we disallow.
-                if (!to.mayPlace(stack) || blocked(to, withdraw, selected, policy)) return null;
+                if (!to.isActive() || !to.mayPlace(stack) || !allowedDestination.test(i)) return null;
                 changes.put(i, existing.copyWithCount(existing.getCount() + moved));
                 left -= moved;
             }
         }
         if (left > 0) {
             for (int i = first; i != end; i += step) {
-                var to = binding.menu.getSlot(i);
+                var to = menu.getSlot(i);
                 if (!items[i].isEmpty() || !to.mayPlace(stack)) continue;
                 // Vanilla inserts into only the first acceptable empty slot per quickMoveStack call.
                 // Reject any residue: the enclosing QUICK_MOVE loop could otherwise repeat on the source.
-                if (blocked(to, withdraw, selected, policy) || left > to.getMaxStackSize(stack)) return null;
+                if (!to.isActive() || !allowedDestination.test(i) || left > to.getMaxStackSize(stack)) return null;
                 changes.put(i, stack.copyWithCount(left));
                 left = 0;
                 break;

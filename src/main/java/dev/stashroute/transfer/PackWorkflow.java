@@ -1,5 +1,6 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.PackRequest;
 import dev.stashroute.panel.TransferOrder;
@@ -79,9 +80,13 @@ public final class PackWorkflow {
         }
         for (var pick : job.orders()) if (pick.direction() != TransferOrder.Direction.WITHDRAW) return false;
         var empty = new ArrayList<Integer>();
+        var locks = InventoryProfilesSlots.locked();
+        boolean reverse = !job.intoBox() && StashRouteConfig.get().fastTransfers();
         for (int i = 0; i < 36 && empty.size() < 27; i++) {
-            int slot = (i + 9) % 36;
-            if (!used.contains(slot) && slot != p.getInventory().getSelectedSlot() && p.getInventory().getItem(slot).isEmpty()) empty.add(slot);
+            // Shift-click fills the hotbar and main inventory in reverse menu order.
+            int slot = ((reverse ? 35 - i : i) + 9) % 36;
+            if (!used.contains(slot) && !locks.contains(slot) && slot != p.getInventory().getSelectedSlot()
+                    && p.getInventory().getItem(slot).isEmpty()) empty.add(slot);
         }
         if (empty.isEmpty()) return false;
         request = job;
@@ -192,12 +197,13 @@ public final class PackWorkflow {
     private List<Chunk> planPacking() {
         var simulated = contents(expected[box]);
         var planned = new ArrayList<Chunk>();
+        boolean fast = StashRouteConfig.get().fastTransfers();
         for (int i = 0; i < remaining.length && planned.size() < stages.size(); i++) {
             if (remaining[i] <= 0) continue;
             var item = request.orders().get(i).item();
             long left = remaining[i];
             while (left > 0 && planned.size() < stages.size()) {
-                int n = (int) Math.min(left, Math.min(item.getMaxStackSize(), PackCapacity.room(item, simulated)));
+                int n = packingAmount(item, simulated, left, stages.size() - planned.size(), fast);
                 if (n == 0) break;
                 PackCapacity.reserve(item, simulated, n);
                 planned.add(new Chunk(i, new PortableShulker.Task(stages.get(planned.size()), item, n)));
@@ -205,6 +211,23 @@ public final class PackWorkflow {
             }
         }
         return List.copyOf(planned);
+    }
+
+    static int packingAmount(ItemStack item, List<ItemStack> slots, long left, int stages, boolean fast) {
+        int limit = item.getMaxStackSize();
+        int wave = (int) Math.min(left, Math.min(PackCapacity.room(item, slots), limit * stages));
+        int amount = Math.min(wave, limit);
+        if (fast && amount > 0 && VanillaItemClicks.pickup(item)) {
+            for (var existing : slots) {
+                int room = limit - existing.getCount();
+                if (room <= 0 || existing.isEmpty() || !ItemStack.isSameItemSameComponents(item, existing)) continue;
+                // The first compatible partial stack takes a whole stage in two clicks when sizes
+                // align. Only use the smaller stage if the same item volume still fits this wave.
+                if (room < amount && wave <= room + limit * (stages - 1)) return room;
+                break;
+            }
+        }
+        return amount;
     }
 
     private void stockTaken() {
@@ -242,20 +265,20 @@ public final class PackWorkflow {
         var membership = categories.get();
         // No warehouse actions happen during planning. Discard these hints before the next wave.
         var depositable = new HashMap<ItemIdentity, Boolean>();
+        var locks = InventoryProfilesSlots.locked();
+        boolean combine = StashRouteConfig.get().fastTransfers();
+        var available = stages.stream().filter(slot -> !locks.contains(slot)
+                && slot != player.getInventory().getSelectedSlot()).toList();
+        if (available.isEmpty()) { finish(TransferController.Reason.INVENTORY_FULL); return; }
         while (box < expected.length) {
-            var ready = new ArrayList<PortableShulker.Task>();
-            for (var stack : contents(expected[box])) {
-                if (stack.isEmpty() || skippedTypes.stream().anyMatch(skip -> StackEquivalence.sameItem(skip, stack))) continue;
-                if (!depositable.computeIfAbsent(ItemIdentity.of(stack), ignored -> canDeposit(at, membership, stack))) {
-                    skippedTypes.add(stack);
-                    hadUnplaced = true;
-                    continue;
-                }
-                ready.add(new PortableShulker.Task(stages.get(ready.size()), stack, Math.min(stack.getCount(), stack.getMaxStackSize())));
-                if (ready.size() == stages.size()) break;
-            }
-            if (!ready.isEmpty()) {
-                tasks = List.copyOf(ready);
+            tasks = unpackTasks(contents(expected[box]), available, combine, stack -> {
+                if (skippedTypes.stream().anyMatch(skip -> StackEquivalence.sameItem(skip, stack))) return false;
+                if (depositable.computeIfAbsent(ItemIdentity.of(stack), ignored -> canDeposit(at, membership, stack))) return true;
+                skippedTypes.add(stack);
+                hadUnplaced = true;
+                return false;
+            });
+            if (!tasks.isEmpty()) {
                 portableMove(false, Leg.TAKE_BOX);
                 return;
             }
@@ -263,6 +286,38 @@ public final class PackWorkflow {
             skippedTypes.clear();
         }
         finish(hadUnplaced ? TransferController.Reason.CONTAINER_FULL : TransferController.Reason.COMPLETED);
+    }
+
+    /** Put whole component-identical source piles in the same stage where they fit. */
+    static List<PortableShulker.Task> unpackTasks(List<ItemStack> contents, List<Integer> stages, boolean combine,
+                                                java.util.function.Predicate<ItemStack> canDeposit) {
+        var tasks = new ArrayList<PortableShulker.Task>();
+        for (var stack : contents) {
+            if (stack.isEmpty()) continue;
+            boolean canCombine = combine && VanillaItemClicks.pickup(stack);
+            int limit = stack.getMaxStackSize();
+            int amount = Math.min(stack.getCount(), limit);
+            int best = -1, fullest = 0;
+            if (canCombine && amount < limit) {
+                for (int i = 0; i < tasks.size(); i++) {
+                    var task = tasks.get(i);
+                    if (task.amount() > fullest && task.amount() + amount <= limit
+                            && ItemStack.isSameItemSameComponents(task.item(), stack)) {
+                        best = i;
+                        fullest = task.amount();
+                    }
+                }
+            }
+            if (best >= 0) {
+                var task = tasks.get(best);
+                tasks.set(best, new PortableShulker.Task(task.stagingSlot(), stack, fullest + amount));
+            } else if (tasks.size() < stages.size() && canDeposit.test(stack)) {
+                tasks.add(new PortableShulker.Task(stages.get(tasks.size()), stack, amount));
+            }
+            // When the stage list is full, later compatible piles may still fit existing tasks.
+            if (!combine && tasks.size() == stages.size()) break;
+        }
+        return List.copyOf(tasks);
     }
 
     private static boolean canDeposit(TransferController.Scope at, Rule.CategoryMembership membership, ItemStack stack) {
