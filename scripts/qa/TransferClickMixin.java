@@ -18,8 +18,11 @@ abstract class TransferClickMixin {
             var player = net.minecraft.client.Minecraft.getInstance().player;
             var menu = player == null ? null : player.containerMenu;
             boolean matchingMenu = menu != null && menu.containerId == click.containerId();
-            TransferClickProbe.sent(click, matchingMenu && menu instanceof net.minecraft.world.inventory.CraftingMenu,
-                    matchingMenu && menu instanceof net.minecraft.world.inventory.ShulkerBoxMenu);
+            int resultSlot = matchingMenu && menu instanceof net.minecraft.world.inventory.CraftingMenu
+                    ? net.minecraft.world.inventory.CraftingMenu.RESULT_SLOT
+                    : matchingMenu && menu instanceof net.minecraft.world.inventory.StonecutterMenu
+                            ? net.minecraft.world.inventory.StonecutterMenu.RESULT_SLOT : -1;
+            TransferClickProbe.sent(click, resultSlot, matchingMenu && menu instanceof net.minecraft.world.inventory.ShulkerBoxMenu);
         }
     }
 }

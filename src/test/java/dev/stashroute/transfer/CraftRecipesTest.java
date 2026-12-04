@@ -104,6 +104,21 @@ class CraftRecipesTest {
         assertEquals(3, recipes.getFirst().result().getCount());
     }
 
+    @Test
+    void capturesServerStonecuttingWithoutARecipeBookEntryAndCarriesStationIntoPlan() {
+        var entry = new net.minecraft.world.item.crafting.SelectableRecipe.SingleInputEntry<net.minecraft.world.item.crafting.StonecutterRecipe>(
+                Ingredient.of(Items.STONE), new net.minecraft.world.item.crafting.SelectableRecipe<>(result(2), Optional.empty()));
+        var sync = new net.minecraft.world.item.crafting.SelectableRecipe.SingleInputSet<>(List.of(entry));
+        var recipes = CraftRecipes.captureStone(sync, new ContextMap.Builder().create(SlotDisplayContext.CONTEXT), FeatureFlags.VANILLA_SET);
+        assertEquals(1, recipes.size());
+        var raw = dev.stashroute.panel.ItemIdentity.of(new ItemStack(Items.STONE));
+        var plan = CraftPlan.plan(new ItemStack(Items.EMERALD), 4, java.util.Map.of(raw, 2L), java.util.Map.of(), recipes);
+        assertEquals(4, plan.supplied());
+        assertEquals(java.util.Map.of(raw, 2L), plan.withdrawals());
+        assertEquals(CraftStation.STONECUTTER, plan.steps().getFirst().station());
+        assertEquals(2, plan.steps().getFirst().runs());
+    }
+
     private static List<CraftPlan.Recipe> capture(ClientRecipeBook book) {
         return CraftRecipes.capture(book, new ContextMap.Builder().create(SlotDisplayContext.CONTEXT),
                 FeatureFlags.VANILLA_SET);

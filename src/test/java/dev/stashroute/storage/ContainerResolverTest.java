@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -93,6 +94,44 @@ final class ContainerResolverTest {
                 ContainerResolver.resolveLoadedState(states::get, EAST));
         assertTrue(ContainerResolver.resolveLoadedState(states::get, EAST.east()).isEmpty());
         assertTrue(ContainerResolver.resolveLoadedState(states::get, WEST.west()).isEmpty());
+    }
+
+    @Test
+    void largeBarrelsPairOnlyWithRuleAndReciprocalBottomsOnEveryAxis() {
+        var id = Identifier.withDefaultNamespace("barrel");
+        for (Direction direction : Direction.values()) {
+            BlockPos neighbor = WEST.relative(direction);
+            var states = new HashMap<>(Map.of(WEST, barrel(direction.getOpposite()), neighbor, barrel(direction)));
+            var pair = new ContainerKey(WEST, neighbor, id);
+            var single = new ContainerKey(WEST, null, id);
+            assertEquals(Optional.of(single), ContainerResolver.resolveLoadedState(states::get, WEST, false));
+            assertEquals(Optional.of(pair), ContainerResolver.resolveLoadedState(states::get, WEST, true));
+            assertEquals(Optional.of(pair), ContainerResolver.resolveLoadedState(states::get, neighbor, true));
+            assertEquals(54, ContainerResolver.slots(pair));
+            states.put(neighbor, barrel(direction.getOpposite()));
+            assertEquals(Optional.of(single), ContainerResolver.resolveLoadedState(states::get, WEST, true));
+            assertTrue(ContainerResolver.changedIdentity(states::get, pair, neighbor, true));
+        }
+    }
+
+    @Test
+    void aCrossChunkBarrelDoesNotReuseSingleOrPairedStockWithoutEvidence() {
+        var id = Identifier.withDefaultNamespace("barrel");
+        var pair = new ContainerKey(WEST, EAST, id);
+        var single = new ContainerKey(WEST, null, id);
+        var states = new HashMap<>(Map.of(WEST, barrel(Direction.WEST)));
+        assertTrue(ContainerResolver.resolveLoadedState(states::get, WEST, true).isEmpty());
+        assertFalse(ContainerResolver.changedIdentity(states::get, pair, EAST, true));
+        states.put(EAST, barrel(Direction.EAST));
+        assertTrue(ContainerResolver.changedInChunk(states::get, single, 1, 0, true));
+        assertFalse(ContainerResolver.changedInChunk(states::get, single, 1, 0, false));
+        states.put(EAST, Blocks.AIR.defaultBlockState());
+        assertTrue(ContainerResolver.changedIdentity(states::get, pair, EAST, true));
+        assertEquals(Optional.of(single), ContainerResolver.resolveLoadedState(states::get, WEST, true));
+    }
+
+    private static BlockState barrel(Direction facing) {
+        return Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, facing);
     }
 
     private static BlockState chest(ChestType type) {

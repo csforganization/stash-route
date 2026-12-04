@@ -102,6 +102,8 @@ public final class WarehouseStore {
         private final Map<BlockPos, Set<ContainerKey>> keysByPosition = new HashMap<>();
         private final Map<Long, Set<ContainerKey>> keysByChunk = new HashMap<>();
         private long revision;
+        private boolean largeBarrelsVisible;
+        private long visibilityRevision;
         private long persistedRevision;
         private PendingWrite pending;
         private Long lastWriteFailure;
@@ -114,15 +116,35 @@ public final class WarehouseStore {
         }
 
         public Map<ContainerKey, StoredContainer> entries() {
-            return Collections.unmodifiableMap(new LinkedHashMap<>(containers));
+            var visible = new LinkedHashMap<ContainerKey, StoredContainer>();
+            containers.forEach((key, value) -> {
+                if (visible(key)) visible.put(key, value);
+            });
+            return Collections.unmodifiableMap(visible);
         }
 
-        /** Changes when a server-backed snapshot, classification or region changes. */
-        public long revision() { return revision; }
+        /** Changes when a server-backed snapshot, classification, region or visibility changes. */
+        public long revision() { return revision + visibilityRevision; }
 
         /** Returns the current immutable classified snapshot, or null if the key is not classified. */
         public StoredContainer entry(ContainerKey key) {
-            return containers.get(key);
+            return visible(key) ? containers.get(key) : null;
+        }
+
+        private boolean visible(ContainerKey key) {
+            return largeBarrelsVisible || key.second() == null || !ContainerResolver.isBarrel(key);
+        }
+
+        void observeLargeBarrelRule(boolean enabled, java.util.function.Predicate<ContainerKey> confirmedPair) {
+            // False is authoritative here. Before a rule is known, paired entries stay hidden but persist.
+            for (ContainerKey key : List.copyOf(containers.keySet())) {
+                if (ContainerResolver.isBarrel(key) && (enabled
+                        ? key.second() == null && confirmedPair.test(key) : key.second() != null)) unclassify(key);
+            }
+            if (largeBarrelsVisible != enabled) {
+                largeBarrelsVisible = enabled;
+                visibilityRevision++;
+            }
         }
 
         public List<Region> regions() {
@@ -221,11 +243,11 @@ public final class WarehouseStore {
         }
 
         boolean contains(ContainerKey key) {
-            return containers.containsKey(key);
+            return entry(key) != null;
         }
 
         Rule ruleFor(ContainerKey key) {
-            StoredContainer stored = containers.get(key);
+            StoredContainer stored = entry(key);
             return stored == null ? null : stored.rule();
         }
 

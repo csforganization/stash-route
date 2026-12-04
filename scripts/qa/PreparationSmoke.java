@@ -175,6 +175,7 @@ final class PreparationSmoke {
                 new ItemStack(Items.OAK_PLANKS, 64))), List.of(personal(), table(), protectedPlanks));
         signal("craft-targeted-verified");
 
+        stationHost(ctx, server, guest);
         fixture(server, guest, false, directStock(1));
         signal("return-ready");
         await(ctx, "return-done");
@@ -184,6 +185,62 @@ final class PreparationSmoke {
         IpnTransferSmoke.host(ctx, server, guest);
         System.out.println("STASHROUTE_QA_PREPARATION_SERVER_PASS mixed=4 singleBoxes=2 cutoff=2/4 compact=30/64 split=27+1"
                 + " craftOffLogs=2 craftOnFences=3/6 failedReturnInGuest=4 cursor=empty");
+    }
+
+    private static List<ItemStack> stationStock(int scenario) {
+        return switch (scenario) {
+            case 0 -> List.of(new ItemStack(Items.SHULKER_BOX), new ItemStack(Items.STONE_BRICK_STAIRS, 2),
+                    table(), new ItemStack(Items.STONECUTTER));
+            case 1 -> List.of(new ItemStack(Items.SHULKER_BOX), new ItemStack(Items.STONE_BRICKS, 2), new ItemStack(Items.STONECUTTER));
+            case 2 -> List.of(new ItemStack(Items.SHULKER_BOX), new ItemStack(Items.OAK_LOG), table());
+            case 3 -> List.of(new ItemStack(Items.SHULKER_BOX), new ItemStack(Items.STONE_BRICKS, 6), new ItemStack(Items.STONECUTTER));
+            default -> throw new AssertionError(scenario);
+        };
+    }
+
+    private static void stationHost(ClientGameTestContext ctx, TestServerContext server, String guest) throws IOException {
+        server.runCommand("recipe give " + guest + " minecraft:oak_planks");
+        server.runCommand("recipe give " + guest + " minecraft:stone_brick_stairs");
+        for (int i = 0; i < 4; i++) {
+            fixture(server, guest, i == 3, stationStock(i));
+            signal("station-ready-" + i);
+            await(ctx, "station-done-" + i);
+            var product = new ItemStack(i == 2 ? Items.OAK_PLANKS : Items.STONE_BRICK_STAIRS, stationAmount(i));
+            var box = packed(Items.SHULKER_BOX, product);
+            var stock = i == 0 ? List.of(box, table(), new ItemStack(Items.STONECUTTER))
+                    : i == 3 ? List.of(box, new ItemStack(Items.STONECUTTER)) : List.of(box);
+            var held = i == 0 ? List.of(personal()) : i == 1 ? List.of(personal(), new ItemStack(Items.STONECUTTER))
+                    : List.of(personal(), table());
+            assertServer(server, guest, "workstation scenario " + i, stock, held, i == 3 ? TABLE_SLOT : -1);
+        }
+        System.out.println("STASHROUTE_QA_STATIONS_SERVER_PASS direct=untouched stonecutter=used table=used held=preferred");
+    }
+
+    private static int stationAmount(int scenario) { return scenario < 2 ? 2 : 4; }
+
+    private static void stationGuest(ClientGameTestContext ctx) throws IOException {
+        for (int i = 0; i < 4; i++) {
+            await(ctx, "station-ready-" + i);
+            refreshStock(ctx, stationStock(i), i == 3);
+            var product = i == 2 ? Blocks.OAK_PLANKS : Blocks.STONE_BRICK_STAIRS;
+            int count = stationAmount(i);
+            var target = Map.of(product.asItem(), (long) count);
+            if (i == 1) ctx.runOnClient(mc -> TransferClickProbe.begin());
+            var result = run(ctx, "workstation " + i, repeated(product, count), target, false, true, false);
+            if (i == 1) {
+                int wave = ctx.computeOnClient(mc -> {
+                    TransferClickProbe.end();
+                    check(TransferClickProbe.craftingMenus() == 1, "fast cutting should reuse one stonecutter menu");
+                    return TransferClickProbe.largestResultWave();
+                });
+                check(wave == count, "fast cutting should dispatch both output pickups in one wave, got " + wave);
+                System.out.println("STASHROUTE_QA_STONE_FAST_PASS wave=" + wave);
+            }
+            var carried = i == 0 || i == 3 ? Map.<Item, Long>of() : Map.of(i == 1 ? Items.STONECUTTER : Items.CRAFTING_TABLE, 1L);
+            assertResult(result, "COMPLETE", "COMPLETED", target, Map.of(), carried);
+            signal("station-done-" + i);
+        }
+        System.out.println("STASHROUTE_QA_STATIONS_CLIENT_PASS direct=untouched stonecutter=used table=used");
     }
 
     static void guest(ClientGameTestContext ctx) throws IOException {
@@ -325,6 +382,7 @@ final class PreparationSmoke {
         await(ctx, "craft-targeted-verified");
         System.out.println("STASHROUTE_QA_CRAFT_TARGETED_PASS wave=" + wave + " protected=5 packed=64");
 
+        stationGuest(ctx);
         await(ctx, "return-ready");
         refreshStock(ctx, directStock(1), false);
         setStackLimitRule(ctx);
@@ -948,7 +1006,7 @@ final class PreparationSmoke {
         if (expected.stream().anyMatch(item -> item.is(Items.DIAMOND))) {
             check(ItemStack.matches(inventory.getItem(PERSONAL_SLOT), personal()), phase + ": personal stack moved");
         }
-        if (expected.stream().anyMatch(item -> item.is(Items.CRAFTING_TABLE))) {
+        if (tableSlot >= 0 && expected.stream().anyMatch(item -> item.is(Items.CRAFTING_TABLE))) {
             check(ItemStack.matches(inventory.getItem(tableSlot), table()), phase + ": personal workbench moved");
         }
     }

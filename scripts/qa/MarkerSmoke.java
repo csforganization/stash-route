@@ -346,6 +346,40 @@ final class MarkerSmoke {
         System.out.println("STASHROUTE_QA_BATCH_RESUME_PASS chest=true crafting=true inventory=true cancel=true apply=true");
     }
 
+    static void exerciseBatchArea(ClientGameTestContext ctx, int expectedStock) {
+        VanillaSmoke.openWarehouse(ctx);
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.open");
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.begin_area");
+        ctx.waitFor(mc -> mc.gui.screen() == null, 80);
+        toggle(ctx, VanillaSmoke.LEFT);
+        toggle(ctx, VanillaSmoke.RIGHT);
+        ctx.runOnClient(mc -> mc.gui.toastManager().clear());
+        ctx.waitTick();
+        ctx.takeScreenshot("batch-area-selection");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
+        applyCount(ctx, 1);
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.back_to_selection");
+
+        toggle(ctx, LOOSE); // A crafting table can be a corner, without opening it.
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
+        ctx.waitFor(mc -> VanillaSmoke.findButton(mc, b -> VanillaSmoke.labelIs(b,
+                "stashroute.batch.back_to_selection")) != null, 80);
+        if (ctx.computeOnClient(mc -> VanillaSmoke.findButton(mc, b -> VanillaSmoke.labelIs(b, "stashroute.batch.apply")) != null)) {
+            throw new AssertionError("the third corner should discard the old selection");
+        }
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.back_to_selection");
+        toggle(ctx, VanillaSmoke.RIGHT); // The new cuboid clips one half of the same double chest.
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
+        applyCount(ctx, 1);
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.apply");
+        ctx.waitFor(mc -> mc.gui.screen() == null, 80);
+        VanillaSmoke.openStorage(ctx, VanillaSmoke.LEFT, 6, expectedStock);
+        VanillaSmoke.clickButton(ctx, "stashroute.classify.button");
+        ctx.waitFor(mc -> VanillaSmoke.findButton(mc, b -> VanillaSmoke.labelIs(b, "stashroute.classify.unclassify")) != null, 80);
+        VanillaSmoke.closeToWorld(ctx);
+        System.out.println("STASHROUTE_QA_BATCH_AREA_PASS corners=4 dedup=true reset=true applied=true");
+    }
+
     private static void checkResumedPreview(ClientGameTestContext ctx, String interruption) {
         ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
         try {

@@ -14,13 +14,17 @@ import java.util.Objects;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.StonecutterScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.HashedStack;
+import net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.CraftingMenu;
@@ -28,9 +32,10 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 
 /** One batch of static, no-remainder recipes in a server-opened portable workbench. Client thread only. */
 public final class PortableCrafting {
@@ -45,7 +50,7 @@ public final class PortableCrafting {
 
     public record Result(int repetitions, Reason reason) {}
 
-    private record Bound(CraftingMenu menu, CraftingScreen screen, Slot[] slots, int[] playerSlots,
+    private record Bound(AbstractContainerMenu menu, AbstractContainerScreen<?> screen, Slot[] slots, int[] playerSlots,
                          int[] workSlots, ItemStack[] items) {}
     record Placement(int slot, int button, ItemStack after, ItemStack carried) {}
     record IngredientMove(int source, int cellSlot, ItemStack stack, PickupPlanner.Plan plan) {}
@@ -67,7 +72,8 @@ public final class PortableCrafting {
     private ItemStack output, cursor;
     private List<Input> inputs;
     private List<Integer> workSlots;
-    private int tableSlot, requested, completed, ticks, state, step;
+    private int stationSlot, requested, completed, ticks, state, step;
+    private CraftStation station;
     private Repetition repetition;
     private Evidence pending;
     private final ArrayDeque<Evidence> sentTail = new ArrayDeque<>();
@@ -78,13 +84,14 @@ public final class PortableCrafting {
     public PortableCrafting(Minecraft client) { this.client = Objects.requireNonNull(client, "client"); }
 
     /** Player-inventory indices, not menu slots. The owner serializes opens and excludes locked work slots. */
-    public boolean start(int tableSlot, ItemStack output, List<Input> inputs, int repetitions, List<Integer> workSlots) {
+    boolean start(CraftStation station, int stationSlot, ItemStack output, List<Input> inputs, int repetitions,
+                  List<Integer> workSlots) {
         var current = client.player;
         var world = client.level;
         var listener = client.getConnection();
         if (active() || needsReconnect() || !client.isWindowActive() || world == null || listener == null
                 || client.gameMode == null || current == null || !canOperate(current) || !idle(current)
-                || !playerSlot(tableSlot) || !validStack(output) || repetitions <= 0
+                || !playerSlot(stationSlot) || !validStack(output) || repetitions <= 0
                 || inputs == null || inputs.isEmpty() || inputs.size() > CELLS
                 || workSlots == null || workSlots.isEmpty() || workSlots.size() >= PLAYER || !QuickOpen.available()) return false;
         var cells = new boolean[CELLS];
@@ -92,29 +99,31 @@ public final class PortableCrafting {
             if (input == null || input.cell < 0 || input.cell >= CELLS || cells[input.cell]
                     || !validStack(input.item) || input.item.getCount() != 1) return false;
             cells[input.cell] = true;
+        if (station == CraftStation.STONECUTTER && (inputs.size() != 1 || inputs.getFirst().cell != 0)) return false;
         }
         var inventory = current.getInventory();
         int selectedSlot = inventory.getSelectedSlot();
         if (!playerSlot(selectedSlot)) return false;
         var used = new boolean[PLAYER];
-        used[tableSlot] = used[selectedSlot] = true;
+        used[stationSlot] = used[selectedSlot] = true;
         for (Integer slot : workSlots) {
             if (slot == null || !playerSlot(slot) || used[slot]) return false;
             used[slot] = true;
         }
-        int menuSlot = QuickOpen.menuSlot(tableSlot);
+        int menuSlot = QuickOpen.menuSlot(stationSlot);
         if (menuSlot < 0 || menuSlot >= current.inventoryMenu.slots.size()) return false;
         var selected = current.inventoryMenu.getSlot(menuSlot);
-        var table = inventory.getItem(tableSlot);
-        if (!validStack(table) || table.getItem() != Items.CRAFTING_TABLE || selected.container != inventory
-                || selected.getContainerSlot() != tableSlot || !same(selected.getItem(), table)) return false;
+        var tool = inventory.getItem(stationSlot);
+        if (!validStack(tool) || !tool.is(station.item()) || selected.container != inventory
+                || selected.getContainerSlot() != stationSlot || !same(selected.getItem(), tool)) return false;
 
         this.beforeOpen = new ItemStack[PLAYER];
         for (int i = 0; i < PLAYER; i++) beforeOpen[i] = inventory.getItem(i).copy();
         this.player = current;
         this.level = world;
         this.connection = listener;
-        this.tableSlot = tableSlot;
+        this.stationSlot = stationSlot;
+        this.station = station;
         this.output = output.copy();
         this.inputs = inputs.stream().sorted(Comparator.comparingInt(Input::cell)).toList();
         this.workSlots = List.copyOf(workSlots);
@@ -182,7 +191,7 @@ public final class PortableCrafting {
         if (!mayRead()) return;
         if (menuId == player.inventoryMenu.containerId) {
             checkUnchanged();
-        } else if (pending == null || menuId != bound.menu.containerId || slot < 0 || slot >= SLOTS
+        } else if (pending == null || menuId != bound.menu.containerId || slot < 0 || slot >= bound.slots.length
                 || stateId != bound.menu.getStateId() || !same(item, bound.slots[slot].getItem())
                 || !pending.slot(stateId, slot, item)) {
             invalidate();
@@ -211,9 +220,10 @@ public final class PortableCrafting {
     }
 
     private void settle() {
+        boolean selectedRecipe = pending.selectRecipe;
         completed += pending.credit;
         pending = sentTail.pollFirst();
-        if (++step == repetition.end()) {
+        if (!selectedRecipe && ++step == repetition.end()) {
             if (!emptyTable()) {
                 invalidate();
                 return;
@@ -233,11 +243,14 @@ public final class PortableCrafting {
     }
 
     private Bound bind(int menuId, int stateId, List<ItemStack> items, ItemStack carried) {
-        if (!openingLive() || !(player.containerMenu instanceof CraftingMenu menu)
-                || menu.containerId != menuId || !(client.gui.screen() instanceof CraftingScreen screen)
-                || !carried.isEmpty() || !TransferMenu.contentApplied(menu, stateId, items, carried)) return null;
-        for (int i = 0; i < FIRST_PLAYER; i++) if (!items.get(i).isEmpty()) return null;
-        var mapping = playerMapping(menu, player.getInventory());
+        if (!openingLive() || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)
+                || screen.getMenu().containerId != menuId || !carried.isEmpty()) return null;
+        var menu = screen.getMenu();
+        if (!TransferMenu.contentApplied(menu, stateId, items, carried)) return null;
+        int first = playerStart();
+        for (int i = 0; i < first; i++) if (!items.get(i).isEmpty()) return null;
+        var mapping = menu instanceof CraftingMenu crafting ? playerMapping(crafting, player.getInventory())
+                : menu instanceof StonecutterMenu stone ? stoneMapping(stone, player.getInventory()) : null;
         if (mapping == null) return null;
         for (int i = 0; i < PLAYER; i++) if (!same(items.get(mapping[i]), beforeOpen[i])) return null;
         return new Bound(menu, screen, menu.slots.toArray(Slot[]::new), mapping,
@@ -265,6 +278,29 @@ public final class PortableCrafting {
         }
         return mapping;
     }
+
+    private static int[] stoneMapping(StonecutterMenu menu, Inventory inventory) {
+        int first = StonecutterMenu.RESULT_SLOT + 1;
+        if (menu.slots.size() != first + PLAYER) return null;
+        var input = menu.getSlot(StonecutterMenu.INPUT_SLOT);
+        var result = menu.getSlot(StonecutterMenu.RESULT_SLOT);
+        if (input.container != menu.container || input.getContainerSlot() != 0 || input.index != StonecutterMenu.INPUT_SLOT
+                || !(result.container instanceof ResultContainer) || result.getContainerSlot() != 1
+                || result.index != StonecutterMenu.RESULT_SLOT) return null;
+        var mapping = new int[PLAYER];
+        Arrays.fill(mapping, -1);
+        for (int i = first; i < menu.slots.size(); i++) {
+            var slot = menu.getSlot(i);
+            int index = slot.getContainerSlot();
+            if (slot.index != i || slot.container != inventory || !playerSlot(index) || mapping[index] != -1) return null;
+            mapping[index] = i;
+        }
+        return mapping;
+    }
+
+    private int playerStart() { return station == CraftStation.TABLE ? FIRST_PLAYER : StonecutterMenu.RESULT_SLOT + 1; }
+    private int resultSlot() { return station == CraftStation.TABLE ? RESULT : StonecutterMenu.RESULT_SLOT; }
+    private int inputSlot(Input input) { return station == CraftStation.TABLE ? input.cell + FIRST_CELL : StonecutterMenu.INPUT_SLOT; }
 
     private void advance() {
         if (repetition == null) {
@@ -296,7 +332,29 @@ public final class PortableCrafting {
                 return;
             }
             send(place.slot, place.button, placementEvidence(step, state));
-        } else collectResult(step - fill);
+        } else if (station == CraftStation.STONECUTTER && step == fill && bound.items[resultSlot()].isEmpty()) selectStoneRecipe();
+        else collectResult(step - fill);
+    }
+
+    private void selectStoneRecipe() {
+        var menu = (StonecutterMenu) bound.menu;
+        if (!exactGrid(repetition.count) || !cursor.isEmpty() || menu.getSelectedRecipeIndex() != -1) { invalidate(); return; }
+        var context = SlotDisplayContext.fromLevel(level);
+        var visible = menu.getVisibleRecipes().entries();
+        for (int index = 0; index < visible.size(); index++) {
+            var display = visible.get(index).recipe().optionDisplay();
+            if (!same(output, CraftRecipes.stoneOutput(display, context, level.enabledFeatures()))) continue;
+            try {
+                pending = Evidence.stoneSelection(state, output);
+                ticks = WAIT;
+                sending = true;
+                connection.send(new ServerboundContainerButtonClickPacket(menu.containerId, index));
+            } catch (RuntimeException failure) {
+                finish(Reason.NETWORK_ERROR, true);
+            } finally { sending = false; }
+            return;
+        }
+        invalidate();
     }
 
     private void collectResult(int offset) {
@@ -327,8 +385,8 @@ public final class PortableCrafting {
     }
 
     private boolean collectible(int remaining) {
-        return exactGrid(remaining) && same(bound.items[RESULT], remaining > 0 ? output : ItemStack.EMPTY)
-                && (remaining == 0 || bound.slots[RESULT].isActive() && bound.slots[RESULT].mayPickup(player));
+        return exactGrid(remaining) && same(bound.items[resultSlot()], remaining > 0 ? output : ItemStack.EMPTY)
+                && (remaining == 0 || bound.slots[resultSlot()].isActive() && bound.slots[resultSlot()].mayPickup(player));
     }
 
     private void sendTake(CraftBatch.Take take, int offset, int beforeRuns) {
@@ -351,8 +409,9 @@ public final class PortableCrafting {
                 int count = carried.getCount() + output.getCount();
                 if (count > output.getMaxStackSize()) { invalidate(); return; }
                 after = output.copyWithCount(count);
-                slot = RESULT;
-                evidence = Evidence.take(predicted, inputs, output, beforeRuns - index, after);
+                slot = resultSlot();
+                evidence = station == CraftStation.STONECUTTER ? Evidence.stoneTake(predicted, inputs.getFirst().item, beforeRuns - index, after)
+                        : Evidence.take(predicted, inputs, output, beforeRuns - index, after);
             } else {
                 var dest = take.deposits().get(index - take.runs());
                 slot = dest.slot();
@@ -379,7 +438,7 @@ public final class PortableCrafting {
 
     private Evidence placementEvidence(int index, int state) {
         var place = repetition.fill.get(index);
-        if (place.slot >= FIRST_PLAYER) return Evidence.inventory(state, place.slot, place.after, place.carried);
+        if (station == CraftStation.STONECUTTER || place.slot >= FIRST_PLAYER) return Evidence.inventory(state, place.slot, place.after, place.carried);
         // Split sources can place several times in one cell. Only the last occupied cell's preview
         // must match; before that, a different partial-grid recipe may be displayed.
         var expected = place.slot == inputs.getLast().cell + FIRST_CELL ? output : null;
@@ -429,9 +488,13 @@ public final class PortableCrafting {
 
     private Reason planNext() {
         if (StashRouteConfig.get().fastCrafting() && requested - completed >= 2 && vanillaBatchMenu()) {
-            var batch = CraftBatch.plan(bound.items, FIRST_PLAYER, bound.workSlots, inputs, output, requested - completed,
-                    input -> gridLimit(input.cell + FIRST_CELL, input.item),
-                    slot -> inventoryLimit(slot, bound.items[slot]), slot -> bound.slots[slot].getMaxStackSize(output));
+            IntUnaryOperator source = slot -> inventoryLimit(slot, bound.items[slot]);
+            IntUnaryOperator destination = slot -> bound.slots[slot].getMaxStackSize(output);
+            var batch = station == CraftStation.TABLE
+                    ? CraftBatch.plan(bound.items, FIRST_PLAYER, bound.workSlots, inputs, output, requested - completed,
+                            input -> gridLimit(inputSlot(input), input.item), source, destination)
+                    : CraftBatch.stone(bound.items, playerStart(), bound.workSlots, inputs.getFirst(), output, requested - completed,
+                            StonecutterMenu.INPUT_SLOT, gridLimit(StonecutterMenu.INPUT_SLOT, inputs.getFirst().item), source, destination);
             if (batch != null) {
                 repetition = new Repetition(batch.repetitions(), batch.fill(), batch.collection(), true);
                 return Reason.NONE;
@@ -441,6 +504,12 @@ public final class PortableCrafting {
     }
 
     private boolean vanillaBatchMenu() {
+        if (station == CraftStation.STONECUTTER) {
+            if (bound.menu.getClass() != StonecutterMenu.class || player.getInventory().getClass() != Inventory.class) return false;
+            if (bound.slots[StonecutterMenu.INPUT_SLOT].getClass() != Slot.class) return false;
+            for (int i = playerStart(); i < bound.slots.length; i++) if (bound.slots[i].getClass() != Slot.class) return false;
+            return true;
+        }
         if (bound.menu.getClass() != CraftingMenu.class || bound.slots[RESULT].getClass() != ResultSlot.class
                 || bound.slots[RESULT].container.getClass() != ResultContainer.class
                 || bound.slots[FIRST_CELL].container.getClass() != TransientCraftingContainer.class
@@ -455,7 +524,7 @@ public final class PortableCrafting {
         var simulated = bound.items.clone();
         var moves = new ArrayList<IngredientMove>();
         for (var input : inputs) {
-            int target = input.cell + FIRST_CELL;
+            int target = inputSlot(input);
             int targetLimit = TransferInventory.limit(bound.slots[target], input.item);
             if (targetLimit < 1 || !bound.slots[target].isActive()) return Reason.INTERFERENCE;
             int source = -1;
@@ -566,6 +635,8 @@ public final class PortableCrafting {
     }
 
     private boolean exactGrid(int count) {
+        if (station == CraftStation.STONECUTTER) return same(bound.items[StonecutterMenu.INPUT_SLOT],
+                TransferInventory.stack(inputs.getFirst().item, count));
         int next = 0;
         for (int cell = 0; cell < CELLS; cell++) {
             ItemStack expected = next < inputs.size() && inputs.get(next).cell == cell ? inputs.get(next++).item.copyWithCount(count) : ItemStack.EMPTY;
@@ -644,9 +715,14 @@ public final class PortableCrafting {
     private boolean openingLive() {
         for (int i = 0; i < PLAYER; i++) if (!same(beforeOpen[i], player.getInventory().getItem(i))) return false;
         if (player.containerMenu == player.inventoryMenu) return idle(player);
-        return player.containerMenu instanceof CraftingMenu menu && menu.containerId > 0 && menu.getType() == MenuType.CRAFTING
-                && client.gui.screen() instanceof CraftingScreen screen && screen.getMenu() == menu
-                && menu.getCarried().isEmpty() && player.inventoryMenu.getCarried().isEmpty();
+        var menu = player.containerMenu;
+        if (menu.containerId <= 0 || !menu.getCarried().isEmpty() || !player.inventoryMenu.getCarried().isEmpty()) return false;
+        return switch (station) {
+            case TABLE -> menu instanceof CraftingMenu && menu.getType() == MenuType.CRAFTING
+                    && client.gui.screen() instanceof CraftingScreen screen && screen.getMenu() == menu;
+            case STONECUTTER -> menu instanceof StonecutterMenu && menu.getType() == MenuType.STONECUTTER
+                    && client.gui.screen() instanceof StonecutterScreen screen && screen.getMenu() == menu;
+        };
     }
 
     private void checkUnchanged() {
@@ -654,19 +730,24 @@ public final class PortableCrafting {
     }
 
     private boolean matchesLive() {
-        if (!owns() || bound.menu.getStateId() != state || bound.menu.slots.size() != SLOTS
+        if (!owns() || bound.menu.getStateId() != state || bound.menu.slots.size() != bound.slots.length
                 || !same(cursor, bound.menu.getCarried()) || !player.inventoryMenu.getCarried().isEmpty()
-                || !same(beforeOpen[tableSlot], player.getInventory().getItem(tableSlot))) return false;
-        for (int i = 0; i < SLOTS; i++) {
+                || !same(beforeOpen[stationSlot], player.getInventory().getItem(stationSlot))) return false;
+        for (int i = 0; i < bound.slots.length; i++) {
             var live = bound.menu.getSlot(i);
-            if (live != bound.slots[i] || live.index != i || !same(bound.items[i], live.getItem())) return false;
+            if (live != bound.slots[i] || live.index != i) return false;
+            if (same(bound.items[i], live.getItem())) continue;
+            // Applying the empty input packet resets the client's preview before the server's
+            // corresponding result-slot packet arrives. Do not treat this local clear as proof.
+            if (station != CraftStation.STONECUTTER || i != StonecutterMenu.RESULT_SLOT || !live.getItem().isEmpty()
+                    || pending == null || !pending.awaitingStoneClear()) return false;
         }
         return true;
     }
 
     private boolean emptyTable() {
         if (!cursor.isEmpty()) return false;
-        for (int i = 0; i < FIRST_PLAYER; i++) if (!bound.items[i].isEmpty()) return false;
+        for (int i = 0; i < playerStart(); i++) if (!bound.items[i].isEmpty()) return false;
         return true;
     }
 
@@ -706,7 +787,7 @@ public final class PortableCrafting {
         private final ItemStack carried;
         private final boolean cursorRequired;
         private int state, next, credit;
-        private boolean rejected, complete;
+        private boolean rejected, complete, selectRecipe, stoneClear;
 
         private Evidence(int state, List<Delta> deltas, ItemStack carried) {
             this(state, deltas, carried, true);
@@ -726,6 +807,26 @@ public final class PortableCrafting {
         static Evidence place(int state, int slot, ItemStack after, ItemStack carried, ItemStack expectedResult) {
             // CraftingMenu.slotsChanged directly publishes result slot 0 before normal slot/cursor sync.
             return new Evidence(state, List.of(new Delta(RESULT, expectedResult), new Delta(slot, after)), carried);
+        }
+
+        static Evidence stoneSelection(int state, ItemStack result) {
+            var evidence = new Evidence(state, List.of(new Delta(StonecutterMenu.RESULT_SLOT, result)), ItemStack.EMPTY, false);
+            evidence.selectRecipe = true;
+            return evidence;
+        }
+
+        static Evidence stoneTake(int state, ItemStack input, int beforeRuns, ItemStack carried) {
+            // A nonempty input keeps the same selected output, so vanilla only syncs the input count.
+            var deltas = beforeRuns == 1
+                    ? List.of(new Delta(StonecutterMenu.INPUT_SLOT, ItemStack.EMPTY), new Delta(StonecutterMenu.RESULT_SLOT, ItemStack.EMPTY))
+                    : List.of(new Delta(StonecutterMenu.INPUT_SLOT, TransferInventory.stack(input, beforeRuns - 1)));
+            var evidence = new Evidence(state, deltas, carried);
+            evidence.stoneClear = beforeRuns == 1;
+            return evidence;
+        }
+
+        private boolean awaitingStoneClear() {
+            return stoneClear && next == 1 && !rejected;
         }
 
         static Evidence take(int state, List<Input> inputs, ItemStack actual) {

@@ -53,16 +53,16 @@ public final class TransferClickProbe {
     static long portableMenus() { return samples.values().stream().filter(Sample::portable).count(); }
     static int portableQuickMoves() { return portableQuickMoves; }
 
-    public static void sent(ServerboundContainerClickPacket packet, boolean crafting, boolean portable) {
+    public static void sent(ServerboundContainerClickPacket packet, int craftResult, boolean portable) {
         if (!armed || packet.containerId() <= 0) return;
         last = System.nanoTime();
-        if (crafting) {
+        if (craftResult >= 0) {
             craftingClicks++;
             if (firstCraft == 0) firstCraft = last;
             lastCraft = last;
             craftingMenus.add(packet.containerId());
-            if (packet.slotNum() == 0 && packet.containerInput() == ContainerInput.QUICK_MOVE) craftingResultQuickMoves++;
-            if (packet.slotNum() == 0 && packet.containerInput() == ContainerInput.PICKUP) {
+            if (packet.slotNum() == craftResult && packet.containerInput() == ContainerInput.QUICK_MOVE) craftingResultQuickMoves++;
+            if (packet.slotNum() == craftResult && packet.containerInput() == ContainerInput.PICKUP) {
                 craftingResultPickups++;
                 resultWave = previousResultPickup != 0 && last - previousResultPickup < WAVE_GAP_NANOS ? resultWave + 1 : 1;
                 largestResultWave = Math.max(largestResultWave, resultWave);

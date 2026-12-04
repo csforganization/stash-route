@@ -24,6 +24,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.lwjgl.glfw.GLFW;
@@ -38,6 +40,8 @@ final class BatchClassificationClient {
     private final KeyMapping cancel = key("batch_cancel_undo", GLFW.GLFW_KEY_F10);
     private BatchClassification draft;
     private Binding draftBinding;
+    private BatchSelectionArea area;
+    private BatchSelectionArea.Scan areaScan;
     private BatchClassification.Undo undo;
     private Binding undoBinding;
     private boolean selectHeld;
@@ -69,9 +73,11 @@ final class BatchClassificationClient {
         Binding binding = new Binding(session.bucket, session.level, session.connection, client.player);
         if (!current(binding)) return;
         client.gui.setScreen(new ClassificationScreen(parent,
-                () -> current(binding) && !transferActive.getAsBoolean() && idleInventory(), categories, rule -> {
+                () -> current(binding) && !transferActive.getAsBoolean() && idleInventory(), categories, (rule, selectArea) -> {
                     draft = new BatchClassification(binding.bucket(), rule);
                     draftBinding = binding;
+                    area = selectArea ? new BatchSelectionArea() : null;
+                    areaScan = null;
                     client.gui.setScreen(null);
                 }));
     }
@@ -105,6 +111,8 @@ final class BatchClassificationClient {
     void suspendDraft() {
         draft = null;
         draftBinding = null;
+        area = null;
+        areaScan = null;
         selectHeld = false;
     }
 
@@ -112,22 +120,33 @@ final class BatchClassificationClient {
         return canUseDraft() ? draft.selectedKeys() : Set.of();
     }
 
+    AABB selectionOutline() {
+        return canUseDraft() && area != null ? area.outline() : null;
+    }
+
     void onManualRuleEdit(ContainerKey key) {
         if (current(undoBinding)) undo.invalidate(key::equals);
     }
 
     void onBlockUpdate(BlockPos pos, BlockState state) {
-        if (current(undoBinding)) undo.invalidate(key -> ContainerResolver.changedAnchor(key, pos, state));
-        if (current(draftBinding)) {
-            draft.invalidate(key -> ContainerResolver.changedAnchor(key, pos, state));
-        }
+        invalidateTopology(key -> ContainerResolver.isBarrel(key)
+                ? ContainerResolver.changedIdentity(session.level, key, pos, state)
+                : ContainerResolver.changedAnchor(key, pos, state));
     }
 
     void onChunkData(int x, int z) {
-        if (current(undoBinding)) undo.invalidate(key -> ContainerResolver.changedAnchorInChunk(undoBinding.level(), key, x, z));
-        if (current(draftBinding)) {
-            draft.invalidate(key -> ContainerResolver.changedAnchorInChunk(draftBinding.level(), key, x, z));
-        }
+        invalidateTopology(key -> ContainerResolver.isBarrel(key)
+                ? ContainerResolver.changedInChunk(session.level, key, x, z)
+                : ContainerResolver.changedAnchorInChunk(session.level, key, x, z));
+    }
+
+    void largeBarrelRuleChanged() {
+        invalidateTopology(ContainerResolver::isBarrel);
+    }
+
+    private void invalidateTopology(java.util.function.Predicate<ContainerKey> changed) {
+        if (current(undoBinding)) undo.invalidate(changed);
+        if (current(draftBinding)) draft.invalidate(changed);
     }
 
     void tick() {
@@ -174,19 +193,37 @@ final class BatchClassificationClient {
     boolean selectWithSneakUse() {
         if (!canUseDraft() || client.gui.screen() != null || !client.options.keyShift.isDown()) return false;
         if (selectHeld) return true;
-        var key = aimed();
+        var pos = aimedBlock();
+        if (pos == null) return false;
+        if (area != null) {
+            selectHeld = true;
+            area.place(pos);
+            if (area.second() == null) {
+                areaScan = null;
+                draft.replaceSelection(Set.of());
+            } else {
+                var level = draftBinding.level();
+                areaScan = area.scan((x, z) -> {
+                    var chunk = level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
+                    return chunk == null ? null : chunk.getBlockEntitiesPos();
+                }, point -> ContainerResolver.resolve(level, point).orElse(null));
+                draft.replaceSelection(areaScan.keys());
+            }
+            return true;
+        }
+        var key = ContainerResolver.resolve(client.level, pos).orElse(null);
         if (key == null) return false;
         selectHeld = true;
         draft.toggle(key);
         return true;
     }
 
-    private ContainerKey aimed() {
+    private BlockPos aimedBlock() {
         var player = client.player;
         if (client.getCameraEntity() != player || !client.options.getCameraType().isFirstPerson()
                 || !(client.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
                 || hit.isWorldBorderHit() || !player.isWithinBlockInteractionRange(hit.getBlockPos(), 0)) return null;
-        return ContainerResolver.resolve(client.level, hit.getBlockPos()).orElse(null);
+        return hit.getBlockPos();
     }
 
     private BatchClassification.Availability availability(ContainerKey key) {
@@ -198,18 +235,44 @@ final class BatchClassificationClient {
 
     private void hud(GuiGraphicsExtractor g) {
         if (!canUseDraft() || client.gui.screen() != null || client.gui.hud.isHidden()) return;
-        var headline = text("hud", ruleLabel(draft.rule()), draft.size()).getString();
-        var keys = text("hud_keys", client.options.keyShift.getTranslatedKeyMessage(), client.options.keyUse.getTranslatedKeyMessage(),
-                review.getTranslatedKeyMessage(), cancel.getTranslatedKeyMessage()).getString();
+        var shift = client.options.keyShift.getTranslatedKeyMessage();
+        var use = client.options.keyUse.getTranslatedKeyMessage();
+        var reviewKey = review.getTranslatedKeyMessage();
+        var cancelKey = cancel.getTranslatedKeyMessage();
+        if (area == null) {
+            drawHud(g, text("hud", ruleLabel(draft.rule()), draft.size()), text("hud_keys", shift, use, reviewKey, cancelKey));
+            return;
+        }
+        var status = area.first() == null ? text("area_first", shift, use)
+                : area.second() == null ? text("area_second", shift, use) : text("area_restart", shift, use);
+        var result = areaScan != null && areaScan.tooLarge() ? areaProblem()
+                : areaScan != null && areaScan.unloadedChunks() > 0 ? text("area_skipped", areaScan.unloadedChunks()) : null;
+        var actions = text("area_actions", reviewKey, cancelKey);
+        var title = text("area_hud", ruleLabel(draft.rule()), draft.selectedKeys().size());
+        var corners = text("area_corners", coordinates(area.first()), coordinates(area.second()));
+        if (result == null) drawHud(g, title, corners, status, actions);
+        else drawHud(g, title, corners, result, status, actions);
+    }
+
+    private Component areaProblem() {
+        return text(areaScan == null ? "area_incomplete" : areaScan.tooLarge() ? "area_too_large" : "area_empty");
+    }
+
+    private static String coordinates(BlockPos pos) {
+        return pos == null ? "-" : pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
+    }
+
+    private void drawHud(GuiGraphicsExtractor g, Component... labels) {
         int limit = Math.max(0, g.guiWidth() - 22);
-        headline = client.font.plainSubstrByWidth(headline, limit);
-        keys = client.font.plainSubstrByWidth(keys, limit);
-        int w = Math.max(client.font.width(headline), client.font.width(keys)) + 14;
+        if (limit == 0) return;
+        var lines = java.util.Arrays.stream(labels).map(label -> client.font.plainSubstrByWidth(label.getString(), limit)).toList();
+        int w = lines.stream().mapToInt(client.font::width).max().orElse(0) + 14;
         int x = (g.guiWidth() - w) / 2;
-        g.fill(x, 8, x + w, 34, 0xe51c192a);
+        g.fill(x, 8, x + w, 12 + lines.size() * 11, 0xe51c192a);
         g.fill(x, 8, x + w, 9, 0xffc6a6ff);
-        g.centeredText(client.font, headline, g.guiWidth() / 2, 12, 0xfff3eaff);
-        g.centeredText(client.font, keys, g.guiWidth() / 2, 23, 0xffd0c3e0);
+        for (int i = 0; i < lines.size(); i++) {
+            g.centeredText(client.font, lines.get(i), g.guiWidth() / 2, 12 + i * 11, i == 0 ? 0xfff3eaff : 0xffd0c3e0);
+        }
     }
 
     private static Component ruleLabel(Rule rule) {
@@ -286,7 +349,7 @@ final class BatchClassificationClient {
             centered(g, title, y + 9, 0xfff4f0ff);
             centered(g, ruleLabel(batch.rule()), y + 24, 0xffd7c6ff);
             if (shown.rows().isEmpty()) {
-                centered(g, text("empty", client.options.keyShift.getTranslatedKeyMessage(),
+                centered(g, area != null ? areaProblem() : text("empty", client.options.keyShift.getTranslatedKeyMessage(),
                         client.options.keyUse.getTranslatedKeyMessage()), y + 49, 0xffffce82);
             } else {
                 centered(g, text("summary", shown.rows().size(), shown.additions(), shown.same()), y + 41, 0xffe6edf3);
@@ -295,6 +358,9 @@ final class BatchClassificationClient {
                 centered(g, text("unavailable", shown.unloaded(), shown.invalid()), y + 67, 0xffb3c0d1);
             }
             if (stale) centered(g, text("stale"), y + 80, 0xffffce82);
+            else if (areaScan != null && areaScan.unloadedChunks() > 0) {
+                centered(g, text("area_skipped", areaScan.unloadedChunks()), y + 80, 0xffffce82);
+            }
             painted = shown;
             applyButton.active = shown.changes() > 0;
             super.extractRenderState(g, mx, my, delta);

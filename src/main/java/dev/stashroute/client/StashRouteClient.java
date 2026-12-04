@@ -72,6 +72,7 @@ import net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.network.protocol.game.ServerboundPlaceRecipePacket;
+import net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
@@ -141,7 +142,8 @@ public final class StashRouteClient implements ClientModInitializer {
         feedback = new TaskFeedback(line -> SystemToast.addOrUpdate(client.gui.toastManager(), notice,
                 Component.literal("StashRoute"), line), line -> TASK_LOG.info("{}", line.getString()));
         batch = new BatchClassificationClient(client, session, this::active, feedback::notify);
-        ClassifiedMarkers.register(() -> session.bucket, () -> session.level, transfer::activeTarget, batch::selectedKeys);
+        ClassifiedMarkers.register(() -> session.bucket, () -> session.level, transfer::activeTarget,
+                batch::selectedKeys, batch::selectionOutline);
         ContainerHud.register(() -> session.bucket, () -> session.level, this::containerHudRightBound);
         HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
                 Identifier.fromNamespaceAndPath("stashroute", "task_progress"), (graphics, delta) -> {
@@ -171,7 +173,8 @@ public final class StashRouteClient implements ClientModInitializer {
         }
         if (screen instanceof InventoryScreen inventory) inventoryButtons(inventory, w, h);
         if (screen instanceof ContainerScreen || screen instanceof ShulkerBoxScreen
-                || screen instanceof net.minecraft.client.gui.screens.inventory.CraftingScreen && preparation.active()) {
+                || preparation.active() && (screen instanceof net.minecraft.client.gui.screens.inventory.CraftingScreen
+                        || screen instanceof net.minecraft.client.gui.screens.inventory.StonecutterScreen)) {
             var vanilla = (AbstractContainerScreen<?>) screen;
             ScreenEvents.afterExtract(screen).register((s, graphics, x, y, delta) -> drawTaskHud(graphics, vanillaPanelRight(vanilla)));
             ScreenKeyboardEvents.allowKeyPress(screen).register((s, e) -> {
@@ -498,6 +501,7 @@ public final class StashRouteClient implements ClientModInitializer {
     private void tick(Minecraft game) {
         tick++;
         session.sync();
+        if (session.syncLargeBarrel()) largeBarrelRuleChanged();
         session.tick(tick);
         maps.tick();
         if (persistenceWarning != session.bucket && session.bucket != null && session.bucket.persistenceFailed()) {
@@ -603,6 +607,18 @@ public final class StashRouteClient implements ClientModInitializer {
         return self;
     }
 
+    public static void carpetRules(ClientPacketListener listener, net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) {
+        dev.stashroute.storage.CarpetLargeBarrel.remoteRule(payload).ifPresent(rule -> {
+            var self = on(listener);
+            if (self != null && self.session.receiveLargeBarrel(rule)) self.largeBarrelRuleChanged();
+        });
+    }
+
+    private void largeBarrelRuleChanged() {
+        batch.largeBarrelRuleChanged();
+        if (active() && startedKeys.stream().anyMatch(ContainerResolver::isBarrel)) cancelActive();
+    }
+
     public static void opened(ClientPacketListener listener, int id) {
         var self = on(listener);
         if (self == null) return;
@@ -678,7 +694,7 @@ public final class StashRouteClient implements ClientModInitializer {
 
     public static void interactionSent(ClientPacketListener listener, Packet<?> packet) {
         if (packet instanceof ServerboundContainerClickPacket || packet instanceof ServerboundContainerClosePacket
-                || packet instanceof ServerboundPlaceRecipePacket || QuickOpen.externalRequest(packet)) {
+                || packet instanceof ServerboundPlaceRecipePacket || packet instanceof ServerboundContainerButtonClickPacket || QuickOpen.externalRequest(packet)) {
             var self = on(listener);
             if (self != null && !self.craftMenu.sending() && !self.transfer.sendingMenuInput() && !self.portable.sendingMenuInput()) {
                 if (self.preparation.active()) self.preparation.onManualInteraction();

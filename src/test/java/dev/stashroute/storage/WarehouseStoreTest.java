@@ -86,6 +86,29 @@ final class WarehouseStoreTest {
     }
 
     @Test
+    void hidesUnconfirmedPairAndRetiresOnlyObsoleteBarrelIdentities() {
+        var id = Identifier.withDefaultNamespace("barrel");
+        var scope = new StorageScope("server:example.test:25565", OVERWORLD);
+        var registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+        var store = new WarehouseStore(directory);
+        var bucket = store.open(scope, registries);
+        var left = new ContainerKey(BlockPos.ZERO, null, id);
+        var pair = new ContainerKey(BlockPos.ZERO, BlockPos.ZERO.east(), id);
+        var unrelated = new ContainerKey(BlockPos.ZERO.above(), null, id);
+        for (var key : List.of(left, pair, unrelated)) bucket.classify(key, ALL);
+        bucket.saveSnapshot(pair, Collections.nCopies(54, ItemStack.EMPTY));
+        bucket.flush();
+        var restored = store.open(scope, registries);
+        assertNull(restored.entry(pair));
+        restored.observeLargeBarrelRule(true, left::equals);
+        assertEquals(Set.of(pair, unrelated), restored.entries().keySet());
+        assertEquals(54, restored.entry(pair).slots().size());
+        restored.observeLargeBarrelRule(false, key -> fail("disabling needs no loaded chunks"));
+        restored.observeLargeBarrelRule(true, key -> false);
+        assertEquals(Set.of(unrelated), restored.entries().keySet());
+    }
+
+    @Test
     void defensiveCopiesPreventAliasingAndSnapshotCannotClassify() {
         var bucket = new WarehouseStore(directory).open(new StorageScope("local", OVERWORLD),
                 RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));

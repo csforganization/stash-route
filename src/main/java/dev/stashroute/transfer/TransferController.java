@@ -102,7 +102,8 @@ public final class TransferController {
         PORTABLE_RECONNECT("The previous portable menu could not be verified; reconnect before trying again"),
         OPEN_FENCE("Previous interaction is still unconfirmed"),
         INVENTORY_SLOT_LOCKED("The inventory slot is locked by Inventory Profiles Next"),
-        CRAFT_TABLE_REQUIRED("Keep a crafting table in a non-selected inventory slot"),
+        CRAFT_TABLE_REQUIRED("No crafting table in the inventory or the scanned warehouse stock"),
+        STONECUTTER_REQUIRED("No stonecutter in the inventory or the scanned warehouse stock"),
         SCAN_PARTIAL("Some containers could not be scanned"), SCAN_EMPTY_HANDS("Empty both hands before scanning");
 
         private final String label;

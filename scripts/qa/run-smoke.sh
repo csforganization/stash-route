@@ -52,6 +52,7 @@ while (($#)); do
         --jecharacters) set_scenario jecharacters "${2:?expected Fabric JECharacters jar}"; shift 2 ;;
         --markers) set_scenario markers; shift ;;
         --batch-resume) set_scenario batch-resume; shift ;;
+        --large-barrel) set_scenario large-barrel "${2:?expected Fabric Carpet jar}" "${3:?expected Carpet TIS Addition jar}"; shift 3 ;;
         --pack) set_scenario pack "${2:?expected Quick Shulker jar}"; shift 2 ;;
         --preparation)
             # The launcher loads dependency-0 (Quick Shulker) on the host as well as the guest.

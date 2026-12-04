@@ -1,5 +1,6 @@
 package dev.stashroute.client;
 
+import dev.stashroute.storage.CarpetLargeBarrel;
 import dev.stashroute.storage.MenuTracker;
 import dev.stashroute.storage.PreparationDraftStore;
 import dev.stashroute.storage.StorageScope;
@@ -16,6 +17,8 @@ final class WarehouseSession {
     private final WarehouseStore store;
     private final PreparationDraftStore drafts;
     private final Minecraft client;
+    private Boolean remoteLargeBarrel;
+    private Boolean appliedLargeBarrel;
     ClientPacketListener connection;
     ClientLevel level;
     StorageScope scope;
@@ -41,7 +44,12 @@ final class WarehouseSession {
         if (connection != candidate || level != world) {
             if (bucket != null) bucket.flush();
             if (connection == candidate && candidate != null) menus.changeSequenceDomain();
-            else menus.reset();
+            else {
+                menus.reset();
+                remoteLargeBarrel = null;
+            }
+            appliedLargeBarrel = null;
+            CarpetLargeBarrel.bind(null, false);
             bucket = null;
             draft = null;
             scope = null;
@@ -55,6 +63,23 @@ final class WarehouseSession {
         scope = new StorageScope(id, world.dimension().identifier());
         bucket = store.open(scope, world.registryAccess());
         menus.bindBucket(bucket);
+        syncLargeBarrel();
+    }
+
+    boolean receiveLargeBarrel(boolean enabled) {
+        if (connection == null || connection.getConnection().isMemoryConnection()) return false;
+        remoteLargeBarrel = enabled;
+        return syncLargeBarrel();
+    }
+
+    boolean syncLargeBarrel() {
+        if (bucket == null || !current(connection)) return false;
+        Boolean rule = connection.getConnection().isMemoryConnection() ? CarpetLargeBarrel.integratedRule() : remoteLargeBarrel;
+        if (java.util.Objects.equals(appliedLargeBarrel, rule)) return false;
+        appliedLargeBarrel = rule;
+        CarpetLargeBarrel.bind(level, Boolean.TRUE.equals(rule));
+        menus.onLargeBarrelRule(level, rule);
+        return true;
     }
 
     PreparationDraftStore.Draft preparationDraft() {

@@ -152,11 +152,19 @@ public final class MenuTracker {
             return;
         }
         checkBindings(level, changed, serverState);
-        // The only non-anchor evidence affecting a single chest is a horizontal neighbor.
+        // A barrel can pair vertically, too.
         invalidate(level, changed, serverState, changed);
-        for (var offset : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+        for (var offset : net.minecraft.core.Direction.values()) {
             invalidate(level, changed, serverState, changed.relative(offset));
         }
+    }
+
+    public void onLargeBarrelRule(ClientLevel level, boolean enabled) {
+        if (active != null && ContainerResolver.isBarrel(active.key())) active = null;
+        Attempt pending = attempts.candidate();
+        if (pending != null && ContainerResolver.isBarrel(pending.key())) attempts.cancelCandidate();
+        if (bucket != null) bucket.observeLargeBarrelRule(enabled,
+                key -> ContainerResolver.resolve(level, key.first()).filter(pair -> pair.second() != null).isPresent());
     }
 
     /** Only after insertion of a fresh server chunk packet; a dropped chunk is not evidence. */

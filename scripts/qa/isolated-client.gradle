@@ -38,6 +38,9 @@ tasks.named('runClientGameTest', JavaExec) {
             if (scenario == 'xaero') {
                 requireMarker(guestLog, 'STASHROUTE_QA_XAERO_PASS')
                 requireMarker(hostLog, 'STASHROUTE_QA_XAERO_SERVER_PASS')
+            } else if (scenario == 'large-barrel') {
+                requireMarker(guestLog, 'STASHROUTE_QA_LARGE_BARREL_CLIENT_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_LARGE_BARREL_SERVER_PASS')
             } else if (scenario == 'baritone') {
                 requireMarker(guestLog, 'STASHROUTE_QA_BARITONE_PASS')
                 requireMarker(guestLog, 'STASHROUTE_QA_BARITONE_SETTINGS_PASS')
@@ -57,7 +60,11 @@ tasks.named('runClientGameTest', JavaExec) {
                 requireMarker(hostLog, 'ube=ubesdelight:')
             } else if (scenario == 'batch-resume') {
                 requireMarker(guestLog, 'STASHROUTE_QA_BATCH_RESUME_PASS')
+                requireMarker(guestLog, 'STASHROUTE_QA_BATCH_AREA_PASS')
             } else if (scenario == 'preparation') {
+                requireMarker(guestLog, 'STASHROUTE_QA_STONE_FAST_PASS')
+                requireMarker(guestLog, 'STASHROUTE_QA_STATIONS_CLIENT_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_STATIONS_SERVER_PASS')
                 requireMarker(guestLog, 'STASHROUTE_QA_PREPARATION_CLIENT_PASS')
                 requireMarker(hostLog, 'STASHROUTE_QA_PREPARATION_SERVER_PASS')
                 requireMarker(guestLog, 'STASHROUTE_QA_IPN_TRANSFER_CLIENT_PASS')

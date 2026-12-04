@@ -150,8 +150,14 @@ public final class VanillaSmoke implements FabricClientGameTest {
     static void fixture(TestServerContext server) {
         server.runCommand("fill -4 -60 -4 4 -60 4 minecraft:stone");
         server.runCommand("fill -4 -59 -4 4 -56 4 minecraft:air");
-        server.runCommand("setblock 1 -59 -2 minecraft:chest[facing=south,type=left,waterlogged=false]");
-        server.runCommand("setblock 0 -59 -2 minecraft:chest[facing=south,type=right,waterlogged=false]");
+        if (System.getenv("QA_LOOPBACK_DIR") != null && LoopbackSmoke.signalled("large-barrel")) {
+            server.runCommand("carpet largeBarrel true");
+            server.runCommand("setblock 1 -59 -2 minecraft:barrel[facing=east]");
+            server.runCommand("setblock 0 -59 -2 minecraft:barrel[facing=west]");
+        } else {
+            server.runCommand("setblock 1 -59 -2 minecraft:chest[facing=south,type=left,waterlogged=false]");
+            server.runCommand("setblock 0 -59 -2 minecraft:chest[facing=south,type=right,waterlogged=false]");
+        }
         server.runCommand("item replace block 1 -59 -2 container.0 with minecraft:iron_ingot 18");
         server.runCommand("item replace block 0 -59 -2 container.0 with minecraft:iron_ingot 24");
     }

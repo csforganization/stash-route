@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -34,7 +34,7 @@ final class ClassificationScreen extends Screen {
     private final BooleanSupplier isCurrent;
     private final BooleanSupplier canRemove;
     private final Runnable onRemove;
-    private final Consumer<Rule> onSave;
+    private final BiConsumer<Rule, Boolean> onSave;
     private final Supplier<StoredContainer> currentEntry;
     private final RuleItemCatalog catalog;
     private final Map<Identifier, CreativeCategoryCatalog.Entry> categoryEntries = new LinkedHashMap<>();
@@ -54,18 +54,18 @@ final class ClassificationScreen extends Screen {
 
     ClassificationScreen(AbstractContainerScreen<?> parent, WarehouseStore.Bucket bucket, ContainerKey key,
                           BooleanSupplier isCurrent, Runnable saveCurrentSnapshot, CreativeCategoryCatalog categories) {
-        this(parent, key, () -> bucket.entry(key), isCurrent, categories, rule -> {
+        this(parent, key, () -> bucket.entry(key), isCurrent, categories, (rule, area) -> {
             bucket.classify(key, rule);
             saveCurrentSnapshot.run();
         }, () -> bucket.unclassify(key), () -> bucket.entry(key) != null);
     }
 
-    ClassificationScreen(Screen parent, BooleanSupplier isCurrent, CreativeCategoryCatalog categories, Consumer<Rule> onSave) {
+    ClassificationScreen(Screen parent, BooleanSupplier isCurrent, CreativeCategoryCatalog categories, BiConsumer<Rule, Boolean> onSave) {
         this(parent, null, () -> null, isCurrent, categories, onSave, () -> {}, () -> false);
     }
 
     private ClassificationScreen(Screen parent, ContainerKey key, Supplier<StoredContainer> currentEntry, BooleanSupplier isCurrent,
-                                 CreativeCategoryCatalog categories, Consumer<Rule> onSave, Runnable onRemove,
+                                 CreativeCategoryCatalog categories, BiConsumer<Rule, Boolean> onSave, Runnable onRemove,
                                  BooleanSupplier canRemove) {
         super(Component.translatable(key == null ? "stashroute.batch.rule_title" : "stashroute.classify.title"));
         this.parent = parent;
@@ -122,13 +122,15 @@ final class ClassificationScreen extends Screen {
         int third = (body - 10) / 3;
         int actionY = grid == null ? top + 114 : grid.actionY();
         if (key == null) {
-            addRenderableWidget(Button.builder(Component.translatable("stashroute.batch.begin"), b -> save())
-                    .bounds(left, actionY, half, 20).build());
+            addRenderableWidget(Button.builder(Component.translatable("stashroute.batch.begin"), b -> save(false))
+                    .bounds(left, actionY, third, 20).build());
+            addRenderableWidget(Button.builder(Component.translatable("stashroute.batch.begin_area"), b -> save(true))
+                    .bounds(left + third + 5, actionY, third, 20).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
-                    .bounds(left + half + 5, actionY, half, 20).build());
+                    .bounds(left + (third + 5) * 2, actionY, third, 20).build());
             return;
         }
-        addRenderableWidget(Button.builder(Component.translatable("stashroute.classify.save"), b -> save())
+        addRenderableWidget(Button.builder(Component.translatable("stashroute.classify.save"), b -> save(false))
                 .bounds(left, actionY, third, 20).build());
         Button unclassify = Button.builder(Component.translatable("stashroute.classify.unclassify"), b -> {
             confirmRemove = true;
@@ -363,7 +365,7 @@ final class ClassificationScreen extends Screen {
                 && (!(parent instanceof AbstractContainerScreen<?> container) || container.getMenu().getCarried().isEmpty());
     }
 
-    private void save() {
+    private void save(boolean area) {
         if (!canEdit()) { onClose(); return; }
         Rule rule;
         if (pickingCategories()) {
@@ -380,7 +382,7 @@ final class ClassificationScreen extends Screen {
             }
             rule = itemOrSizeRule.get();
         }
-        onSave.accept(rule);
+        onSave.accept(rule, area);
         onClose();
     }
 

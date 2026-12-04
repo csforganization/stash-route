@@ -30,7 +30,11 @@ run_game() {
     if [[ -n $subject && -f $base/integration/baritone.jar ]]; then
         added+="${added:+:}$base/integration/baritone.jar"
     fi
-    if [[ $role == guest || $scenario == category || $scenario == cookery || $scenario == pack ]]; then
+    if [[ $scenario == large-barrel ]]; then
+        added+="${added:+:}$base/integration/dependency-0.jar"
+        # TIS is installed only where the rule changes block behavior.
+        [[ $role != host ]] || added+=":$base/integration/dependency-1.jar"
+    elif [[ $role == guest || $scenario == category || $scenario == cookery || $scenario == pack ]]; then
         for dep in "$base/integration/"dependency-*.jar; do
             [[ -f $dep ]] || continue
             added+="${added:+:}$dep"

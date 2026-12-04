@@ -34,6 +34,19 @@ final class CraftBatch {
     static Plan plan(ItemStack[] items, int firstPlayer, int[] workSlots, List<Input> inputs, ItemStack output,
                      int remaining, ToIntFunction<Input> gridLimit, IntUnaryOperator sourceLimit,
                      IntUnaryOperator outputLimit) {
+        return plan(items, firstPlayer, workSlots, inputs, output, remaining, gridLimit, sourceLimit, outputLimit,
+                cell -> cell + 1, true);
+    }
+
+    static Plan stone(ItemStack[] items, int firstPlayer, int[] workSlots, Input input, ItemStack output,
+                      int remaining, int inputSlot, int inputLimit, IntUnaryOperator sourceLimit, IntUnaryOperator outputLimit) {
+        return plan(items, firstPlayer, workSlots, List.of(input), output, remaining, ignored -> inputLimit,
+                sourceLimit, outputLimit, cell -> inputSlot, false);
+    }
+
+    private static Plan plan(ItemStack[] items, int firstPlayer, int[] workSlots, List<Input> inputs, ItemStack output,
+                             int remaining, ToIntFunction<Input> gridLimit, IntUnaryOperator sourceLimit,
+                             IntUnaryOperator outputLimit, IntUnaryOperator cellSlot, boolean allowQuickMove) {
         if (remaining < 2 || output.isEmpty() || output.getCount() > output.getMaxStackSize()
                 || !VanillaItemClicks.craftPickup(output)) return null;
         for (var input : inputs) {
@@ -54,18 +67,18 @@ final class CraftBatch {
         for (int count = Math.min(remaining, MAX_REPETITIONS); count >= 2; count--) {
             var simulated = items.clone();
             var fill = new ArrayList<Placement>();
-            if (!fillGrid(simulated, workSlots, inputs, count, protectedMerge, gridLimit, sourceLimit, fill)) continue;
-            var collection = collect(simulated, firstPlayer, workSlots, output, count, outputLimit);
+            if (!fillGrid(simulated, workSlots, inputs, count, protectedMerge, gridLimit, sourceLimit, cellSlot, fill)) continue;
+            var collection = collect(simulated, firstPlayer, workSlots, output, count, outputLimit, allowQuickMove);
             if (collection != null) return new Plan(count, List.copyOf(fill), collection);
         }
         return null;
     }
 
     private static Collection collect(ItemStack[] staged, int firstPlayer, int[] workSlots, ItemStack output,
-                                      int runs, IntUnaryOperator limit) {
+                                      int runs, IntUnaryOperator limit, boolean allowQuickMove) {
         // Prefer vanilla shift-click, seeding reserved slots from highest to lowest menu priority
         // so the merge phase can avoid empty hotbar slots even for several output stacks.
-        if (VanillaItemClicks.craftQuickMove(output)) {
+        if (allowQuickMove && VanillaItemClicks.craftQuickMove(output)) {
             var inventory = staged.clone();
             var seeds = new ArrayList<Take>();
             for (int left = runs; left > 1; left--) {
@@ -104,11 +117,11 @@ final class CraftBatch {
     }
 
     private static boolean fillGrid(ItemStack[] items, int[] workSlots, List<Input> inputs, int count, int protectedMerge,
-                                    ToIntFunction<Input> gridLimit, IntUnaryOperator sourceLimit, List<Placement> fill) {
+                                    ToIntFunction<Input> gridLimit, IntUnaryOperator sourceLimit, IntUnaryOperator cellSlot, List<Placement> fill) {
         boolean needHole = java.util.Arrays.stream(workSlots).noneMatch(slot -> slot > protectedMerge && items[slot].isEmpty());
         for (var input : inputs) {
             var ingredient = input.item();
-            int grid = input.cell() + 1;
+            int grid = cellSlot.applyAsInt(input.cell());
             int targetLimit = gridLimit.applyAsInt(input);
             if (targetLimit < count) return false;
             for (int placed = 0; placed < count;) {

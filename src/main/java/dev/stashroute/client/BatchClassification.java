@@ -62,6 +62,12 @@ final class BatchClassification {
         refreshDisplayKeys();
     }
 
+    void replaceSelection(Set<ContainerKey> keys) {
+        selected.clear();
+        keys.forEach(key -> selected.put(key, false));
+        displayKeys = Set.copyOf(keys);
+    }
+
     void invalidate(Predicate<ContainerKey> changed) {
         boolean dirty = false;
         for (var entry : selected.entrySet()) {

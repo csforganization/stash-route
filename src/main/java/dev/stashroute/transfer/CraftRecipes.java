@@ -17,6 +17,8 @@ import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
 import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
 import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.world.item.crafting.SelectableRecipe;
+import net.minecraft.world.item.crafting.StonecutterRecipe;
 
 /** Client-thread snapshot of ordinary, already synchronized crafting displays. */
 public final class CraftRecipes {
@@ -28,7 +30,11 @@ public final class CraftRecipes {
 
     public static List<CraftPlan.Recipe> capture(LocalPlayer player, ClientLevel level) {
         if (player == null || level == null) return List.of();
-        return capture(player.getRecipeBook(), SlotDisplayContext.fromLevel(level), level.enabledFeatures());
+        var context = SlotDisplayContext.fromLevel(level);
+        var features = level.enabledFeatures();
+        var recipes = new ArrayList<>(captureStone(level.recipeAccess().stonecutterRecipes(), context, features));
+        recipes.addAll(capture(player.getRecipeBook(), context, features));
+        return List.copyOf(recipes);
     }
 
     static List<CraftPlan.Recipe> capture(ClientRecipeBook book, ContextMap context, FeatureFlagSet features) {
@@ -39,6 +45,30 @@ public final class CraftRecipes {
                 .map(entry -> captureEntry(entry, context, features))
                 .filter(Objects::nonNull)
                 .toList();
+    }
+
+    static List<CraftPlan.Recipe> captureStone(SelectableRecipe.SingleInputSet<StonecutterRecipe> recipes,
+                                               ContextMap context, FeatureFlagSet features) {
+        var result = new ArrayList<CraftPlan.Recipe>();
+        for (var entry : recipes.entries()) {
+            var output = stoneOutput(entry.recipe().optionDisplay(), context, features);
+            if (output.isEmpty()) continue;
+            var alternatives = entry.input().items().limit(MAX_ALTERNATIVES + 1L)
+                    .map(holder -> new ItemStack(holder.value())).toList();
+            if (alternatives.isEmpty() || alternatives.size() > MAX_ALTERNATIVES
+                    || alternatives.stream().anyMatch(stack -> stack.isEmpty() || !stack.getItem().isEnabled(features))) continue;
+            result.add(new CraftPlan.Recipe(output, List.of(new CraftPlan.Ingredient(0, alternatives)), CraftStation.STONECUTTER));
+        }
+        return List.copyOf(result);
+    }
+
+    static ItemStack stoneOutput(SlotDisplay display, ContextMap context, FeatureFlagSet features) {
+        if (!(display instanceof SlotDisplay.ItemStackSlotDisplay || display instanceof SlotDisplay.ItemSlotDisplay)
+                || !display.isEnabled(features)) return ItemStack.EMPTY;
+        var stacks = display.resolveForStacks(context);
+        if (stacks.size() != 1) return ItemStack.EMPTY;
+        var item = stacks.getFirst();
+        return item.getCount() <= item.getMaxStackSize() ? item : ItemStack.EMPTY;
     }
 
     private static CraftPlan.Recipe captureEntry(RecipeDisplayEntry entry, ContextMap context, FeatureFlagSet features) {

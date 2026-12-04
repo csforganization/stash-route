@@ -63,7 +63,16 @@ final class LoopbackSmoke {
             System.out.println("STASHROUTE_QA_LOOPBACK_SERVER_PASS address=" + ADDRESS + " guest=" + GUEST
                     + " hostHasStashRoute=false serverConfirmed=" + moved);
             Files.writeString(handshake("verified"), "yes");
-            if (signalled("xaero")) {
+            if (signalled("large-barrel")) {
+                until(context, () -> signalled("large-barrel-close"), "guest did not close the six-row barrel");
+                server.runCommand("carpet largeBarrel false");
+                signal("large-barrel-off");
+                until(context, () -> signalled("large-barrel-done"), "guest did not confirm the two single barrels");
+                if (!server.computeOnServer(s -> VanillaSmoke.stock(s) == 42 - moved)) {
+                    throw new AssertionError("the rule transition changed authoritative stock");
+                }
+                System.out.println("STASHROUTE_QA_LARGE_BARREL_SERVER_PASS unchangedStock=" + (42 - moved));
+            } else if (signalled("xaero")) {
                 until(context, () -> signalled("map-finished"), "guest did not finish the map probe");
                 if (!server.computeOnServer(s -> {
                     ServerPlayer guest = s.getPlayerList().getPlayerByName(GUEST);
@@ -118,7 +127,19 @@ final class LoopbackSmoke {
             Files.writeString(temporary, Integer.toString(moved));
             Files.move(temporary, result);
             until(context, () -> Files.isRegularFile(handshake("verified")), "host did not confirm the guest's transfer");
-            if (signalled("xaero")) {
+            if (signalled("large-barrel")) {
+                VanillaSmoke.closeToWorld(context);
+                signal("large-barrel-close");
+                until(context, () -> signalled("large-barrel-off"), "host did not disable largeBarrel");
+                VanillaSmoke.classify(context, VanillaSmoke.LEFT, 3, moved == 18 ? 0 : 18);
+                VanillaSmoke.classify(context, VanillaSmoke.RIGHT, 3, moved == 24 ? 0 : 24);
+                if (!Integer.toString(42 - moved).equals(VanillaSmoke.selectStockMaximum(context))) {
+                    throw new AssertionError("the former 54-slot snapshot remained after rule disable");
+                }
+                VanillaSmoke.closeToWorld(context);
+                signal("large-barrel-done");
+                System.out.println("STASHROUTE_QA_LARGE_BARREL_CLIENT_PASS paired=42 singles=" + (42 - moved));
+            } else if (signalled("xaero")) {
                 VanillaSmoke.closeToWorld(context);
                 XaeroSmoke.exercise(context);
                 signal("map-finished");
@@ -147,6 +168,7 @@ final class LoopbackSmoke {
             } else if (signalled("batch-resume")) {
                 VanillaSmoke.closeToWorld(context);
                 MarkerSmoke.exerciseBatchResume(context, 42 - moved);
+                MarkerSmoke.exerciseBatchArea(context, 42 - moved);
             } else if (signalled("jecharacters")) {
                 VanillaSmoke.closeToWorld(context);
                 context.runOnClient(mc -> checkPinyin());

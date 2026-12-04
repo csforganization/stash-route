@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import java.util.HashSet;
 
 /** Pinned player-inventory slots. Personal items, both hands and IPN locks are never staging. */
 final class PreparationInventory {
@@ -20,6 +20,7 @@ final class PreparationInventory {
     private final List<Integer> reserved;
     private final int hand;
     private final ItemStack[] expected;
+    private final Set<Integer> toolSlots = new HashSet<>();
 
     PreparationInventory(LocalPlayer player, Set<Integer> locked) {
         this.player = player;
@@ -34,12 +35,21 @@ final class PreparationInventory {
         reserved = List.copyOf(slots);
     }
 
-    int tableSlot() {
-        for (int i = 0; i < expected.length; i++) if (expected[i].is(Items.CRAFTING_TABLE)) return i;
+    int stationSlot(CraftStation station) {
+        for (int i = 0; i < expected.length; i++) {
+            if (i != hand && expected[i].is(station.item()) && (!reserved.contains(i) || toolSlots.contains(i))) return i;
+        }
         return -1;
     }
-    List<Integer> work(int box) { return reserved.stream().filter(i -> i != box).toList(); }
-    int newBoxSlot() { return reserved.stream().filter(i -> expected[i].isEmpty()).findFirst().orElse(-1); }
+    void holdTool(int slot) { toolSlots.add(slot); }
+
+    List<Integer> work(int box) { return work(box, List.of()); }
+
+    List<Integer> work(int box, java.util.Collection<Integer> reservedTools) {
+        return reserved.stream().filter(i -> i != box && !toolSlots.contains(i) && !reservedTools.contains(i)).toList();
+    }
+
+    int newBoxSlot() { return work(-1).stream().filter(i -> expected[i].isEmpty()).findFirst().orElse(-1); }
     List<ItemStack> snapshot() { return java.util.Arrays.asList(expected); }
     ItemStack at(int slot) { return expected[slot].copy(); }
     private ItemStack live(int slot) { return player.getInventory().getItem(slot); }
@@ -81,6 +91,10 @@ final class PreparationInventory {
 
     /** Simulate exact loads into compatible stacks, preferring a full merge to using another slot. */
     Load load(Map<ItemIdentity, Long> wanted, int box, boolean partial) {
+        return load(wanted, work(box), partial);
+    }
+
+    Load load(Map<ItemIdentity, Long> wanted, List<Integer> work, boolean partial) {
         var after = new LinkedHashMap<Integer, ItemStack>();
         var orders = new ArrayList<TransferOrder>();
         var slots = new ArrayList<Integer>();
@@ -88,7 +102,7 @@ final class PreparationInventory {
             ItemStack item = entry.getKey().stack();
             long left = entry.getValue();
             for (int pass = 0; pass < 2 && left > 0; pass++) {
-                for (int slot : work(box)) {
+                for (int slot : work) {
                     if (left <= 0) break;
                     var old = after.getOrDefault(slot, expected[slot]);
                     if (pass == 0 ? !entry.getKey().matches(old) : !old.isEmpty()) continue;
@@ -105,8 +119,7 @@ final class PreparationInventory {
         return new Load(List.copyOf(orders), List.copyOf(slots), Map.copyOf(after));
     }
 
-    boolean fit(CraftPlan.Plan plan, Load load, int box, boolean fast) {
-        var slots = work(box);
+    boolean fit(CraftPlan.Plan plan, Load load, List<Integer> slots, boolean fast) {
         var simulated = new ArrayList<ItemStack>();
         for (int slot : slots) simulated.add(load.after().getOrDefault(slot, expected[slot]).copy());
         if (fitsIndividually(plan, simulated)) return true;
@@ -127,13 +140,18 @@ final class PreparationInventory {
         long actions = 0;
         for (var step : plan.steps()) {
             if (step.state() != CraftPlan.State.READY) continue;
+            if (step.station() != CraftStation.TABLE) return false;
             if (step.runs() <= 0 || step.runs() > 192 - actions) return false;
             actions += step.runs();
             var inputs = step.inputs();
             var output = step.output();
             for (int left = (int) step.runs(); left > 0;) {
-                var batch = CraftBatch.plan(menu, 10, work, inputs, output, left, input -> Math.min(64, input.item().getMaxStackSize()),
-                        slot -> Math.min(64, menu[slot].getMaxStackSize()), slot -> Math.min(64, output.getMaxStackSize()));
+                var batch = step.station() == CraftStation.STONECUTTER
+                        ? CraftBatch.stone(menu, 10, work, inputs.getFirst(), output, left, 1,
+                                Math.min(64, inputs.getFirst().item().getMaxStackSize()),
+                                slot -> Math.min(64, menu[slot].getMaxStackSize()), slot -> Math.min(64, output.getMaxStackSize()))
+                        : CraftBatch.plan(menu, 10, work, inputs, output, left, input -> Math.min(64, input.item().getMaxStackSize()),
+                                slot -> Math.min(64, menu[slot].getMaxStackSize()), slot -> Math.min(64, output.getMaxStackSize()));
                 if (batch == null) return false;
                 batch.forecastInventory(menu, 10, output);
                 left -= batch.repetitions();

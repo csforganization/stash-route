@@ -25,6 +25,7 @@ import net.minecraft.world.phys.Vec3;
 public final class ClassifiedMarkers {
     private static final RenderStateDataKey<List<Outline>> OUTLINES =
             RenderStateDataKey.create(() -> "stashroute:container_outlines");
+    private static final RenderStateDataKey<AABB> AREA = RenderStateDataKey.create(() -> "stashroute:batch_area");
     private static final int TARGET = 0xffffd45c;
     private static final int BATCH = 0xffc6a6ff;
     private record Outline(AABB bounds, int color, boolean emphasized,
@@ -34,7 +35,8 @@ public final class ClassifiedMarkers {
 
     /** Suppliers expose the current bucket, its bound level and the active transfer target, or null. */
     public static void register(Supplier<WarehouseStore.Bucket> bucket, Supplier<ClientLevel> boundLevel,
-                                Supplier<ContainerKey> transferTarget, Supplier<Set<ContainerKey>> batchSelection) {
+                                Supplier<ContainerKey> transferTarget, Supplier<Set<ContainerKey>> batchSelection,
+                                Supplier<AABB> batchArea) {
         var selection = new MarkerSelection();
         LevelExtractionEvents.END_EXTRACTION.register(context -> {
             var client = Minecraft.getInstance();
@@ -42,9 +44,11 @@ public final class ClassifiedMarkers {
             var player = client.player;
             var connection = client.getConnection();
             var outlines = new ArrayList<Outline>();
+            AABB area = null;
             if (player != null && player.level() == level && connection != null && connection.getLevel() == level
                     && !client.gui.hud.isHidden()
                     && MarkerSelection.activeLevel(level, client.level, boundLevel.get(), client.gui.screen() != null)) {
+                area = batchArea.get();
                 var current = bucket.get();
                 if (current != null) {
                     var hit = client.hitResult;
@@ -74,17 +78,21 @@ public final class ClassifiedMarkers {
             }
             if (outlines.isEmpty()) selection.clear();
             context.levelState().setData(OUTLINES, List.copyOf(outlines));
+            context.levelState().setData(AREA, area);
         });
         LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
             var state = context.levelState();
             var outlines = state.getData(OUTLINES);
-            if (outlines == null || outlines.isEmpty()) return;
+            var area = state.getData(AREA);
+            if (area == null && (outlines == null || outlines.isEmpty())) return;
             Vec3 eye = state.cameraRenderState.pos;
             // Translucent lines retain the scene's depth test: walls continue to occlude markers.
             context.submitNodeCollector().submitCustomGeometry(context.poseStack(), RenderTypes.linesTranslucent(),
                     (pose, vertices) -> {
-                        for (var outline : outlines) draw(pose, vertices, outline, eye);
+                        if (area != null) drawArea(pose, vertices, area.inflate(.018), eye);
+                        if (outlines != null) for (var outline : outlines) draw(pose, vertices, outline, eye);
                     });
+            if (outlines == null || outlines.isEmpty()) return;
             context.submitNodeCollector().submitCustomGeometry(context.poseStack(), RenderTypes.debugQuads(),
                     (pose, vertices) -> {
                         for (var outline : outlines) drawGem(pose, vertices, outline, eye);
@@ -110,7 +118,8 @@ public final class ClassifiedMarkers {
                     : side == Direction.NORTH
                             ? (key.first().getZ() < key.second().getZ() ? key.first() : key.second())
                             : (key.first().getZ() > key.second().getZ() ? key.first() : key.second());
-            case Y -> key.first();
+            case Y -> side == Direction.UP && key.second() != null && key.second().getY() > key.first().getY()
+                    ? key.second() : key.first();
         };
         BlockPos neighborPos = source.relative(side);
         if (!level.hasChunkAt(neighborPos) || neighborPos.equals(key.first()) || neighborPos.equals(key.second())) return false;
@@ -123,6 +132,19 @@ public final class ClassifiedMarkers {
     private static AABB bounds(ClientLevel level, BlockPos pos) {
         var shape = level.getBlockState(pos).getShape(level, pos);
         return shape.isEmpty() ? new AABB(pos) : shape.bounds().move(pos);
+    }
+
+    private static void drawArea(PoseStack.Pose pose, VertexConsumer vertices, AABB area, Vec3 eye) {
+        Vec3[] corners = new Vec3[8];
+        for (int i = 0; i < corners.length; i++) {
+            corners[i] = new Vec3((i & 1) == 0 ? area.minX : area.maxX,
+                    (i & 2) == 0 ? area.minY : area.maxY, (i & 4) == 0 ? area.minZ : area.maxZ).subtract(eye);
+        }
+        for (int i = 0; i < corners.length; i++) {
+            for (int axis = 1; axis <= 4; axis <<= 1) {
+                if ((i & axis) == 0) line(pose, vertices, corners[i], corners[i | axis], BATCH, 2f);
+            }
+        }
     }
 
     private static void draw(PoseStack.Pose pose, VertexConsumer vertices, Outline outline, Vec3 eye) {

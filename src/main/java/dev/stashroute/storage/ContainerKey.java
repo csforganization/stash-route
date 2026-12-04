@@ -5,7 +5,7 @@ import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 
-/** One physical container; both halves of a double chest have the same key. */
+/** One physical container with one or two block positions in canonical order. */
 public record ContainerKey(BlockPos first, BlockPos second, Identifier blockId) {
     private static final Comparator<BlockPos> ORDER = Comparator.<BlockPos>comparingInt(BlockPos::getX)
             .thenComparingInt(BlockPos::getY).thenComparingInt(BlockPos::getZ);

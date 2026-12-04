@@ -25,7 +25,11 @@ public final class CraftPlan {
 
     private CraftPlan() {}
 
-    public record Recipe(ItemStack result, List<Ingredient> ingredients) {
+    public record Recipe(ItemStack result, List<Ingredient> ingredients, CraftStation station) {
+        public Recipe(ItemStack result, List<Ingredient> ingredients) {
+            this(result, ingredients, CraftStation.TABLE);
+        }
+
         public Recipe {
             if (result.isEmpty()) throw new IllegalArgumentException("Empty crafting result");
             result = result.copy();
@@ -61,7 +65,11 @@ public final class CraftPlan {
 
     /** Output count is per run. Requires contains earlier, zero-based indices in Plan.steps(). */
     public record Step(ItemStack output, long runs, List<PortableCrafting.Input> inputs, State state,
-                       List<Integer> requires) {
+                       List<Integer> requires, CraftStation station) {
+        public Step(ItemStack output, long runs, List<PortableCrafting.Input> inputs, State state, List<Integer> requires) {
+            this(output, runs, inputs, state, requires, CraftStation.TABLE);
+        }
+
         public Step {
             output = output.copy();
             inputs = copyInputs(inputs);
@@ -109,11 +117,11 @@ public final class CraftPlan {
     private enum Funding { HELD, DIRECT, RECURSIVE }
 
     private record Cell(int index, List<ItemIdentity> alternatives) {}
-    private record Candidate(ItemStack result, List<Cell> cells) {
+    private record Candidate(ItemStack result, List<Cell> cells, CraftStation station) {
         Candidate(Recipe recipe) {
             this(recipe.result, recipe.ingredients.stream().map(cell -> new Cell(cell.cell,
                     cell.alternatives.stream().map(ItemIdentity::of).distinct().toList()))
-                    .sorted(Comparator.comparingInt(cell -> cell.alternatives.size())).toList());
+                    .sorted(Comparator.comparingInt(cell -> cell.alternatives.size())).toList(), recipe.station());
         }
         int yield() { return result.getCount(); }
     }
@@ -303,7 +311,7 @@ public final class CraftPlan {
             var deficits = new long[grid.length];
             var requires = new ArrayList<Integer>();
             if (select(candidate, runs, depth, funding, 0, grid, deficits, requires, () -> {
-                int step = addStep(candidate.result, runs, inputs(candidate, grid), State.READY, requires);
+                int step = addStep(candidate.result, runs, inputs(candidate, grid), State.READY, requires, candidate.station);
                 parentRequires.add(step);
                 credit(item, excess(runs, amount, candidate.yield()), step);
                 // The caller advances to a sibling (or another batch of this item), not a child.
@@ -409,7 +417,7 @@ public final class CraftPlan {
                 mixed |= direct.size() > 1 || (!direct.isEmpty() && !direct.containsKey(grid[i]));
             }
             State state = isBlocked(requires) ? State.BLOCKED_MATERIAL : State.NOT_RUN;
-            int step = addStep(candidate.result, runs, mixed ? List.of() : inputs(candidate, grid), state, requires);
+            int step = addStep(candidate.result, runs, mixed ? List.of() : inputs(candidate, grid), state, requires, candidate.station);
             // Forecast excess remembers its producer but never enters the executable ledger.
             credit(item, excess(runs, amount, candidate.yield()), step);
             return new Projection(true, step);
@@ -549,8 +557,13 @@ public final class CraftPlan {
 
         private int addStep(ItemStack output, long runs, List<PortableCrafting.Input> inputs, State state,
                             List<Integer> requires) {
+            return addStep(output, runs, inputs, state, requires, CraftStation.TABLE);
+        }
+
+        private int addStep(ItemStack output, long runs, List<PortableCrafting.Input> inputs, State state,
+                            List<Integer> requires, CraftStation station) {
             int index = steps.size();
-            steps.add(new Step(output, runs, inputs, state, requires.stream().distinct().sorted().toList()));
+            steps.add(new Step(output, runs, inputs, state, requires.stream().distinct().sorted().toList(), station));
             undo.add(steps::removeLast);
             return index;
         }
