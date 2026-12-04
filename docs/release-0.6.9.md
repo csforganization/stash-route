@@ -10,6 +10,10 @@
 - 保存仓库缓存时，先以读取端的 NBT 额度验证新文件，成功后再原子替换旧文件。
 - 可选联动按是否安装及运行时接口启用。测试基线见[安装与兼容性说明](../README.md)。
 
+## 英文更新日志
+
+[Modrinth](modrinth/changelog-0.6.9.md) · [CurseForge](curseforge/changelog-0.6.9.md)
+
 ## 下载
 
 - [GitHub Release](https://github.com/csforganization/stash-route/releases/tag/v0.6.9)

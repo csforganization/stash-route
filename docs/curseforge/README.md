@@ -1,5 +1,7 @@
 # CurseForge 发布材料
 
+**v0.6.9 文件更新日志**见 [英文文案](changelog-0.6.9.md)，对应 [GitHub v0.6.9 安装包](https://github.com/csforganization/stash-route/releases/tag/v0.6.9)。下方项目说明和元数据保留 v0.6.8 的发布记录。
+
 GitHub 上的 `v0.6.8` 已公开，包含 `v0.6.7` 之后的功能；该 JAR 的 CTA、备货和选区玩法断言均出现 PASS，但隔离 smoke 仍因 watchdog/launcher 非零退出，具体见发布记录。CurseForge 文件/项目状态尚未登录核实；匿名 403 不能判断已有文件状态。确认后台中不存在同版本后，才使用 GitHub Release 资产上传。
 
 | 文件 | 用途 |

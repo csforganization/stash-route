@@ -7,6 +7,7 @@ MC百科（mcmod.cn）是人工审核的 wiki 收录站，不是发布平台：�
 | [submission-checklist.md](submission-checklist.md) | 提交入口、每个字段填什么、审核技巧、审核附言模板 |
 | [tags-keywords.md](tags-keywords.md) | 标签选型、禁用标签、搜索关键词覆盖表 |
 | [summary-zh.md](summary-zh.md) | 条目「简介」一行（主用 64 字 + 短/长版 + 英文对照） |
+| [changelog-0.6.9.md](../modrinth/changelog-0.6.9.md) | GitHub v0.6.9 英文更新日志，[中文更新见发布记录](../release-0.6.9.md) |
 | [changelog-0.6.8.md](../modrinth/changelog-0.6.8.md) | GitHub v0.6.8 英文更新日志（百科中文正文见 intro-zh.md） |
 | [intro-zh.md](intro-zh.md) | 条目正文（中文，可按核验后的版本更新） |
 | [metadata.json](metadata.json) | 结构化字段；通过后回填条目 URL 与 class id |

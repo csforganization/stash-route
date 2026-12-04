@@ -1,5 +1,7 @@
 # Modrinth 发布材料
 
+**v0.6.9 文件更新日志**见 [英文文案](changelog-0.6.9.md)，对应 [GitHub v0.6.9 安装包](https://github.com/csforganization/stash-route/releases/tag/v0.6.9)。下方项目说明和元数据保留 v0.6.8 的发布记录。
+
 GitHub 上的 `v0.6.8` 已公开，包含 `v0.6.7` 标签后的功能。此目录文案对应该版本；Modrinth 后台和已有文件状态尚未登录核实。匿名页面曾显示 “Project not found”，不能据此判定项目不存在或已发布到 Modrinth。
 
 | 文件 | 用途 |
