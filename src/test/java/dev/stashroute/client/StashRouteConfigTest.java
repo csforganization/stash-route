@@ -17,6 +17,20 @@ class StashRouteConfigTest {
         assertEquals(new StashRouteConfig(true, false, true, 36), StashRouteConfig.load(path));
     }
 
+    @Test void savingPreservesForeignFieldsAndRefusesToReplaceUnreadablePreferences() throws Exception {
+        var path = temp.resolve("stashroute.json");
+        Files.writeString(path, "{\"future\":{\"custom\":42}}");
+        StashRouteConfig.write(path, StashRouteConfig.DEFAULTS);
+        var saved = com.google.gson.JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+        assertEquals(42, saved.getAsJsonObject("future").get("custom").getAsInt());
+        for (String invalid : java.util.List.of("not an object", "{", " ".repeat(16 * 1024 + 1))) {
+            Files.writeString(path, invalid);
+            org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                    () -> StashRouteConfig.write(path, StashRouteConfig.DEFAULTS));
+            assertEquals(invalid, Files.readString(path));
+        }
+    }
+
     @Test void savingAndReplacingPreservesIndependentSettings() throws Exception {
         var path = temp.resolve("stashroute.json");
         var options = new StashRouteConfig(false, true, false, 18);

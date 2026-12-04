@@ -47,13 +47,7 @@ public record StashRouteConfig(boolean fastTransfers, boolean fastCrafting, bool
 
     static StashRouteConfig load(Path path) {
         try {
-            if (!Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) return DEFAULTS;
-            byte[] bytes;
-            try (var in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) { bytes = in.readNBytes(MAX_BYTES + 1); }
-            if (bytes.length > MAX_BYTES) return DEFAULTS;
-            var document = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
-            if (!document.isJsonObject()) return DEFAULTS;
-            var values = document.getAsJsonObject();
+            var values = readObject(path);
             return new StashRouteConfig(bool(values, "fastTransfers"), bool(values, "fastCrafting"),
                     bool(values, "returnCraftSurplus"), batch(values.get("batchLimit")));
         } catch (NoSuchFileException missing) {
@@ -64,17 +58,36 @@ public record StashRouteConfig(boolean fastTransfers, boolean fastCrafting, bool
         }
     }
 
+    private static JsonObject readObject(Path path) throws IOException {
+        var attributes = Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!attributes.isRegularFile()) throw new IOException("Not a regular preferences file: " + path);
+        byte[] bytes;
+        try (var in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) { bytes = in.readNBytes(MAX_BYTES + 1); }
+        if (bytes.length > MAX_BYTES) throw new IOException("Preferences file exceeds size limit: " + path);
+        try {
+            var document = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
+            if (document.isJsonObject()) return document.getAsJsonObject();
+        } catch (JsonParseException invalid) {
+            throw new IOException("Invalid preferences JSON: " + path, invalid);
+        }
+        throw new IOException("Expected a preferences object: " + path);
+    }
+
     static void write(Path path, StashRouteConfig config) throws IOException {
-        var values = new JsonObject();
+        JsonObject values;
+        try { values = readObject(path); }
+        catch (NoSuchFileException missing) { values = new JsonObject(); }
         values.addProperty("fastTransfers", config.fastTransfers());
         values.addProperty("fastCrafting", config.fastCrafting());
         values.addProperty("returnCraftSurplus", config.returnCraftSurplus());
         values.addProperty("batchLimit", config.batchLimit());
+        byte[] encoded = (JSON.toJson(values) + "\n").getBytes(StandardCharsets.UTF_8);
+        if (encoded.length > MAX_BYTES) throw new IOException("Updated preferences exceed size limit");
         var parent = path.toAbsolutePath().getParent();
         Files.createDirectories(parent);
         var temp = Files.createTempFile(parent, ".stashroute-config-", ".tmp");
         try {
-            Files.writeString(temp, JSON.toJson(values) + "\n", StandardCharsets.UTF_8);
+            Files.write(temp, encoded);
             Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temp);

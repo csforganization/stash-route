@@ -1,6 +1,6 @@
 # StashRoute
 
-StashRoute is a **client-side warehouse manager** for Minecraft Java Edition **26.2 / Fabric**. Classify your chests, barrels and placed shulker boxes, keep a local catalogue of what is stored where, then queue deposits and withdrawals and let Baritone walk you to the right container. The server and other players do not need to install anything.
+StashRoute is a **client-side warehouse manager** for Minecraft Java Edition **26.2 / Fabric**. Classify your chests, barrels and placed shulker boxes, keep a local catalogue of what is stored where, then queue deposits and withdrawals and let Baritone walk you to the right container. For ordinary transfers, only the player running StashRoute needs the mod and its dependencies.
 
 **Baritone 1.19.0 is a hard dependency.** Fabric refuses to start StashRoute without it. Baritone is not distributed on Modrinth — download `baritone-api-fabric-1.19.0.jar` from its [GitHub release](https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar) and put it in your `mods` folder.
 
@@ -20,6 +20,8 @@ StashRoute is a **client-side warehouse manager** for Minecraft Java Edition **2
 
 **Container classification** — Chests (including trapped and double chests), barrels and placed shulker boxes of any colour are classified with a whitelist, a blacklist, a maximum stack size (64 / 16 / 1) or a creative-tab category. Classification only constrains automatic deposits; withdrawals are never filtered. Double chests merge into one 54-slot catalogue entry and share a single outline.
 
+With Carpet TIS Addition’s `largeBarrel` rule active, two bottom-to-bottom barrels share one 54-slot entry. Multiplayer clients need Fabric Carpet to receive the rule.
+
 **Outlines and HUD** — Classified containers that are loaded show a soft outline and crystal faces on surfaces facing the camera, coloured by state: untracked, empty, has stock, completely full, and a warm gold for the container currently targeted. Hovering a container shows its rule and merged stock in the HUD.
 
 **Warehouse regions** — Press **F9** to create, edit or delete rectangular regions (X/Z inclusive, any height), or draw one directly on the Xaero world map. Inside a region, use that warehouse. Outside all regions, use loaded classified containers that belong to no region.
@@ -28,11 +30,11 @@ StashRoute is a **client-side warehouse manager** for Minecraft Java Edition **2
 
 **Region stock scanning** — From the warehouse panel, scan un-scanned containers or rescan everything. StashRoute walks to each container, opens it normally and reads the menu once per double chest. It never clicks slots, and containers it cannot open keep their previous cache.
 
-**Batch classification** — Select containers in the world with sneak + right-click (no chest opens, no item is used), preview the changes with **H**, apply, and undo the last batch. The purple outline marks selected containers; **F10** leaves selection mode. Right-clicking another container or picking up a stack only pauses selection — the draft resumes once the screen is closed and the cursor is empty.
+**Batch classification** — Choose individual containers or a three-dimensional area. In area mode, sneak + right-click two block corners. A third click replaces the previous selection. Loaded double chests and TIS large barrels count once. Select individual containers with sneak + right-click (no chest opens, no item is used), preview the changes with **H**, apply, and undo the last batch. The purple outline marks selected containers; **F10** leaves selection mode. Right-clicking another container or picking up a stack only pauses selection — the draft resumes once the screen is closed and the cursor is empty.
 
 **Shulker packing** — With [Quick Shulker 3.1.0-26.2](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2) installed and supported by the server, switch the warehouse panel between normal transfer, pack into shulkers and unpack from shulkers. Quick Shulker is GitHub-distributed, not on Modrinth.
 
-**Preparation list** — Install [Quick Shulker 3.1.0-26.2](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2) to open Preparation from the inventory. Without it, the Prepare button is disabled but ordinary warehouse transfers and the read-only HUD for an existing list still work. Add items manually or import material totals from `.litematic` or single-palette structure `.nbt` files. Inventory Profiles Next, projection mods and Mod Menu are not required. Bind a warehouse region to include its known stock in the missing-material HUD. Press **F7** to change pages. Starting automatic preparation also requires a server that supports Quick Shulker portable opening. Optional crafting requires a crafting table in your inventory.
+**Preparation list** — Install [Quick Shulker 3.1.0-26.2](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2) to open Preparation from the inventory. Without it, the Prepare button is disabled but ordinary warehouse transfers and the read-only HUD for an existing list still work. Add items manually or import material totals from `.litematic` or single-palette structure `.nbt` files. Inventory Profiles Next, projection mods and Mod Menu are not required. Bind a warehouse region to include its known stock in the missing-material HUD. Press **F7** to change pages. Starting automatic preparation also requires a server that supports Quick Shulker portable opening. When stock is short, preparation can craft or stonecut. It prefers a workstation in your inventory, and takes one from scanned warehouse stock only when the chosen recipe needs it. A borrowed workstation stays in your inventory.
 
 **Fast transfers and crafting** — Eligible actions can be sent in batches and are counted only after server confirmation. Use optional Mod Menu 20.0.4 to adjust batching or switch back to per-action confirmation. Stopping cannot undo clicks already sent.
 
@@ -48,7 +50,7 @@ StashRoute is a **client-side warehouse manager** for Minecraft Java Edition **2
 2. Put `baritone-api-fabric-1.19.0.jar` in your `mods` folder.
 3. Put `stashroute-0.6.7.jar` in `mods`. Do **not** install the `-sources.jar`.
 4. Optional: add Xaero's World Map / Minimap / XaeroPlus and Quick Shulker for the integrations listed above.
-5. Launch. Before upgrading, disable the old StashRoute jar and back up `config/stashroute/`; the new version reads old settings and caches, but old versions do not understand rules written by newer ones.
+5. Launch. Before upgrading, disable the old StashRoute jar and back up `config/stashroute.json` and `config/stashroute/`; the new version reads old settings and caches, but old versions do not understand rules written by newer ones.
 
 ## Good to know
 

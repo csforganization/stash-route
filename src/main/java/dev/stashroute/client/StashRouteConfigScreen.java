@@ -30,12 +30,15 @@ public final class StashRouteConfigScreen extends Screen {
         top = Math.max(3, (height - 144) / 2);
         var fast = toggle("fast_transfers", fastTransfers, x, top + 18, body, selected -> {
             fastTransfers = selected;
-            batchSlider.active = selected;
+            batchSlider.active = fastTransfers || fastCrafting;
         });
         batchSlider = addRenderableWidget(new BatchSlider(x, top + 41, body));
-        batchSlider.active = fastTransfers;
+        batchSlider.active = fastTransfers || fastCrafting;
         batchSlider.setTooltip(Tooltip.create(text("batch_limit_hint")));
-        toggle("fast_crafting", fastCrafting, x, top + 64, body, selected -> fastCrafting = selected);
+        toggle("fast_crafting", fastCrafting, x, top + 64, body, selected -> {
+            fastCrafting = selected;
+            batchSlider.active = fastTransfers || fastCrafting;
+        });
         toggle("return_craft_surplus", returnCraftSurplus, x, top + 87, body, selected -> returnCraftSurplus = selected);
         int small = Math.max(1, (body - 8) / 3);
         addRenderableWidget(Button.builder(text("defaults"), b -> {

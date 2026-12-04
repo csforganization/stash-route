@@ -306,6 +306,20 @@ class PortableCraftingTest {
     }
 
     @Test
+    void tightStonecuttingBatchUsesTheFreedInputSlotButNeverAPersonalSlot() {
+        var stock = craftingStock();
+        var input = new ItemStack(Items.STONE);
+        stock[10] = input.copyWithCount(16);
+        var step = new CraftPlan.Step(new ItemStack(Items.OAK_PLANKS, 2), 16, List.of(new Input(0, input)),
+                CraftPlan.State.READY, List.of(), CraftStation.STONECUTTER);
+        var plan = new CraftPlan.Plan(java.util.Map.of(), java.util.Map.of(), List.of(step), 32);
+        assertTrue(PreparationInventory.fitsBatches(plan, stock, new int[]{10}));
+        stock[10] = input.copyWithCount(17);
+        assertFalse(PreparationInventory.fitsBatches(plan, stock, new int[]{10}));
+        assertEquals(17, stock[10].getCount());
+    }
+
+    @Test
     void batchRejectsRemaindersAndUsesExactPickupForPostProcessedOutput() {
         var stock = craftingStock();
         stock[10] = new ItemStack(Items.HONEY_BOTTLE, 2);

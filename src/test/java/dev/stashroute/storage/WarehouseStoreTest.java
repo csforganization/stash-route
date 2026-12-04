@@ -150,6 +150,9 @@ final class WarehouseStoreTest {
         assertEquals(Set.of(acrossZ), bucket.keysInChunksCovering(-16, -17, -16, -17));
         assertEquals(Set.of(acrossX, acrossZ), bucket.keysInChunksCovering(-16, -16, -16, -16));
         assertEquals(Set.of(acrossX, acrossZ), bucket.keysInChunksCovering(-17, -17, -16, -16));
+        assertEquals(Set.of(acrossX, acrossZ, keyAt(48)), bucket.keysInChunksCovering(
+                Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE));
+        assertEquals(Set.of(acrossX, acrossZ), bucket.keysInChunksCovering(Integer.MIN_VALUE, Integer.MIN_VALUE, -1, -1));
 
         bucket.flush();
         var loaded = store.open(scope, registries);

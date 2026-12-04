@@ -295,7 +295,17 @@ final class MarkerSmoke {
 
     static void exerciseBatchResume(ClientGameTestContext ctx, int expectedStock) {
         beginBatch(ctx, false);
-        toggle(ctx, VanillaSmoke.RIGHT);
+        // Releasing sneak while Use is held must not replay the selection as a vanilla open.
+        ctx.getInput().lookAt(VanillaSmoke.RIGHT);
+        ctx.getInput().holdKey(opts -> opts.keyShift);
+        ctx.waitTick();
+        ctx.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.waitTicks(2);
+        ctx.getInput().releaseKey(opts -> opts.keyShift);
+        ctx.waitTicks(12);
+        ctx.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.waitTick();
+        if (ctx.computeOnClient(mc -> mc.gui.screen() != null)) throw new AssertionError("held selection reopened a menu");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
         applyCount(ctx, 1); // Confirm the selection existed before any interruption.
         VanillaSmoke.clickButton(ctx, "stashroute.batch.back_to_selection");

@@ -301,6 +301,10 @@ final class IpnTransferSmoke {
         });
         if (!fast) ctx.takeScreenshot("stashroute-064-modmenu-config");
         VanillaSmoke.clickGui(ctx, button);
+        require(ctx.computeOnClient(mc -> mc.gui.screen().children().stream()
+                .filter(net.minecraft.client.gui.components.AbstractSliderButton.class::isInstance)
+                .map(net.minecraft.client.gui.components.AbstractSliderButton.class::cast)
+                .anyMatch(slider -> slider.active)), "crafting is on, so its batch limit must remain editable");
         VanillaSmoke.clickButton(ctx, "stashroute.config.save");
         ctx.waitFor(IpnTransferSmoke::idle, 80);
         var saved = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(

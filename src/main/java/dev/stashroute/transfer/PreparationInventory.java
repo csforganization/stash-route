@@ -140,7 +140,6 @@ final class PreparationInventory {
         long actions = 0;
         for (var step : plan.steps()) {
             if (step.state() != CraftPlan.State.READY) continue;
-            if (step.station() != CraftStation.TABLE) return false;
             if (step.runs() <= 0 || step.runs() > 192 - actions) return false;
             actions += step.runs();
             var inputs = step.inputs();

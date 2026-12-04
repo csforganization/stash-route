@@ -404,16 +404,11 @@ public final class WarehouseScreen extends Screen implements PanelService {
     }
 
     private PanelActionScreen.Option scanOption(RegionScan.Mode scanMode, BooleanSupplier stillCurrent) {
-        return new PanelActionScreen.Option(() -> {
-            int count = RegionScan.targets(included, scanMode).size();
-            return scanMode == RegionScan.Mode.MISSING
-                    ? text("scan_missing", count)
-                    : text("scan_all", count);
-        }, () -> !RegionScan.targets(included, scanMode).isEmpty(), () -> {
-            if (stillCurrent.getAsBoolean() && !RegionScan.targets(included, scanMode).isEmpty()) {
-                onScan.accept(scanMode, scope);
-            }
-        });
+        java.util.function.IntSupplier count = () -> scanMode == RegionScan.Mode.MISSING ? catalog.unscanned() : included.size();
+        return new PanelActionScreen.Option(() -> text(scanMode == RegionScan.Mode.MISSING ? "scan_missing" : "scan_all", count.getAsInt()),
+                () -> count.getAsInt() > 0, () -> {
+                    if (stillCurrent.getAsBoolean() && count.getAsInt() > 0) onScan.accept(scanMode, scope);
+                });
     }
 
     private void turnStock(int delta) {

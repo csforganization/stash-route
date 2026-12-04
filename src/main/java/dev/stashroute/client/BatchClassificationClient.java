@@ -191,8 +191,9 @@ final class BatchClassificationClient {
     }
 
     boolean selectWithSneakUse() {
-        if (!canUseDraft() || client.gui.screen() != null || !client.options.keyShift.isDown()) return false;
+        if (!canUseDraft() || client.gui.screen() != null) return false;
         if (selectHeld) return true;
+        if (!client.options.keyShift.isDown()) return false;
         var pos = aimedBlock();
         if (pos == null) return false;
         if (area != null) {

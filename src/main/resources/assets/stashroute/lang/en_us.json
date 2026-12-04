@@ -338,7 +338,7 @@
   "stashroute.config.fast_transfers": "Fast transfers",
   "stashroute.config.fast_transfers_hint": "Send planned whole-stack moves in one batch. Sent actions cannot be undone by Stop.",
   "stashroute.config.batch_limit": "Moves per burst: %s",
-  "stashroute.config.batch_limit_hint": "Maximum whole-stack moves sent together in one open container.",
+  "stashroute.config.batch_limit_hint": "Maximum operations per batch for fast transfers and fast crafting.",
   "stashroute.config.fast_crafting": "Fast crafting",
   "stashroute.config.fast_crafting_hint": "Batch repeated recipes when safe. The task must still enable Auto crafting.",
   "stashroute.config.return_craft_surplus": "Return crafted surplus",

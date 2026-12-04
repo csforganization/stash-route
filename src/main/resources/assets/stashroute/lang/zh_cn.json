@@ -338,7 +338,7 @@
   "stashroute.config.fast_transfers": "极速存取",
   "stashroute.config.fast_transfers_hint": "同箱内的已选整组一起发送；停止不能撤回已发送的动作。",
   "stashroute.config.batch_limit": "每批最多 %s 组",
-  "stashroute.config.batch_limit_hint": "一次在同一已打开的容器内发送的整组快移上限。",
+  "stashroute.config.batch_limit_hint": "极速存取或极速合成时，一批最多发送的操作数。",
   "stashroute.config.fast_crafting": "极速合成",
   "stashroute.config.fast_crafting_hint": "在能确认配方和容量时批量合成；仍需在任务中启用自动合成。",
   "stashroute.config.return_craft_surplus": "合成余料回存",

@@ -22,7 +22,7 @@ Baritone 是游戏启动的硬依赖，缺少时 Fabric 会阻止启动。Quick 
 ## 安装
 
 1. 准备一个 **26.2 Fabric** 实例，配置 Java 25、Fabric Loader 和 Fabric API，并把上面的 Baritone JAR 放入 `mods`。[Fabric 安装器](https://fabricmc.net/use/installer/)；[Fabric API 26.2 发布](https://modrinth.com/mod/fabric-api/versions?g=26.2&l=fabric)。
-2. 把构建好的 `stashroute-0.6.5.jar` 放入 `mods`，不要安装 `*-sources.jar`。[Releases](https://github.com/csforganization/stash-route/releases) 上未列出的版本可按下一步从源码构建。升级前先停用旧版 StashRoute，并备份旧 JAR 与 `config/stashroute/`；配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。
+2. 把构建好的 `stashroute-0.6.7.jar` 放入 `mods`，不要安装 `*-sources.jar`。[Releases](https://github.com/csforganization/stash-route/releases) 上未列出的版本可按下一步从源码构建。升级前先停用旧版 StashRoute，并备份旧 JAR、`config/stashroute.json` 与 `config/stashroute/`；配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。
 3. 从源码构建时，确认 `java -version` 为 25，在项目根目录运行：
 
    ```sh
@@ -38,6 +38,8 @@ Baritone 是游戏启动的硬依赖，缺少时 Fabric 会阻止启动。Quick 
 - 未安装、或所装版本的匹配接口不兼容时，仍可按原有名称和注册 ID 搜索。StashRoute 不打包拼音库，也不修改 JEI 的搜索。
 
 ## 快速上手
+
+第一次使用可以只试一个身边的箱子。打开它，保存空黑名单规则，从仓库面板选一件背包物品存入，再选同一件物品取回。确认两个方向都能用后，再划区域或批量选箱。
 
 1. **分类容器**：正常打开箱子（含陷阱箱、双箱）、木桶或已放置的潜影盒，点容器面板上的「容器分类」，选择规则并保存。
 2. **划定区域（可选）**：关闭界面后按 **F9**，在坐标编辑器中点「新建区域」；也可在 Xaero 世界地图上点「划定仓库」。
@@ -120,6 +122,8 @@ Baritone 是游戏启动的硬依赖，缺少时 Fabric 会阻止启动。Quick 
 
 极速合成只改变速度，不会代替你勾选备货里的「自动合成」。同配方先成批铺料；能安全快移时，可在多个工作格建立产物堆后一次取出多轮。快移会碰到受保护槽位时，则在光标累积同种产物，再定槽存放。背包与当前潜影盒容量允许时，成品攒起来一次装盒。服务器即使公布了 Quick Shulker 通道，也可能单独禁用开盒或工作台功能，这种设置只会在实际打开时被发现；遇到超时会停止，不会自动重发。任务收尾时，未用掉的已确认合成产物会按仓库规则单独回存，不算入清单完成量；拒收或没空间时留在背包并在报告中列出。
 
+**恢复设置**：批次上限为 2–36，只要任一极速开关开启就可调节。正常保存保留其他 JSON 字段。若设置页保存失败，先检查文件权限和日志；损坏或超过 16 KiB 的偏好文件会保留原件。退出游戏，备份并改名 `config/stashroute.json`，再启动并重新设置。旁边的 `config/stashroute/` 目录保存仓库和清单，请保留。
+
 ### 批量分类
 
 从「背包 → 仓库 → 批量分类」设置规则，再选择一种方式：
@@ -175,8 +179,8 @@ StashRoute 只负责给出目标，寻路和执行都由 Baritone 完成：
 ./gradlew sourceZip     # 完整源码包
 ```
 
-`./gradlew clean build` 会运行测试并在 `build/libs/` 下生成可安装的 `stashroute-0.6.5.jar` 和源码 JAR。构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。
+`./gradlew clean build` 会运行测试并在 `build/libs/` 下生成可安装的 `stashroute-0.6.7.jar` 和源码 JAR。构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。
 
-[0.6.5 发布准备](docs/release-0.6.5.md)汇总候选产物、验收范围和各平台发布顺序。
+[0.6.7 发布准备](docs/release-0.6.7.md)汇总候选产物、验收范围和各平台发布顺序。
 
 验收记录：[多人验收 26.2](<docs/acceptance-26.2.md>)；设计说明：[StashRoute 设计](<docs/superpowers/specs/2026-11-29-stashroute-design.md>)；发布/收录材料见 [docs/curseforge](<docs/curseforge/README.md>)、[docs/modrinth](<docs/modrinth/README.md>) 与 [docs/mcmod](<docs/mcmod/README.md>)。隔离烟雾测试见 [scripts/qa/README.md](<scripts/qa/README.md>)。

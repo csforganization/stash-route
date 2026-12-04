@@ -16,8 +16,11 @@ public enum MarkerStatus {
     }
 
     public static MarkerStatus from(StoredContainer entry) {
-        if (entry == null || !entry.scanned()) return UNKNOWN;
-        var slots = entry.slots();
+        return fromSlots(entry == null ? null : entry.slots());
+    }
+
+    static MarkerStatus fromSlots(java.util.List<net.minecraft.world.item.ItemStack> slots) {
+        if (slots == null) return UNKNOWN;
         int occupied = 0;
         for (var slot : slots) {
             if (!slot.isEmpty()) occupied++;

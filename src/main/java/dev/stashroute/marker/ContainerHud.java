@@ -38,7 +38,7 @@ public final class ContainerHud {
     private StoredContainer lastEntry;
     private Preview preview;
 
-    private record Preview(MarkerStatus state, List<WarehouseCatalog.Entry> items) {}
+    private record Preview(MarkerStatus state, List<WarehouseCatalog.Entry> items, List<Identifier> ruleIds) {}
 
     private ContainerHud() {}
 
@@ -67,8 +67,9 @@ public final class ContainerHud {
         if (entry != lastEntry) {
             lastEntry = entry;
             var slots = entry.slots();
-            preview = new Preview(MarkerStatus.from(entry), slots == null ? List.of()
-                    : WarehouseCatalog.fromSlots(List.of(slots)).entries());
+            preview = new Preview(MarkerStatus.fromSlots(slots), slots == null ? List.of()
+                    : WarehouseCatalog.fromSlots(List.of(slots)).entries(),
+                    entry.rule().ids().stream().sorted(Comparator.comparing(Identifier::toString)).limit(5).toList());
         }
         var layout = ContainerHudLayout.fit(g.guiWidth(), g.guiHeight(), preview.items().size(), reservedRight).orElse(null);
         if (layout == null) return;
@@ -88,7 +89,7 @@ public final class ContainerHud {
         g.fill(x + 2, y + 1, x + w, y + 17, 0x683e516a);
         line(g, font, name, x + MARGIN, y + 5, w - MARGIN * 2, TEXT);
         line(g, font, ruleTitle(rule), x + MARGIN, y + 21, w - MARGIN * 2, TEXT);
-        line(g, font, ruleDetails(rule), x + MARGIN, y + 32, w - MARGIN * 2, MUTED);
+        line(g, font, ruleDetails(rule, preview.ruleIds()), x + MARGIN, y + 32, w - MARGIN * 2, MUTED);
         line(g, font, label("state." + preview.state().name().toLowerCase(Locale.ROOT)),
                 x + MARGIN, y + 43, w - MARGIN * 2, light);
 
@@ -115,11 +116,10 @@ public final class ContainerHud {
                 : label("rule", mode, rule.ids().size());
     }
 
-    private static Component ruleDetails(Rule rule) {
+    private static Component ruleDetails(Rule rule, List<Identifier> ids) {
         if (rule.mode() == Rule.Mode.STACK_SIZE) return label("deposit_only");
-        if (rule.ids().isEmpty()) return label(rule.mode() == Rule.Mode.BLACKLIST ? "all_items" : "no_items");
-        return Component.literal(rule.ids().stream().sorted(Comparator.comparing(Identifier::toString))
-                .limit(5).map(id -> ruleName(rule.mode(), id)).collect(Collectors.joining(" · "))
+        if (ids.isEmpty()) return label(rule.mode() == Rule.Mode.BLACKLIST ? "all_items" : "no_items");
+        return Component.literal(ids.stream().map(id -> ruleName(rule.mode(), id)).collect(Collectors.joining(" · "))
                 + (rule.ids().size() > 5 ? " …" : ""));
     }
 

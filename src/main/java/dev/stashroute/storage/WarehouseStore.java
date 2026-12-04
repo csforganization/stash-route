@@ -104,6 +104,8 @@ public final class WarehouseStore {
         private long revision;
         private boolean largeBarrelsVisible;
         private long visibilityRevision;
+        private long viewRevision = -1;
+        private Map<ContainerKey, StoredContainer> visibleEntries = Map.of();
         private long persistedRevision;
         private PendingWrite pending;
         private Long lastWriteFailure;
@@ -116,11 +118,15 @@ public final class WarehouseStore {
         }
 
         public Map<ContainerKey, StoredContainer> entries() {
+            long current = revision();
+            if (viewRevision == current) return visibleEntries;
             var visible = new LinkedHashMap<ContainerKey, StoredContainer>();
             containers.forEach((key, value) -> {
                 if (visible(key)) visible.put(key, value);
             });
-            return Collections.unmodifiableMap(visible);
+            visibleEntries = Collections.unmodifiableMap(visible);
+            viewRevision = current;
+            return visibleEntries;
         }
 
         /** Changes when a server-backed snapshot, classification, region or visibility changes. */
@@ -260,7 +266,17 @@ public final class WarehouseStore {
             Set<ContainerKey> result = new HashSet<>();
             int minChunkZ = minBlockZ >> 4;
             int maxChunkZ = maxBlockZ >> 4;
-            for (int x = minBlockX >> 4; x <= (maxBlockX >> 4); x++) {
+            int minChunkX = minBlockX >> 4, maxChunkX = maxBlockX >> 4;
+            if (minBlockX > maxBlockX || minBlockZ > maxBlockZ) return result;
+            long columns = (1L + maxChunkX - minChunkX) * (1L + maxChunkZ - minChunkZ);
+            if (columns > keysByChunk.size()) {
+                keysByChunk.forEach((id, keys) -> {
+                    int x = (int) (id >> 32), z = id.intValue();
+                    if (x >= minChunkX && x <= maxChunkX && z >= minChunkZ && z <= maxChunkZ) result.addAll(keys);
+                });
+                return result;
+            }
+            for (int x = minChunkX; x <= maxChunkX; x++) {
                 for (int z = minChunkZ; z <= maxChunkZ; z++) {
                     addChunkKeys(result, x, z);
                 }
