@@ -201,3 +201,13 @@ StashRoute 只负责给出目标，寻路和执行都由 Baritone 完成：
 [0.6.9 发布记录](docs/release-0.6.9.md)列出手持快捷操作、本地化与修复。上一个版本见 [0.6.8 发布记录](docs/release-0.6.8.md)。
 
 [文档索引](<docs/README.md>)；验收记录：[多人验收 26.2](<docs/acceptance-26.2.md>)，包含发布标签在内的历史实测。当前 `main` 的后续未发布改动单独列在该文档末尾。设计说明：[StashRoute 设计](<docs/superpowers/specs/2026-11-29-stashroute-design.md>)；发布/收录材料见 [CurseForge](<docs/curseforge/README.md>)、[Modrinth](<docs/modrinth/README.md>) 与 [MC百科](<docs/mcmod/README.md>)。隔离烟雾测试见 [QA 说明](<scripts/qa/README.md>)。
+
+## 洌泉 MC 生存服务器｜来方块世界，建一处自己的家
+
+想在熟悉的方块世界里开垦一片天地、搭起自己的家园，再和伙伴们一起探索与生活？欢迎来「洌泉」开启你的生存日常：从第一份物资、第一间小屋开始，把喜欢的风景一点点变成自己的世界。
+
+**种田建造 · 结伴探索 · 书写你的生存故事**
+
+➡️ **[访问洌泉服务器官网](https://洌泉.cn/)**，了解服务器详情与加入方式。
+
+[![洌泉 MC 生存服务器宣传海报](docs/images/liequan-server-poster.jpg)](https://洌泉.cn/)
