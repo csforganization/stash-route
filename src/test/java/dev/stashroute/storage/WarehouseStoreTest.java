@@ -11,6 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounterException;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
@@ -184,6 +187,33 @@ final class WarehouseStoreTest {
         loaded.classify(keyAt(4), ALL);
         loaded.flush();
         assertArrayEquals(damaged, Files.readAllBytes(file));
+    }
+
+    @Test
+    void keepsThePreviousImageWhenTheReplacementExceedsTheReadBudget() throws IOException {
+        var scope = new StorageScope("server:budget.test:25565", OVERWORLD);
+        var registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+        var store = new WarehouseStore(directory);
+        var bucket = store.open(scope, registries);
+        bucket.classify(keyAt(1), ALL);
+        bucket.flush();
+        Path file;
+        try (var files = Files.list(directory)) {
+            file = files.filter(p -> p.toString().endsWith(".nbt")).findFirst().orElseThrow();
+        }
+        byte[] good = Files.readAllBytes(file);
+        Path temporary = directory.resolve("pending.tmp");
+        var oversized = new CompoundTag();
+        oversized.putByteArray("data", new byte[4096]);
+        NbtIo.writeCompressed(oversized, temporary);
+        assertThrows(NbtAccounterException.class, () -> WarehouseStore.replaceWithReadableImage(temporary, file, 1024));
+        assertArrayEquals(good, Files.readAllBytes(file));
+        assertEquals(Set.of(keyAt(1)), store.open(scope, registries).entries().keySet());
+
+        Files.write(temporary, good);
+        WarehouseStore.replaceWithReadableImage(temporary, file, 4096);
+        assertFalse(Files.exists(temporary));
+        assertEquals(Set.of(keyAt(1)), store.open(scope, registries).entries().keySet());
     }
 
     private static ContainerKey keyAt(int x) {

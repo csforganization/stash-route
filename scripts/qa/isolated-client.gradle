@@ -34,13 +34,22 @@ tasks.named('runClientGameTest', JavaExec) {
             def guestLog = new File(workingDir, 'guest/logs/latest.log')
             requireMarker(hostLog, 'STASHROUTE_QA_LOOPBACK_SERVER_PASS')
             requireMarker(guestLog, 'STASHROUTE_QA_LOOPBACK_CLIENT_PASS')
-            if (subject.isFile()) requireMarker(guestLog, 'STASHROUTE_QA_MOD_DEDUP_PASS')
+            if (subject.isFile()) {
+                requireMarker(guestLog, 'STASHROUTE_QA_MOD_DEDUP_PASS')
+                requireMarker(guestLog, 'STASHROUTE_QA_BARITONE_EXECUTOR_STOPPED')
+            }
             if (scenario == 'xaero') {
                 requireMarker(guestLog, 'STASHROUTE_QA_XAERO_PASS')
                 requireMarker(hostLog, 'STASHROUTE_QA_XAERO_SERVER_PASS')
             } else if (scenario == 'large-barrel') {
                 requireMarker(guestLog, 'STASHROUTE_QA_LARGE_BARREL_CLIENT_PASS')
                 requireMarker(hostLog, 'STASHROUTE_QA_LARGE_BARREL_SERVER_PASS')
+            } else if (scenario == 'held-actions') {
+                requireMarker(guestLog, 'STASHROUTE_QA_HELD_CLIENT_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_HELD_SERVER_PASS')
+                if (file('held-restart.enabled').isFile()) {
+                    requireMarker(new File(workingDir, 'restarted/logs/latest.log'), 'STASHROUTE_QA_HELD_RESTART_PASS')
+                }
             } else if (scenario == 'baritone') {
                 requireMarker(guestLog, 'STASHROUTE_QA_BARITONE_PASS')
                 requireMarker(guestLog, 'STASHROUTE_QA_BARITONE_SETTINGS_PASS')

@@ -62,12 +62,13 @@ final class TransferSmoke {
         LoopbackSmoke.signal("same-container-start");
         await(ctx, "same-container-finished");
         assertCounts(server, guest, 0, 12, 0);
-        if (!server.computeOnServer(s -> {
+        // The guest's local close can precede the host processing the close packet.
+        server.waitFor(s -> {
             var player = s.getPlayerList().getPlayerByName(guest);
             var barrel = (Container) s.overworld().getBlockEntity(BARREL);
             return barrel.countItem(Items.GOLD_INGOT) == 3 && player.getInventory().countItem(Items.GOLD_INGOT) == 0
                     && player.containerMenu == player.inventoryMenu && player.containerMenu.getCarried().isEmpty();
-        })) throw new AssertionError("one-menu batch did not settle both slots and its cursor on the server");
+        }, 100);
         int opens = barrelOpens(server, guest) - before;
         if (opens != 1) throw new AssertionError("two eligible deposits should open the same barrel once, got " + opens);
         System.out.println("STASHROUTE_QA_SINGLE_MENU_BATCH_SERVER_PASS opens=" + opens + " iron=12 gold=3");
@@ -106,7 +107,7 @@ final class TransferSmoke {
         int a = barrelOpens(server, guest) - barrelBeforeReturn;
         int b = chestOpens(server, guest) - chestBeforeReturn;
         if (a != 2 || b != 1) throw new AssertionError("A → A → B → A must open A twice and B once, got " + a + "/" + b);
-        if (!server.computeOnServer(s -> {
+        server.waitFor(s -> {
             var p = s.getPlayerList().getPlayerByName(guest);
             var barrel = (Container) s.overworld().getBlockEntity(BARREL);
             var chest = (Container) s.overworld().getBlockEntity(VanillaSmoke.RIGHT);
@@ -115,7 +116,7 @@ final class TransferSmoke {
                     && inventory.countItem(Items.GOLD_INGOT) == 5 && inventory.countItem(Items.DIAMOND) == 6
                     && inventory.countItem(Items.EMERALD) == 7 && p.containerMenu == p.inventoryMenu
                     && p.containerMenu.getCarried().isEmpty();
-        })) throw new AssertionError("the return trip did not settle all four orders on the server");
+        }, 100);
         System.out.println("STASHROUTE_QA_MENU_RETURN_PASS sequence=A,A,B,A opensA=2 opensB=1");
         LoopbackSmoke.signal("return-verified");
 
@@ -131,12 +132,12 @@ final class TransferSmoke {
         LoopbackSmoke.signal("full-cache-start");
         await(ctx, "full-cache-done");
         if (barrelOpens(server, guest) - beforeFull != 1) throw new AssertionError("same verified full barrel reopened");
-        if (!server.computeOnServer(s -> {
+        server.waitFor(s -> {
             var p = s.getPlayerList().getPlayerByName(guest);
             return VanillaSmoke.chestIron((Container) s.overworld().getBlockEntity(BARREL)) == 64
                     && VanillaSmoke.chestIron(p.getInventory()) == 2 && p.containerMenu == p.inventoryMenu
                     && p.containerMenu.getCarried().isEmpty();
-        })) throw new AssertionError("full barrel or inventory count changed unexpectedly");
+        }, 100);
         System.out.println("STASHROUTE_QA_FULL_BARREL_PASS opens=1 moved=1 left=2");
         LoopbackSmoke.signal("full-cache-verified");
     }

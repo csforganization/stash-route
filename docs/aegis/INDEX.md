@@ -24,3 +24,4 @@ Entries are workspace records, not authoritative runtime decisions.
 | 2026-12-04 | work | docs/aegis/work/2026-12-04-project-audit/90-evidence.md | StashRoute 项目审查 evidence |
 | 2026-12-04 | work | docs/aegis/work/2026-12-04-stashroute-068-release/10-intent.md | StashRoute 0.6.8 发布 intent |
 | 2026-12-04 | work | docs/aegis/work/2026-12-04-stashroute-068-release/20-checkpoint.md | StashRoute 0.6.8 发布 checkpoint |
+| 2026-12-04 | plan | docs/aegis/plans/2026-12-04-held-item-actions.md | 手持物品快捷操作实施计划 |

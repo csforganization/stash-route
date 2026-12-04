@@ -139,8 +139,7 @@ public final class PortableShulker {
         var config = StashRouteConfig.get();
         batchLimit = config.fastTransfers() && ShulkerStacks.isVanillaBox(expectedBox)
                 && !expectedBox.has(DataComponents.CONTAINER_LOOT) && !expectedBox.has(DataComponents.BLOCK_ENTITY_DATA)
-                && FabricLoader.getInstance().getModContainer("quickshulker").filter(mod ->
-                        mod.getMetadata().getVersion().getFriendlyString().equals("3.1.0-26.2")).isPresent()
+                && FabricLoader.getInstance().isModLoaded("quickshulker")
                 ? config.batchLimit() : 1;
         moved = taskMoved = taskIndex = 0;
         manualRecovery = false;

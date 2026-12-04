@@ -89,6 +89,8 @@ import org.slf4j.LoggerFactory;
 
 /** Wires live Fabric events to four client-only modules. The network remains vanilla. */
 public final class StashRouteClient implements ClientModInitializer {
+    static final KeyMapping.Category KEY_CATEGORY = KeyMapping.Category.register(
+            Identifier.fromNamespaceAndPath("stashroute", "shortcuts"));
     private static final System.Logger LOGGER = System.getLogger("StashRoute/categories");
     private static final Logger TASK_LOG = LoggerFactory.getLogger("StashRoute/tasks");
     private static StashRouteClient instance;
@@ -107,7 +109,8 @@ public final class StashRouteClient implements ClientModInitializer {
     private PreparationResult lastPreparation;
     private StorageScope reportScope, preparationScope;
     private XaeroBridge maps;
-    private KeyMapping cancelKey, regionKey, checklistKey;
+    private KeyMapping cancelKey, regionKey, checklistKey, depositKey, withdrawKey, findKey;
+    private boolean findingHeld, cancelPressedThisTick;
     private Set<ContainerKey> startedKeys = Set.of();
     private Region startedRegion;
     private CreativeCategoryCatalog transferCategories = CreativeCategoryCatalog.EMPTY;
@@ -140,7 +143,7 @@ public final class StashRouteClient implements ClientModInitializer {
                 () -> session.menus.canOpenAutomatically());
         maps = new XaeroBridge(() -> session.bucket, () -> session.level == null ? null : session.level.dimension());
         feedback = new TaskFeedback(line -> SystemToast.addOrUpdate(client.gui.toastManager(), notice,
-                Component.literal("StashRoute"), line), line -> TASK_LOG.info("{}", line.getString()));
+                Component.translatable("modmenu.nameTranslation.stashroute"), line), line -> TASK_LOG.info("{}", line.getString()));
         batch = new BatchClassificationClient(client, session, this::active, feedback::notify);
         ClassifiedMarkers.register(() -> session.bucket, () -> session.level, transfer::activeTarget,
                 batch::selectedKeys, batch::selectionOutline);
@@ -149,13 +152,20 @@ public final class StashRouteClient implements ClientModInitializer {
                 Identifier.fromNamespaceAndPath("stashroute", "task_progress"), (graphics, delta) -> {
                     if (client.gui.screen() == null) drawTaskHud(graphics, 0);
                 });
-        cancelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.cancel", GLFW.GLFW_KEY_F8, KeyMapping.Category.INVENTORY));
-        regionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.regions", GLFW.GLFW_KEY_F9, KeyMapping.Category.INVENTORY));
-        checklistKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.checklist", GLFW.GLFW_KEY_F7, KeyMapping.Category.INVENTORY));
+        cancelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.cancel", GLFW.GLFW_KEY_F8, KEY_CATEGORY));
+        regionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.regions", GLFW.GLFW_KEY_F9, KEY_CATEGORY));
+        checklistKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.checklist", GLFW.GLFW_KEY_F7, KEY_CATEGORY));
+        depositKey = unbound("held_deposit");
+        withdrawKey = unbound("held_withdraw");
+        findKey = unbound("held_find");
         instance = this;
         ScreenEvents.AFTER_INIT.register(this::afterInit);
         ClientTickEvents.START_CLIENT_TICK.register(game -> {
-            while (cancelKey.consumeClick()) if (active()) cancelActive();
+            cancelPressedThisTick = false;
+            while (cancelKey.consumeClick()) {
+                cancelPressedThisTick = true;
+                if (active()) cancelActive();
+            }
         });
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         ClientLifecycleEvents.CLIENT_STOPPING.register(game -> {
@@ -264,6 +274,70 @@ public final class StashRouteClient implements ClientModInitializer {
                 this::startScan, PortableShulker::installed, () -> portable.available() && !craftMenu.needsReconnect(), this::portableUnavailable, this::startPack));
     }
 
+    private static KeyMapping unbound(String action) {
+        return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute." + action,
+                GLFW.GLFW_KEY_UNKNOWN, KEY_CATEGORY));
+    }
+
+    static KeyMapping[] shortcutMappings() {
+        var self = instance;
+        if (self == null || self.batch == null) return new KeyMapping[0];
+        return new KeyMapping[] { self.depositKey, self.withdrawKey, self.findKey, self.checklistKey, self.cancelKey,
+                self.regionKey, self.batch.reviewKey(), self.batch.cancelKey() };
+    }
+
+    private void heldShortcuts() {
+        // Drain events even in menus or while busy; never replay one after the screen/task closes.
+        boolean cancelled = cancelPressedThisTick;
+        cancelPressedThisTick = false;
+        boolean deposit = pressed(depositKey), withdraw = pressed(withdrawKey), find = pressed(findKey);
+        if (cancelled || !deposit && !withdraw && !find || client.gui.screen() != null || !client.isWindowActive() || active()) return;
+        if ((deposit ? 1 : 0) + (withdraw ? 1 : 0) + (find ? 1 : 0) != 1) return;
+        var player = client.player;
+        var bucket = session.bucket;
+        var world = client.level;
+        var connection = client.getConnection();
+        if (player == null || bucket == null || !session.current(connection) || player.containerMenu != player.inventoryMenu) return;
+        if (!player.inventoryMenu.getCarried().isEmpty()) { feedback.notify(text("stashroute.clear_cursor")); return; }
+        if (batch.hasActiveDraft()) { feedback.notify(text("stashroute.held.batch_active")); return; }
+        var item = player.getMainHandItem().copy();
+        if (item.isEmpty()) { feedback.notify(text("stashroute.held.empty")); return; }
+        int slot = player.getInventory().getSelectedSlot();
+        var scope = warehouseView(bucket);
+        if (!scope.active()) { feedback.notify(text("stashroute.panel.pick_first")); return; }
+        var keys = Set.copyOf(scope.included(bucket.entries(), this::loaded).keySet());
+        if (keys.isEmpty()) { feedback.notify(reasonText(TransferController.Reason.NO_MATCHING_CONTAINER)); return; }
+        if (deposit) {
+            start(List.of(new TransferOrder(TransferOrder.Direction.DEPOSIT, slot, item, item.getCount())), keys);
+        } else if (withdraw) {
+            client.gui.setScreen(dev.stashroute.panel.AmountScreen.heldWithdrawal(item,
+                    () -> !active() && client.player == player && client.level == world && session.current(connection)
+                            && session.bucket == bucket && player.containerMenu == player.inventoryMenu
+                            && player.inventoryMenu.getCarried().isEmpty() && scope.equals(warehouseView(bucket))
+                            && player.getInventory().getSelectedSlot() == slot && StackEquivalence.sameItem(item, player.getMainHandItem()),
+                    count -> {
+                        return start(List.of(TransferOrder.withdrawToHand(slot, item, count)),
+                                scope.included(bucket.entries(), this::loaded).keySet());
+                    }));
+        } else if (readyToStart()) {
+            startedRegion = scope.region();
+            startedKeys = keys;
+            if (transfer.startFind(item)) {
+                findingHeld = true;
+                beginFeedback();
+            } else {
+                clearStarted();
+                feedback.notify(text("stashroute.start_refused"));
+            }
+        }
+    }
+
+    private static boolean pressed(KeyMapping key) {
+        boolean pressed = false;
+        while (key.consumeClick()) pressed = true;
+        return pressed;
+    }
+
     private void openRegions(Screen parent) {
         session.sync();
         var bucket = session.bucket;
@@ -300,12 +374,12 @@ public final class StashRouteClient implements ClientModInitializer {
         }
     }
 
-    private void start(List<TransferOrder> orders, Set<ContainerKey> keys) {
-        if (!readyToStart()) return;
+    private boolean start(List<TransferOrder> orders, Set<ContainerKey> keys) {
+        if (!readyToStart()) return false;
         var bucket = session.bucket;
-        if (bucket == null) return;
+        if (bucket == null) return false;
         var initial = WarehouseScope.resolve(session.position(), bucket.regions(), session.activeRegion);
-        if (!initial.active()) return;
+        if (!initial.active()) return false;
         startedKeys = Set.copyOf(keys);
         startedRegion = initial.region();
         transferCategories = bucket != null
@@ -315,9 +389,11 @@ public final class StashRouteClient implements ClientModInitializer {
                 ? activeCategories() : CreativeCategoryCatalog.EMPTY;
         if (transfer.start(orders)) {
             beginFeedback();
+            return true;
         } else {
             clearStarted();
             feedback.notify(text("stashroute.start_refused"));
+            return false;
         }
     }
 
@@ -503,6 +579,7 @@ public final class StashRouteClient implements ClientModInitializer {
         session.sync();
         if (session.syncLargeBarrel()) largeBarrelRuleChanged();
         session.tick(tick);
+        heldShortcuts();
         maps.tick();
         if (persistenceWarning != session.bucket && session.bucket != null && session.bucket.persistenceFailed()) {
             persistenceWarning = session.bucket;
@@ -548,6 +625,18 @@ public final class StashRouteClient implements ClientModInitializer {
             clearStarted();
             feedback.finishPack(packed, status.manualRecovery() || portable.manualRecovery());
             return;
+        }
+        if (findingHeld) {
+            if (status.active()) {
+                feedback.updateFind(status, cancelKey.getTranslatedKeyMessage());
+                return;
+            }
+            if (status.phase() == TransferController.Phase.FINISHED) {
+                findingHeld = false;
+                clearStarted();
+                feedback.finishFind(status);
+                return;
+            }
         }
         boolean packingActive = packing.active();
         var scan = packingActive ? null : transfer.scanStatus().orElse(null);

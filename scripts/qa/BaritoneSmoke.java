@@ -6,10 +6,15 @@ import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
@@ -43,6 +48,33 @@ final class BaritoneSmoke {
     private static final int FIRST_RISE = 13;
     private static final int WITHDRAW = 13;
     private static final int LEFT_ALONE = 17;
+
+    static void closeGuestExecutor() {
+        var mod = FabricLoader.getInstance().getModContainer(UPSTREAM);
+        if (mod.isEmpty()) return;
+        String version = mod.get().getMetadata().getVersion().getFriendlyString();
+        check(version.equals("1.19.0"), "QA executor cleanup requires Baritone 1.19.0, got " + version);
+        try {
+            // The official API binary obfuscates Baritone.getExecutor(), including its name.
+            var implementation = Class.forName("baritone.a");
+            var getters = Arrays.stream(implementation.getDeclaredMethods())
+                    .filter(method -> Modifier.isStatic(method.getModifiers()) && method.getParameterCount() == 0
+                            && method.getReturnType() == Executor.class).toList();
+            check(getters.size() == 1, "expected one Baritone executor accessor");
+            var executor = (ThreadPoolExecutor) getters.getFirst().invoke(null);
+            int workers = executor.getPoolSize();
+            check(workers > 0, "Baritone did not start any cache workers in the guest");
+            // Only the disposable QA guest is shutting down. Vanilla disconnect has already closed its world.
+            executor.shutdownNow();
+            check(executor.awaitTermination(5, TimeUnit.SECONDS), "Baritone guest executor did not terminate");
+            System.out.println("STASHROUTE_QA_BARITONE_EXECUTOR_STOPPED version=" + version + " workers=" + workers);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("could not stop the pinned Baritone QA executor", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("interrupted while stopping the Baritone QA executor", e);
+        }
+    }
 
     static void host(ClientGameTestContext ctx, TestServerContext server, String guest) throws IOException {
         var loader = FabricLoader.getInstance();
@@ -360,7 +392,7 @@ final class BaritoneSmoke {
     }
 
     // Optional at QA compile time; test save requests use Baritone's actual API.
-    private record BaritoneProbe(Object config, Object behavior, Method isPathing, Method saveSettings,
+    record BaritoneProbe(Object config, Object behavior, Method isPathing, Method saveSettings,
                                  Object customGoal, Method setGoalAndPath, Method getGoal, Method isInGoal,
                                  java.lang.reflect.Constructor<?> goalBlock) {
         static BaritoneProbe open() {

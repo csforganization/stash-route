@@ -90,3 +90,11 @@ done
 (run_game "$run/guest" guest StashRouteQA "${QA_SUBJECT-}" "$@") > "$run/guest/jvm.log" 2>&1
 wait "$host_pid"
 trap - EXIT
+
+if [[ $scenario == held-actions && -f $base/held-restart.enabled ]]; then
+    # Fresh process and evidence; carry forward only the options saved by this guest.
+    restarted="$run/restarted"
+    mkdir -m 700 -- "$restarted" # Refuse to overwrite earlier restart evidence.
+    cp -- "$run/guest/options.txt" "$restarted/options.txt"
+    (run_game "$restarted" restart StashRouteQA "${QA_SUBJECT:?}" "$@") > "$restarted/jvm.log" 2>&1
+fi

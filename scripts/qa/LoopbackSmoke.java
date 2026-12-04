@@ -81,6 +81,8 @@ final class LoopbackSmoke {
                 })) throw new AssertionError("map editing changed authoritative warehouse stock");
                 System.out.println("STASHROUTE_QA_XAERO_SERVER_PASS unchangedStock=" + (42 - moved));
                 signal("map-verified");
+            } else if (signalled("held-actions")) {
+                HeldActionsSmoke.host(context, server, GUEST, 42 - moved);
             } else if (signalled("baritone")) {
                 BaritoneSmoke.host(context, server, GUEST);
             } else if (signalled("jei")) {
@@ -144,6 +146,9 @@ final class LoopbackSmoke {
                 XaeroSmoke.exercise(context);
                 signal("map-finished");
                 until(context, () -> signalled("map-verified"), "host did not verify map stock");
+            } else if (signalled("held-actions")) {
+                VanillaSmoke.closeToWorld(context);
+                HeldActionsSmoke.guest(context);
             } else if (signalled("baritone")) {
                 VanillaSmoke.closeToWorld(context);
                 signal("baritone-base-menu-closed");
@@ -185,6 +190,7 @@ final class LoopbackSmoke {
         });
         context.waitFor(mc -> mc.level == null && mc.getConnection() == null, 100);
         context.setScreen(TitleScreen::new);
+        BaritoneSmoke.closeGuestExecutor();
         System.out.println("STASHROUTE_QA_LOOPBACK_CLIENT_PASS address=" + ADDRESS + " rows=6 total=42 moved=" + moved);
     }
 

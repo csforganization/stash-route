@@ -94,10 +94,22 @@ final class TransferInventory {
 
     static Move withdraw(TransferMenu binding, ItemStack[] items, LocalPlayer player, ItemStack item, long amount,
                          int onlySlot, InventoryProfilesSlots.Policy policy) {
-        Move best = null;
-        Move selectedFallback = null;
-        if (onlySlot >= 0 && !withdrawalSlot(onlySlot, onlySlot, policy)) return null;
         int selected = onlySlot < 0 ? player.getInventory().getSelectedSlot() : -1;
+        return withdraw(binding, items, player, item, amount, onlySlot, policy, selected, false);
+    }
+
+    /** Prefer the captured hand only while it still contains this exact item, then use ordinary overflow slots. */
+    static Move withdrawToHand(TransferMenu binding, LocalPlayer player, ItemStack item, long amount,
+                               int hand, InventoryProfilesSlots.Policy policy) {
+        if (!sameItem(binding.items[binding.playerSlots[hand]], item)) return null;
+        return withdraw(binding, binding.items, player, item, amount, -1, policy, hand, true);
+    }
+
+    private static Move withdraw(TransferMenu binding, ItemStack[] items, LocalPlayer player, ItemStack item, long amount,
+                                 int onlySlot, InventoryProfilesSlots.Policy policy, int selected, boolean preferHand) {
+        Move best = null;
+        Move handMove = null;
+        if (onlySlot >= 0 && !withdrawalSlot(onlySlot, onlySlot, policy)) return null;
         for (int source = 0; source < binding.storageSlots; source++) {
             if (!sameItem(items[source], item)) continue;
             if (onlySlot >= 0) {
@@ -108,12 +120,15 @@ final class TransferInventory {
             for (int i = 0; i < binding.playerSlots.length; i++) {
                 int playerSlot = (i + 9) % TransferMenu.PLAYER_SLOTS;
                 if (!withdrawalSlot(playerSlot, onlySlot, policy)) continue;
+                if (preferHand && (!binding.menu.getSlot(source).isActive()
+                        || !binding.menu.getSlot(binding.playerSlots[playerSlot]).isActive())) continue;
                 Move candidate = plan(binding, items, player, source, binding.playerSlots[playerSlot], item, amount, policy.compact());
-                if (playerSlot == selected) selectedFallback = better(selectedFallback, candidate);
+                if (playerSlot == selected) handMove = better(handMove, candidate);
                 else best = better(best, candidate);
             }
         }
-        return best == null ? selectedFallback : best;
+        if (preferHand && handMove != null) return handMove;
+        return best == null ? handMove : best;
     }
 
     private static boolean withdrawalSlot(int index, int onlySlot, InventoryProfilesSlots.Policy policy) {

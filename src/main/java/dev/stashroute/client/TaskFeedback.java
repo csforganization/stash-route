@@ -51,6 +51,18 @@ final class TaskFeedback {
         progress = new Progress(headline, text("progress_hint", phase, cancelKey));
     }
 
+    void updateFind(Status status, Component cancelKey) {
+        if (!pending || !status.active()) return;
+        progress = new Progress(text("held.find_progress"), text("progress_hint", localized("phase", status.phase()), cancelKey));
+    }
+
+    void finishFind(Status status) {
+        if (status.phase() != Phase.FINISHED || !consumeTask()) return;
+        var message = status.reason() == Reason.COMPLETED ? text("held.find_opened")
+                : text("held.find_failed", localized("reason", status.reason()));
+        finish(message, status.manualRecovery());
+    }
+
     void finishTransfer(Status status, ScanStatus scan, List<OrderResult> results) {
         if (status.phase() != Phase.FINISHED || !consumeTask()) return;
         Component reason = localized("reason", status.reason());

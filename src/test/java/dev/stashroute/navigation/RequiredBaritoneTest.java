@@ -1,7 +1,7 @@
 package dev.stashroute.navigation;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.google.gson.JsonParser;
 import java.io.InputStreamReader;

@@ -10,6 +10,7 @@
 
 ## 发布快照与渠道材料
 
+- [0.6.9 发布记录](release-0.6.9.md)：手持物品快捷操作、模组菜单本地化和安装资产。
 - [0.6.8 发布记录](release-0.6.8.md)：GitHub `v0.6.8` 已公开，含构建与玩法验证证据、QA 关停限制及未完成的平台渠道。
 - [0.6.7 发布记录](release-0.6.7.md)：固定 GitHub `v0.6.7` 标签资产与历史平台状态；不要以当前源码同号构建替代该发布 JAR。
 - [Modrinth 材料](modrinth/README.md) · [CurseForge 材料](curseforge/README.md) · [MC 百科材料](mcmod/README.md)：平台文案、清单、元数据。平台可见性是有时间戳的观测，发布/提交前必须重新确认。

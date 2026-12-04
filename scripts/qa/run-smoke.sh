@@ -5,6 +5,7 @@ qa_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd -- "$qa_dir/../.." && pwd -P)
 jar=
 prepare_only=false
+verify_restart=false
 loopback=false
 scenario=
 baritone=
@@ -51,6 +52,8 @@ while (($#)); do
         --jei) set_scenario jei "${2:?expected Fabric JEI jar}"; shift 2 ;;
         --jecharacters) set_scenario jecharacters "${2:?expected Fabric JECharacters jar}"; shift 2 ;;
         --markers) set_scenario markers; shift ;;
+        --held-actions) set_scenario held-actions; shift ;;
+        --held-actions-restart) set_scenario held-actions; verify_restart=true; shift ;;
         --batch-resume) set_scenario batch-resume; shift ;;
         --large-barrel) set_scenario large-barrel "${2:?expected Fabric Carpet jar}" "${3:?expected Carpet TIS Addition jar}"; shift 3 ;;
         --pack) set_scenario pack "${2:?expected Quick Shulker jar}"; shift 2 ;;
@@ -68,7 +71,7 @@ while (($#)); do
         --preparation-modmenu) preparation_modmenu=${2:?expected Mod Menu jar}; shift 2 ;;
         --cookery) set_scenario cookery "${2:?expected Fabric Cookery jar}"; shift 2 ;;
         --category) set_scenario category "${2:?expected Farmers Delight jar}" "${3:?expected Ubes Delight jar}"; shift 3 ;;
-        *) printf 'Usage: bash %s [--jar finished.jar --baritone-jar baritone.jar] [--loopback] [--xaero world-map.jar minimap.jar xaeroplus.jar | --baritone baritone.jar | --jei jei.jar | --jecharacters jecharacters.jar | --markers | --batch-resume | --pack quickshulker.jar | --preparation quickshulker.jar [--preparation-ipn ipn.jar libipn.jar kotlin.jar] | --preparation-absent | --cookery cookery.jar | --category farmers-delight.jar ubes-delight.jar] [--prepare-only]\n' "$0" >&2; exit 2 ;;
+        *) printf 'Usage: bash %s [--jar finished.jar --baritone-jar baritone.jar] [--loopback] [--xaero world-map.jar minimap.jar xaeroplus.jar | --baritone baritone.jar | --jei jei.jar | --jecharacters jecharacters.jar | --held-actions | --held-actions-restart | --markers | --batch-resume | --pack quickshulker.jar | --preparation quickshulker.jar [--preparation-ipn ipn.jar libipn.jar kotlin.jar] | --preparation-absent | --cookery cookery.jar | --category farmers-delight.jar ubes-delight.jar] [--prepare-only]\n' "$0" >&2; exit 2 ;;
     esac
 done
 if ((${#preparation_ipn[@]})); then
@@ -108,7 +111,7 @@ mkdir -p -- "$stage/gradle/wrapper" "$stage/src/gametest/java/dev/stashroute/qa/
 cp -- "$root/gradlew" "$root/build.gradle" "$root/settings.gradle" "$root/gradle.properties" "$root/LICENSE" "$stage/"
 cp -- "$root/gradle/wrapper/gradle-wrapper.jar" "$root/gradle/wrapper/gradle-wrapper.properties" "$stage/gradle/wrapper/"
 cp -- "$qa_dir/isolated-client.gradle" "$qa_dir/headless-java.sh" "$qa_dir/launch-clients.sh" "$stage/"
-cp -- "$qa_dir/"{VanillaSmoke,LoopbackSmoke,TransferSmoke,TravelSmoke,XaeroSmoke,BaritoneSmoke,JeiSmoke,CategorySmoke,MarkerSmoke,CookerySmoke,PackSmoke,PreparationSmoke,PreparationFileFixture,IpnTransferSmoke,TransferClickProbe}.java \
+cp -- "$qa_dir/"{VanillaSmoke,LoopbackSmoke,HeldActionsSmoke,TransferSmoke,TravelSmoke,XaeroSmoke,BaritoneSmoke,JeiSmoke,CategorySmoke,MarkerSmoke,CookerySmoke,PackSmoke,PreparationSmoke,PreparationFileFixture,IpnTransferSmoke,TransferClickProbe}.java \
     "$stage/src/gametest/java/dev/stashroute/qa/"
 cp -- "$qa_dir/TransferClickMixin.java" "$stage/src/gametest/java/dev/stashroute/qa/mixin/"
 cp -- "$qa_dir/fabric.mod.json" "$qa_dir/stashroute-qa.mixins.json" "$stage/src/gametest/resources/"
@@ -116,6 +119,9 @@ printf '\napply from: "isolated-client.gradle"\n' >> "$stage/build.gradle"
 chmod u+x -- "$stage/gradlew" "$stage/headless-java.sh"
 if [[ -n $jar ]]; then
     cp -- "$jar" "$stage/stashroute-under-test.jar"
+fi
+if $verify_restart; then
+    touch -- "$stage/held-restart.enabled"
 fi
 if $loopback; then
     touch -- "$stage/loopback.enabled"

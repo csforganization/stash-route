@@ -97,6 +97,10 @@ class SelectionQueueTest {
         assertEquals(4_000_000_000L, SelectionQueue.parseAmount("4000000000", Long.MAX_VALUE));
         assertEquals(Long.MAX_VALUE, SelectionQueue.parseAmount(Long.toString(Long.MAX_VALUE), Long.MAX_VALUE));
         assertEquals(0, SelectionQueue.parseAmount("9223372036854775808", Long.MAX_VALUE));
+        assertEquals(0, SelectionQueue.parseAmount("10000000000000000000", Long.MAX_VALUE));
+        assertEquals(Long.MAX_VALUE, AmountScreen.parseAmountInput(Long.toString(Long.MAX_VALUE), Long.MAX_VALUE));
+        assertEquals(0, AmountScreen.parseAmountInput("00000000000000000001", Long.MAX_VALUE));
+        assertEquals(0, AmountScreen.parseAmountInput("00000000000000000001" + "0".repeat(45), Long.MAX_VALUE));
         assertEquals(0, SelectionQueue.parseAmount("4.0", 99));
         assertEquals(0, SelectionQueue.parseAmount("0", 99));
         assertEquals(0, SelectionQueue.parseAmount("100", 99));

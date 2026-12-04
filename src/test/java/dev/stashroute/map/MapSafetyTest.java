@@ -7,15 +7,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class MapSafetyTest {
     @Test
-    void gameAndAllThreeModVersionsMustMatchExactly() {
-        var installed = new HashMap<>(XaeroCompatibility.REQUIRED);
+    void allThreeAddOnsMustBePresentButTheirVersionsAreNotPinned() {
+        var installed = new HashMap<String, String>();
+        XaeroCompatibility.REQUIRED.forEach(id -> installed.put(id, "arbitrary-version"));
         assertTrue(XaeroCompatibility.matches(installed::get));
-        for (var pin : XaeroCompatibility.REQUIRED.entrySet()) {
-            installed.put(pin.getKey(), pin.getValue() + "-test");
-            assertFalse(XaeroCompatibility.matches(installed::get), pin.getKey());
-            installed.remove(pin.getKey());
-            assertFalse(XaeroCompatibility.matches(installed::get), pin.getKey());
-            installed.put(pin.getKey(), pin.getValue());
+        for (var id : XaeroCompatibility.REQUIRED) {
+            installed.put(id, "different-version");
+            assertTrue(XaeroCompatibility.matches(installed::get), id);
+            installed.remove(id);
+            assertFalse(XaeroCompatibility.matches(installed::get), id);
+            installed.put(id, "arbitrary-version");
         }
     }
 

@@ -20,6 +20,7 @@ public record StashRouteConfig(boolean fastTransfers, boolean fastCrafting, bool
     public static final int MIN_BATCH = 2, MAX_BATCH = 36;
     public static final StashRouteConfig DEFAULTS = new StashRouteConfig(true, true, true, MAX_BATCH);
     private static final int MAX_BYTES = 16 * 1024;
+    private static final String LEGACY_BATCH_CANCEL_MIGRATED = "legacyBatchCancelBindingMigrated";
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final System.Logger LOG = System.getLogger(StashRouteConfig.class.getName());
 
@@ -73,14 +74,56 @@ public record StashRouteConfig(boolean fastTransfers, boolean fastCrafting, bool
         throw new IOException("Expected a preferences object: " + path);
     }
 
+    static boolean legacyBatchCancelBindingMigrationComplete() {
+        return legacyBatchCancelBindingMigrationComplete(Current.path);
+    }
+
+    static boolean legacyBatchCancelBindingMigrationComplete(Path path) {
+        try {
+            return migrationComplete(readObject(path));
+        } catch (IOException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
+    static boolean markLegacyBatchCancelBindingMigrationComplete() {
+        return markLegacyBatchCancelBindingMigrationComplete(Current.path);
+    }
+
+    static synchronized boolean markLegacyBatchCancelBindingMigrationComplete(Path path) {
+        try {
+            var values = readOrCreateObject(path);
+            if (!migrationComplete(values)) {
+                values.addProperty(LEGACY_BATCH_CANCEL_MIGRATED, true);
+                writeObject(path, values);
+            }
+            return true;
+        } catch (IOException | SecurityException failure) {
+            LOG.log(System.Logger.Level.WARNING, "Could not save StashRoute key migration state", failure);
+            return false;
+        }
+    }
+
+    private static boolean migrationComplete(JsonObject values) {
+        var value = values.get(LEGACY_BATCH_CANCEL_MIGRATED);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
+    }
+
+    private static JsonObject readOrCreateObject(Path path) throws IOException {
+        try { return readObject(path); }
+        catch (NoSuchFileException missing) { return new JsonObject(); }
+    }
+
     static void write(Path path, StashRouteConfig config) throws IOException {
-        JsonObject values;
-        try { values = readObject(path); }
-        catch (NoSuchFileException missing) { values = new JsonObject(); }
+        var values = readOrCreateObject(path);
         values.addProperty("fastTransfers", config.fastTransfers());
         values.addProperty("fastCrafting", config.fastCrafting());
         values.addProperty("returnCraftSurplus", config.returnCraftSurplus());
         values.addProperty("batchLimit", config.batchLimit());
+        writeObject(path, values);
+    }
+
+    private static void writeObject(Path path, JsonObject values) throws IOException {
         byte[] encoded = (JSON.toJson(values) + "\n").getBytes(StandardCharsets.UTF_8);
         if (encoded.length > MAX_BYTES) throw new IOException("Updated preferences exceed size limit");
         var parent = path.toAbsolutePath().getParent();

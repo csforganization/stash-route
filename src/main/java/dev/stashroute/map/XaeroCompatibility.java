@@ -1,20 +1,15 @@
 package dev.stashroute.map;
 
-import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
-/** Only the pinned game and three matching Fabric add-ons may activate this private-API bridge. */
+/** Optional Xaero bridge is enabled whenever all required add-ons are present, regardless of version. */
 final class XaeroCompatibility {
-    static final Map<String, String> REQUIRED = Map.of(
-        "minecraft", "26.2",
-        "xaeroworldmap", "1.47.2",
-        "xaerominimap", "26.6.2",
-        "xaeroplus", "2.37.2"
-    );
+    static final Set<String> REQUIRED = Set.of("xaeroworldmap", "xaerominimap", "xaeroplus");
 
     private XaeroCompatibility() {}
 
     static boolean matches(Function<String, String> installed) {
-        return REQUIRED.entrySet().stream().allMatch(pin -> pin.getValue().equals(installed.apply(pin.getKey())));
+        return REQUIRED.stream().allMatch(id -> installed.apply(id) != null);
     }
 }

@@ -1,6 +1,7 @@
 package dev.stashroute.client;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -27,7 +28,7 @@ public final class StashRouteConfigScreen extends Screen {
     @Override protected void init() {
         int body = Math.clamp(width - 24, 1, 305);
         int x = (width - body) / 2;
-        top = Math.max(3, (height - 144) / 2);
+        top = Math.max(3, (height - 166) / 2);
         var fast = toggle("fast_transfers", fastTransfers, x, top + 18, body, selected -> {
             fastTransfers = selected;
             batchSlider.active = fastTransfers || fastCrafting;
@@ -40,18 +41,21 @@ public final class StashRouteConfigScreen extends Screen {
             batchSlider.active = fastTransfers || fastCrafting;
         });
         toggle("return_craft_surplus", returnCraftSurplus, x, top + 87, body, selected -> returnCraftSurplus = selected);
+        addRenderableWidget(Button.builder(text("keybindings"), b ->
+                minecraft.gui.setScreen(new StashRouteKeyBindingsScreen(this)))
+                .bounds(x, top + 113, body, 20).build());
         int small = Math.max(1, (body - 8) / 3);
         addRenderableWidget(Button.builder(text("defaults"), b -> {
             copyFrom(StashRouteConfig.DEFAULTS);
             saveFailed = false;
             rebuildWidgets();
-        }).bounds(x, top + 113, small, 20).build());
+        }).bounds(x, top + 138, small, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
-                .bounds(x + small + 4, top + 113, small, 20).build());
+                .bounds(x + small + 4, top + 138, small, 20).build());
         addRenderableWidget(Button.builder(text("save"), b -> {
             if (StashRouteConfig.save(new StashRouteConfig(fastTransfers, fastCrafting, returnCraftSurplus, batchLimit))) onClose();
             else saveFailed = true;
-        }).bounds(x + 2 * (small + 4), top + 113, small, 20).build());
+        }).bounds(x + 2 * (small + 4), top + 138, small, 20).build());
         setInitialFocus(fast);
     }
 
@@ -70,7 +74,7 @@ public final class StashRouteConfigScreen extends Screen {
     @Override public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
         super.extractRenderState(g, x, y, delta);
         g.centeredText(font, title, width / 2, top + 3, 0xFFFFFFFF);
-        if (saveFailed) g.centeredText(font, text("save_failed"), width / 2, top + 137, 0xFFFFA0A0);
+        if (saveFailed) g.centeredText(font, text("save_failed"), width / 2, top + 162, 0xFFFFA0A0);
     }
 
     @Override public void onClose() { minecraft.gui.setScreen(parent); }

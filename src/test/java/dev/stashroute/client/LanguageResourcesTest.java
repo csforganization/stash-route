@@ -26,6 +26,9 @@ final class LanguageResourcesTest {
             assertFalse(chinese.isBlank(), "zh_cn: " + key);
             assertEquals(arguments(english), arguments(chinese), key);
         }
+        assertEquals("StashRoute", en.get("modmenu.nameTranslation.stashroute").getAsString());
+        assertEquals("聚合仓储", zh.get("modmenu.nameTranslation.stashroute").getAsString());
+        assertEquals("聚合仓储", zh.get("key.category.stashroute.shortcuts").getAsString());
         assertEquals("Search stock", en.get("stashroute.panel.search").getAsString());
         assertEquals("搜索库存", zh.get("stashroute.panel.search").getAsString());
         assertEquals("New region", en.get("stashroute.region.new").getAsString());

@@ -44,8 +44,10 @@ else
 fi
 # A known gamescope/NVIDIA shutdown crash can occur after the Java child exits.
 # Require the child's actual exit and the test marker (checked by Gradle).
+deadline=180s
+if [[ -f $base/held-restart.enabled ]]; then deadline=300s; fi
 set +e
-timeout --kill-after=5s 180s "${launcher[@]}" /usr/bin/bash -c '
+timeout --kill-after=5s "$deadline" "${launcher[@]}" /usr/bin/bash -c '
     /usr/bin/bash "$@"
     code=$?
     printf "%s\n" "$code" > .qa-java-status

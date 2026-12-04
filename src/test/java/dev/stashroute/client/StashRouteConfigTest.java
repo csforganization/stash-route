@@ -39,4 +39,25 @@ class StashRouteConfigTest {
         StashRouteConfig.write(path, StashRouteConfig.DEFAULTS);
         assertEquals(StashRouteConfig.DEFAULTS, StashRouteConfig.load(path));
     }
+
+    @Test void legacyBatchKeyMigrationIsMarkedOnceWithoutClobberingPreferences() throws Exception {
+        var path = temp.resolve("stashroute.json");
+        Files.writeString(path, "{\"fastTransfers\":false,\"futureField\":42}");
+        assertEquals(false, StashRouteConfig.legacyBatchCancelBindingMigrationComplete(path));
+        assertEquals(true, StashRouteConfig.markLegacyBatchCancelBindingMigrationComplete(path));
+        var saved = com.google.gson.JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+        assertEquals(false, saved.get("fastTransfers").getAsBoolean());
+        assertEquals(42, saved.get("futureField").getAsInt());
+        assertEquals(true, saved.get("legacyBatchCancelBindingMigrated").getAsBoolean());
+        assertEquals(true, StashRouteConfig.legacyBatchCancelBindingMigrationComplete(path));
+        assertEquals(true, StashRouteConfig.markLegacyBatchCancelBindingMigrationComplete(path));
+    }
+
+    @Test void migrationRefusesToReplaceAnUnreadablePreferencesFile() throws Exception {
+        var path = temp.resolve("stashroute.json");
+        Files.writeString(path, "{");
+        assertEquals(false, StashRouteConfig.legacyBatchCancelBindingMigrationComplete(path));
+        assertEquals(false, StashRouteConfig.markLegacyBatchCancelBindingMigrationComplete(path));
+        assertEquals("{", Files.readString(path));
+    }
 }

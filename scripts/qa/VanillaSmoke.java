@@ -31,6 +31,11 @@ public final class VanillaSmoke implements FabricClientGameTest {
         boolean withMod = Boolean.parseBoolean(System.getenv("QA_EXPECT_STASHROUTE"));
         check(FabricLoader.getInstance().isModLoaded("stashroute") == withMod, "unexpected mod loading state");
         String role = System.getenv("QA_LOOPBACK_ROLE");
+        if ("restart".equals(role)) {
+            check(withMod, "restart probe needs the subject JAR");
+            HeldActionsSmoke.checkRestoredBindings(context);
+            return;
+        }
         if ("host".equals(role)) {
             check(!withMod, "the loopback host must not load StashRoute");
             LoopbackSmoke.host(context);

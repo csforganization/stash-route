@@ -8,7 +8,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 
-/** Verified Quick Shulker 3.1.0-26.2 normal menu entry point; no custom StashRoute protocol. */
+/** Quick Shulker's normal menu entry point; compatibility is determined by runtime behavior, not version. */
 public final class QuickOpen {
     private static final Identifier CHANNEL = Identifier.fromNamespaceAndPath("quickshulker", "open_shulker_packet");
 

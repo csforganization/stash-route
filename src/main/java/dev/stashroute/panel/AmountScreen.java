@@ -17,7 +17,19 @@ import org.lwjgl.glfw.GLFW;
 import static dev.stashroute.panel.PanelText.text;
 
 /** Edit a count without moving any items. The caller owns validation and persistence. */
-final class AmountScreen extends Screen {
+public final class AmountScreen extends Screen {
+    private static final int AMOUNT_TEXT_LIMIT = 19;
+
+    static long parseAmountInput(String value, long maximum) {
+        return value.length() <= AMOUNT_TEXT_LIMIT ? SelectionQueue.parseAmount(value, maximum) : 0;
+    }
+
+    /** Direct world shortcut; Escape or Cancel returns to play without submitting an order. */
+    public static Screen heldWithdrawal(ItemStack stack, BooleanSupplier valid, LongPredicate start) {
+        return new AmountScreen(null, text("withdraw_amount"), ItemIdentity.of(stack), Long.MAX_VALUE, 0,
+                false, valid, start, () -> false, () -> text("amount_stale"));
+    }
+
     private final Screen owner;
     private final ItemStack item;
     private final long maximum;
@@ -63,7 +75,7 @@ final class AmountScreen extends Screen {
         buttonsY = top + 101 - compact;
         paneBottom = top + 128 - compact;
         amount = new EditBox(font, left, inputY, body - (offerMaximum ? 49 : 0), 20, text("amount"));
-        amount.setMaxLength(19);
+        amount.setMaxLength(AMOUNT_TEXT_LIMIT + 1);
         amount.setValue(value);
         amount.setHighlightPos(0);
         amount.setResponder(updated -> {
@@ -92,9 +104,9 @@ final class AmountScreen extends Screen {
 
     private void submit() {
         if (!current()) return;
-        long count = SelectionQueue.parseAmount(value, maximum);
+        long count = parseAmountInput(value, maximum);
         if (count == 0) {
-            notice = offerMaximum ? text("invalid_amount", maximum) : PreparationScreen.label("invalid_quantity");
+            notice = offerMaximum ? text("invalid_amount", maximum) : text("invalid_quantity");
         } else if (apply.test(count)) {
             onClose();
         } else {

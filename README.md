@@ -2,11 +2,11 @@
 
 # StashRoute（聚合仓储）
 
-> **版本与产物：** GitHub 最新公开版为 [v0.6.8](https://github.com/csforganization/stash-route/releases/tag/v0.6.8)；版本状态以该标签和 Release 资产为准。当前源码工作树后续可能包含未发布改动，本地同版本号 JAR 不一定等于公开资产。CTA 大木桶联动需另行安装 Carpet/Carpet TIS Addition，具体服务端规则见下文。
+[![Minecraft 26.2](https://img.shields.io/badge/Minecraft-26.2-brightgreen)](https://www.minecraft.net/) [![Fabric](https://img.shields.io/badge/Mod%20Loader-Fabric-blue)](https://fabricmc.net/) [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![GitHub Release](https://img.shields.io/github/v/release/csforganization/stash-route)](https://github.com/csforganization/stash-route/releases/latest) [![CurseForge](https://img.shields.io/badge/CurseForge-Project-F16436?logo=curseforge&logoColor=white)](https://www.curseforge.com/minecraft/mc-mods/stashroute) [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
-StashRoute（聚合仓储）是 Minecraft Java Edition **26.2 / Fabric** 的纯客户端仓库管理模组：给箱子、木桶和已放置的潜影盒分类，按区域汇总本地库存缓存，再从仓库面板排队存取，由 Baritone 把玩家带到容器旁。服务器和其他玩家都不需要安装。
+> **版本与产物：** 当前源码版本为 `0.6.9`，对应的功能与安装包见 [0.6.9 发布记录](docs/release-0.6.9.md)。正式安装包以 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 的资产为准。CTA 大木桶联动需另行安装 Carpet/Carpet TIS Addition，具体服务端规则见下文。
 
-适用于单人世界，或明确允许客户端自动化、提供正常原版菜单交互的多人服务器。模组只使用正常的方块交互和服务器发来的真实菜单；不远程开箱、不强制加载区块，也不替服务器判断库存。
+StashRoute（聚合仓储）是 Minecraft Java Edition **26.2 / Fabric** 的纯客户端仓库管理模组：给箱子、木桶和已放置的潜影盒分类，按区域汇总本地库存缓存，再从仓库面板排队存取，由 Baritone 把玩家带到容器旁。服务器和其他玩家都不需要安装。适用于单人世界，或明确允许客户端自动化、提供正常原版菜单交互的多人服务器。模组只使用正常的方块交互和服务器发来的真实菜单；不远程开箱、不强制加载区块，也不替服务器判断库存。
 
 ## 环境要求
 
@@ -15,16 +15,16 @@ StashRoute（聚合仓储）是 Minecraft Java Edition **26.2 / Fabric** 的纯�
 | Minecraft Java Edition | **26.2**（不适用于 26.1、26.3 或其他版本） |
 | Java | **25**（游戏和构建均使用 JDK 25） |
 | Fabric Loader | **0.19.5**（构建与验证基线） |
-| Fabric API | **0.161.0+26.2**（构建与验证基线） |
-| Baritone（必需） | [baritone-api-fabric 1.19.0](https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar) |
+| Fabric API（必需） | 构建与验证基线：0.161.0+26.2 |
+| Baritone（必需） | 构建与验证基线：[baritone-api-fabric 1.19.0](https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar) |
 | 构建工具 | Gradle **9.5.1**（自带 Wrapper）/ Fabric Loom **1.17.19** |
 
-Baritone 是游戏启动的硬依赖，缺少时 Fabric 会阻止启动。Quick Shulker 是备货功能的必需前置，不影响 StashRoute 启动和普通仓库存取。Inventory Profiles Next、投影模组和 Mod Menu 都不是备货前置；Xaero 地图和通用拼音搜索为可选兼容项。
+Baritone 是游戏启动的必需模组；缺少时 Fabric 会阻止启动。Quick Shulker 是装盒、拆盒与备货功能的前置，不影响 StashRoute 启动和普通仓库存取。Inventory Profiles Next、投影模组和 Mod Menu 都不是备货前置；Xaero 地图和通用拼音搜索为可选兼容项。联动按模组是否安装启用；接口不兼容时可能在运行时报错或由相应功能回退。
 
 ## 安装
 
 1. 准备一个 **26.2 Fabric** 实例，配置 Java 25、Fabric Loader 和 Fabric API，并把上面的 Baritone JAR 放入 `mods`。[Fabric 安装器](https://fabricmc.net/use/installer/)；[Fabric API 26.2 发布](https://modrinth.com/mod/fabric-api/versions?g=26.2&l=fabric)。
-2. 使用 [GitHub Releases](https://github.com/csforganization/stash-route/releases) 中当前已公开的 JAR；`0.6.8` 仍是候选，公开前不要安装或分发本地候选包。不要安装 `*-sources.jar`。升级前先停用旧版 StashRoute，并备份旧 JAR、`config/stashroute.json` 与 `config/stashroute/`；配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。
+2. 从 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 下载最新的安装 JAR。升级前先停用旧版 StashRoute，并备份旧 JAR、`config/stashroute.json` 与 `config/stashroute/`。配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。`*-sources.jar` 是源码包，请使用同次发布的安装 JAR。
 3. 从源码构建时，确认 `java -version` 为 25，在项目根目录运行：
 
    ```sh
@@ -35,7 +35,7 @@ Baritone 是游戏启动的硬依赖，缺少时 Fabric 会阻止启动。Quick 
 
 ## 界面语言与拼音搜索
 
-- 界面跟随 Minecraft 的语言设置，提供简体中文和美式英语。其他未提供翻译的语言默认显示英语；物品名、区域名和自定义名称保留各自的原文。
+- 界面跟随 Minecraft 的语言设置，提供简体中文和美式英语。Mod Menu 的名称和简介也随游戏语言切换，简体中文显示「聚合仓储」。其他未提供翻译的语言默认显示英语，物品名、区域名和自定义名称保留各自的原文。
 - 可选安装 [通用拼音搜索（Just Enough Characters）4.6.9](https://modrinth.com/mod/justenoughcharacters/version/fTpybBSu)。安装后，仓库库存、分类物品和类别搜索可按显示的中文名称输入全拼（如 `tieding`）或首字母（如 `td`），并沿用它的拼音设置。只需装在客户端，不要求 JEI。
 - 未安装、或所装版本的匹配接口不兼容时，仍可按原有名称和注册 ID 搜索。StashRoute 不打包拼音库，也不修改 JEI 的搜索。
 
@@ -90,6 +90,15 @@ Baritone 是游戏启动的硬依赖，缺少时 Fabric 会阻止启动。Quick 
 - 右侧条目可改数量或移除。编辑队列只改变计划，不会移动物品。
 - 「未扫描」表示没有缓存记录，不等于空箱。
 
+### 手持物品快捷键
+
+全部快捷键都在独立的「聚合仓储」分类下，英语界面显示为 **StashRoute**。三个手持物品快捷键默认未绑定，可在 Minecraft「选项 → 控制 → 聚合仓储」设置。安装 Mod Menu 后，也可从「聚合仓储设置」进入「设置快捷键」，逐项修改本模组的键位。
+
+- **快速存入主手物品**：将主手当前整组物品，按当前仓库范围和容器规则存入。
+- **按量取出主手物品**：输入数量并确认；先补入主手同一组物品，超过堆叠上限的部分再放入背包。取消输入不执行操作。
+- **寻路并打开物品容器**：根据当前仓库缓存寻找存有主手同款物品的容器，自动走到并正常打开。确认有货后交给玩家自行操作。若实际已缺货，会关闭该容器并尝试下一个缓存候选。整个过程不会自动转移物品。
+- 操作使用当前维度和仓库范围；容器库存需先被缓存。所有搬运仍按服务器实际菜单与回包确认；按 **F8** 可停止寻路或存取。
+
 ### 仓库缓存扫描
 
 打开「仓库 → 仓库缓存」。选定区域时扫描该区域；不在区域内或未设置区域时，只扫描**当前已加载、不属于任何区域的已分类容器**。重叠区域未选定时入口仍显示，先选择仓库再扫描。
@@ -101,7 +110,7 @@ Baritone 是游戏启动的硬依赖，缺少时 Fabric 会阻止启动。Quick 
 
 ### 装盒与拆盒
 
-安装 [Quick Shulker 3.1.0](https://github.com/MoRanpcy/quickshulker) 且服务器支持其便携开盒时，仓库右侧的「模式」按钮可在「普通 / 装盒 / 拆盒」间切换：
+安装 [Quick Shulker](https://github.com/MoRanpcy/quickshulker) 且服务器支持其便携开盒时，仓库右侧的「模式」按钮可在「普通 / 装盒 / 拆盒」间切换：
 
 - **装盒**：选择仓库物品及数量，再选择背包中的潜影盒。
 - **拆盒**：选择背包中的潜影盒，将其内容按仓库规则和实际容量存入。
@@ -112,7 +121,7 @@ Baritone 是游戏启动的硬依赖，缺少时 Fabric 会阻止启动。Quick 
 
 ### 备货清单与缺料 HUD
 
-**建立清单。** 安装 [Quick Shulker 3.1.0-26.2](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2)，从「背包 → 备货」打开面板。在左侧搜索或按类别选物品、设置数量，在右侧清单点物品可改数量或移除。清单、选项和绑定的仓库按服务器或存档、维度分别保存。没有 Quick Shulker 时，已有清单仍可显示缺料 HUD。
+**建立清单。** [Quick Shulker 3.1.0-26.2](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2) 为构建与验证基线；安装 Quick Shulker 后可尝试从「背包 → 备货」打开面板。在左侧搜索或按类别选物品、设置数量，在右侧清单点物品可改数量或移除。清单、选项和绑定的仓库按服务器或存档、维度分别保存。没有 Quick Shulker 时，已有清单仍可显示缺料 HUD。
 
 **从投影导入。** 点「加载投影文件」，从实例的 `schematics/` 或子目录选择 `.litematic`（压缩格式 5–7）或原版单调色板结构 `.nbt`。导入统计文件中的材料总量，已在世界里放好的方块也计入。无需安装 Litematica。当前版本无法解析的方块或格式会显示原因，旧清单保留至你确认替换。
 
@@ -124,9 +133,9 @@ Baritone 是游戏启动的硬依赖，缺少时 Fabric 会阻止启动。Quick 
 
 ### 设置与极速模式
 
-安装可选的 [Mod Menu 20.0.4](https://modrinth.com/mod/modmenu/version/20.0.4) 后，在「模组 → StashRoute → 配置」可调整**极速存取、每批组数、极速合成、合成余料回存**。三个开关默认开启，每批最多 36 组。未安装 Mod Menu 时也使用同样的默认值，可在退出游戏后编辑 `config/stashroute.json`（`fastTransfers`、`batchLimit`、`fastCrafting`、`returnCraftSurplus`）。
+安装可选的 [Mod Menu](https://modrinth.com/mod/modmenu)（构建与验证基线：20.0.4）后，在「模组 → 聚合仓储 → 配置」可调整**极速存取、每批组数、极速合成、合成余料回存**。三个开关默认开启，每批最多 36 组。未安装 Mod Menu 时也使用同样的默认值，可在退出游戏后编辑 `config/stashroute.json`（`fastTransfers`、`batchLimit`、`fastCrafting`、`returnCraftSurplus`）。
 
-极速存取覆盖普通存取、装盒、拆盒和备货，不按物品出自原版还是模组区分。已打开同一容器后，整堆去向和数量可验证时使用原版快移；零头或受保护槽位影响去向时，同批发送可验证的精确点击。安装 IPN 2.3.8 时保留锁槽规则。便携盒批次目前支持 Quick Shulker 3.1.0-26.2 的原版潜影盒菜单。自定义菜单或物品重写点击行为，导致无法预检时仍逐次确认。**这不是原子操作：** 停止只能阻止后续批次，不能撤回已经发送的操作。不要和别人同时操作同一个箱子；关闭极速存取可恢复逐次等待服务器确认。服务器不需要安装 StashRoute。
+极速存取覆盖普通存取、装盒、拆盒和备货，不按物品出自原版还是模组区分。已打开同一容器后，整堆去向和数量可验证时使用原版快移；零头或受保护槽位影响去向时，同批发送可验证的精确点击。安装 Inventory Profiles Next 时尝试读取锁槽规则（构建与验证基线：2.3.8）。便携盒批次可按当前菜单和槽位预检条件处理，不再按 Quick Shulker 版本号限制；遇到非标准菜单或无法预检时仍逐次确认。**这不是原子操作：** 停止只能阻止后续批次，不能撤回已经发送的操作。不要和别人同时操作同一个箱子；关闭极速存取可恢复逐次等待服务器确认。服务器不需要安装 StashRoute。
 
 极速合成只改变速度，不会代替你勾选备货里的「自动合成」。同配方先成批铺料；能安全快移时，可在多个工作格建立产物堆后一次取出多轮。快移会碰到受保护槽位时，则在光标累积同种产物，再定槽存放。背包与当前潜影盒容量允许时，成品攒起来一次装盒。服务器即使公布了 Quick Shulker 通道，也可能单独禁用开盒或工作台功能，这种设置只会在实际打开时被发现；遇到超时会停止，不会自动重发。任务收尾时，未用掉的已确认合成产物会按仓库规则单独回存，不算入清单完成量；拒收或没空间时留在背包并在报告中列出。
 
@@ -161,7 +170,7 @@ StashRoute 只负责给出目标，寻路和执行都由 Baritone 完成：
 
 ### Xaero 地图（可选）
 
-支持并已验证以下组合，三者均需单独下载，模组不内置：
+以下版本为 Xaero 联动的构建与验证基线，三者均需单独下载，模组不内置：
 
 - [Xaero's World Map 1.47.2](https://modrinth.com/mod/xaeros-world-map/version/W8qSt5Gs)
 - [Xaero's Minimap 26.6.2](https://modrinth.com/mod/xaeros-minimap/version/kYWdcLLn)
@@ -189,6 +198,6 @@ StashRoute 只负责给出目标，寻路和执行都由 Baritone 完成：
 
 `./gradlew clean build` 会运行测试并在 `build/libs/` 下生成可安装的 `stashroute-0.6.7.jar` 和源码 JAR。构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。
 
-[0.6.8 候选发布记录](docs/release-0.6.8.md)记录当前候选的功能范围、验收状态与渠道待办；已公开的 0.6.7 历史见 [0.6.7 发布记录](docs/release-0.6.7.md)。
+[0.6.9 发布记录](docs/release-0.6.9.md)列出手持快捷操作、本地化与修复。上一个版本见 [0.6.8 发布记录](docs/release-0.6.8.md)。
 
 [文档索引](<docs/README.md>)；验收记录：[多人验收 26.2](<docs/acceptance-26.2.md>)，包含发布标签在内的历史实测。当前 `main` 的后续未发布改动单独列在该文档末尾。设计说明：[StashRoute 设计](<docs/superpowers/specs/2026-11-29-stashroute-design.md>)；发布/收录材料见 [CurseForge](<docs/curseforge/README.md>)、[Modrinth](<docs/modrinth/README.md>) 与 [MC百科](<docs/mcmod/README.md>)。隔离烟雾测试见 [QA 说明](<scripts/qa/README.md>)。

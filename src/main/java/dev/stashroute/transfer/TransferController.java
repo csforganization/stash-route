@@ -155,6 +155,7 @@ public final class TransferController {
     private List<Integer> stagingSlots = List.of();
     private ItemStack[] heldSnapshot;
     private boolean ordinaryQueue;
+    private ItemStack findItem = ItemStack.EMPTY;
     private final Set<ContainerKey> checkedStorage = new HashSet<>();
     private Sent pending;
     private final ArrayDeque<BatchPending> sentTail = new ArrayDeque<>();
@@ -185,7 +186,7 @@ public final class TransferController {
     /** Called from the warehouse panel. True means the caller may now close its own panel. */
     public boolean start(List<TransferOrder> requested) {
         if (!startPrepared(requested, List.of(), List.of())) return false;
-        ordinaryQueue = true;
+        ordinaryQueue = requested.stream().noneMatch(order -> order.preferredHandSlot() >= 0);
         return true;
     }
 
@@ -195,6 +196,7 @@ public final class TransferController {
 
     /** Projection-only inventory lease including the state before the first warehouse click. */
     boolean startPrepared(List<TransferOrder> requested, List<Integer> destinations, List<ItemStack> held) {
+        if (!destinations.isEmpty() && requested.stream().anyMatch(order -> order.preferredHandSlot() >= 0)) return false;
         if (!held.isEmpty() && held.size() != TransferMenu.PLAYER_SLOTS) return false;
         if ((!destinations.isEmpty() && (destinations.size() != requested.size()
                 || destinations.stream().anyMatch(slot -> slot < 0 || slot >= TransferMenu.PLAYER_SLOTS)))
@@ -202,13 +204,22 @@ public final class TransferController {
         stagingSlots = List.copyOf(destinations);
         heldSnapshot = held.isEmpty() ? null : held.stream().map(ItemStack::copy).toArray(ItemStack[]::new);
         var config = StashRouteConfig.get();
-        batchLimit = config.fastTransfers() ? config.batchLimit() : 1;
+        // A hand-first request must pin the selected slot and check each acknowledged placement.
+        batchLimit = config.fastTransfers() && requested.stream().noneMatch(order -> order.preferredHandSlot() >= 0)
+                ? config.batchLimit() : 1;
         orders = List.copyOf(requested);
         orderIndex = 0;
         return true;
     }
 
     private int stagingSlot(int index) { return stagingSlots.isEmpty() ? -1 : stagingSlots.get(index); }
+
+    /** Open the nearest matching cached container in the caller's active warehouse scope. */
+    public boolean startFind(ItemStack item) {
+        if (item == null || item.isEmpty() || !begin(false)) return false;
+        findItem = item.copyWithCount(1);
+        return true;
+    }
 
     public boolean startScan() {
         if (!begin(true)) return false;
@@ -230,6 +241,7 @@ public final class TransferController {
         orders = List.of();
         stagingSlots = List.of();
         heldSnapshot = null;
+        findItem = ItemStack.EMPTY;
         ordinaryQueue = false;
         checkedStorage.clear();
         results.clear();
@@ -358,13 +370,18 @@ public final class TransferController {
         }
         if (phase == Phase.OPENING) {
             if (!expectedPlayerSlots()) { abort(Reason.SOURCE_CHANGED); return; }
-            if (!keyMatches(menu) || scanning() && !access.hasAuthoritativeSnapshot(menu)) {
+            if (!keyMatches(menu) || (scanning() || !findItem.isEmpty()) && !access.hasAuthoritativeSnapshot(menu)) {
                 abort(Reason.INTERFERENCE);
                 return;
             }
             binding = TransferMenu.bind(client, player, target, stateId, rawItems, rawCarried);
             if (binding == null) abort(Reason.INTERFERENCE);
-            else {
+            else if (!findItem.isEmpty()) {
+                // Hand off only a verified menu with stock. Empty candidates follow the normal close-and-reselect path.
+                if (!ownsLiveTarget() || reachable(target) == null) abort(Reason.INTERFERENCE);
+                else if (TransferInventory.hasStock(binding, findItem)) finish(Reason.COMPLETED);
+                else tryNext(Reason.NO_STOCK);
+            } else {
                 checkedStorage.add(target);
                 phase = Phase.TRANSFERRING;
             }
@@ -463,6 +480,12 @@ public final class TransferController {
             abort(Reason.UNSUPPORTED_MODE);
             return null;
         }
+        if (orderIndex >= 0 && order().preferredHandSlot() >= 0
+                && (player.getInventory().getSelectedSlot() != order().preferredHandSlot()
+                    || !TransferInventory.sameItem(player.getMainHandItem(), order().item()))) {
+            abort(Reason.SOURCE_CHANGED);
+            return null;
+        }
         Scope current = access.scope();
         if (current == null || current.bucket() != bucket || !scopeIdentity.equals(current.identity())) {
             return stopForScopeChange();
@@ -472,7 +495,7 @@ public final class TransferController {
             if (!current.allowedKeys().contains(target) || entry == null) {
                 if (scanning() && phase == Phase.WALKING && !waitingOpenFence) finishScanTarget(Reason.TARGET_CHANGED);
                 else return stopForScopeChange();
-            } else if (!scanning() && order().direction() == TransferOrder.Direction.DEPOSIT
+            } else if (!scanning() && findItem.isEmpty() && order().direction() == TransferOrder.Direction.DEPOSIT
                     && !entry.rule().accepts(order().item(), access.categoryMembership())) {
                 return stopForScopeChange();
             }
@@ -513,6 +536,10 @@ public final class TransferController {
             abort(Reason.INTERFERENCE);
             return;
         }
+        if (!findItem.isEmpty()) {
+            selectCached(scope, TransferOrder.Direction.WITHDRAW, findItem);
+            return;
+        }
         TransferOrder order = order();
         ItemStack item = order.item();
         var policy = InventoryProfilesSlots.policy();
@@ -527,6 +554,10 @@ public final class TransferController {
             advance(Reason.INVENTORY_FULL);
             return;
         }
+        selectCached(scope, order.direction(), item);
+    }
+
+    private void selectCached(Scope scope, TransferOrder.Direction direction, ItemStack item) {
         ContainerKey best = null;
         int bestRank = Integer.MAX_VALUE;
         double bestDistance = Double.POSITIVE_INFINITY;
@@ -536,7 +567,7 @@ public final class TransferController {
             if (tried.contains(key)) continue;
             StoredContainer entry = scope.bucket().entry(key);
             if (entry == null) continue;
-            int rank = TransferInventory.cacheRank(order.direction(), entry, item, categories);
+            int rank = TransferInventory.cacheRank(direction, entry, item, categories);
             if (rank < 0) continue;
             if (rank == 2 && checkedStorage.contains(key)) {
                 remember(Reason.CONTAINER_FULL);
@@ -551,8 +582,10 @@ public final class TransferController {
             }
         }
         if (best == null) {
-            advance(bestMiss != Reason.NONE ? bestMiss : order.direction() == TransferOrder.Direction.DEPOSIT
-                    ? Reason.NO_MATCHING_CONTAINER : Reason.NO_STOCK);
+            Reason miss = bestMiss != Reason.NONE ? bestMiss : direction == TransferOrder.Direction.DEPOSIT
+                    ? Reason.NO_MATCHING_CONTAINER : Reason.NO_STOCK;
+            if (findItem.isEmpty()) advance(miss);
+            else finish(miss);
         } else {
             target = best;
             tried.add(best);
@@ -733,7 +766,9 @@ public final class TransferController {
                     tryNext(Reason.NO_STOCK);
                     return;
                 }
-                move = TransferInventory.withdraw(binding, player, item, remaining, stagingSlot(orderIndex), policy);
+                move = order.preferredHandSlot() >= 0
+                        ? TransferInventory.withdrawToHand(binding, player, item, remaining, order.preferredHandSlot(), policy)
+                        : TransferInventory.withdraw(binding, player, item, remaining, stagingSlot(orderIndex), policy);
                 if (move == null) {
                     tryNext(Reason.INVENTORY_FULL);
                     return;
@@ -763,6 +798,15 @@ public final class TransferController {
         }
         boolean source = step.side() == PickupPlanner.Side.SOURCE;
         int slot = source ? move.source() : move.target();
+        if (order.preferredHandSlot() >= 0) {
+            var liveSlot = binding.menu.getSlot(slot);
+            int after = source ? step.after().source() : step.after().target();
+            int was = source ? before.source() : before.target();
+            if (!liveSlot.isActive() || (after < was ? !liveSlot.mayPickup(player) : after > TransferInventory.limit(liveSlot, item))) {
+                abort(Reason.INTERFERENCE);
+                return;
+            }
+        }
         int state = binding.state;
         var evidence = new ClickConfirmation<>(slot, state,
                 TransferInventory.stack(item, source ? step.after().source() : step.after().target()),
@@ -771,7 +815,7 @@ public final class TransferController {
     }
 
     private WholeStackMove.Plan preferredWhole(TransferOrder order, long remaining, InventoryProfilesSlots.Policy policy) {
-        if (!ordinaryQueue) return null;
+        if (!ordinaryQueue || order.preferredHandSlot() >= 0) return null;
         var whole = WholeStackMove.plan(binding, player, order, remaining, policy);
         if (whole == null || order.direction() != TransferOrder.Direction.WITHDRAW
                 || whole.amount() == remaining || remaining > order.item().getMaxStackSize()) return whole;
@@ -1027,6 +1071,7 @@ public final class TransferController {
 
     /** Reuse a verified menu for the next compatible order, in either direction. */
     private boolean canKeepMenuFor(TransferOrder next) {
+        if (next.preferredHandSlot() >= 0) return false;
         if (binding == null || pending != null || move != null || !binding.cursor.isEmpty()
                 || !ownsLiveTarget() || !binding.matchesLive() || reachable(target) == null) return false;
         ItemStack item = next.item();
@@ -1068,7 +1113,7 @@ public final class TransferController {
             if (target != null && phase == Phase.OPENING && failure == Reason.OPEN_FAILED) {
                 scanFailures.add(new ScanFailure(target, failure));
             }
-        } else {
+        } else if (findItem.isEmpty()) {
             int lastSentOrder = sentTail.isEmpty() ? orderIndex : sentTail.getLast().orderIndex();
             results.add(new OrderResult(order(), confirmed, failure));
             for (int i = orderIndex + 1; i < orders.size(); i++) {
@@ -1093,6 +1138,7 @@ public final class TransferController {
         player = null;
         level = null;
         connection = null;
+        findItem = ItemStack.EMPTY;
         heldSnapshot = null;
         bucket = null;
         scopeIdentity = null;

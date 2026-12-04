@@ -61,8 +61,11 @@ final class BatchClassificationClient {
     }
 
     private static KeyMapping key(String name, int key) {
-        return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute." + name, key, KeyMapping.Category.INVENTORY));
+        return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute." + name, key, StashRouteClient.KEY_CATEGORY));
     }
+
+    KeyMapping reviewKey() { return review; }
+    KeyMapping cancelKey() { return cancel; }
 
     void open(Screen parent, CreativeCategoryCatalog categories) {
         if (client.gui.screen() != parent || transferActive.getAsBoolean() || !idleInventory()) return;
@@ -108,6 +111,8 @@ final class BatchClassificationClient {
         return validDraft() && idleInventory();
     }
 
+    boolean hasActiveDraft() { return canUseDraft(); }
+
     void suspendDraft() {
         draft = null;
         draftBinding = null;
@@ -152,10 +157,21 @@ final class BatchClassificationClient {
     void tick() {
         if (migrateCancelBinding) {
             migrateCancelBinding = false;
-            // options.txt can retain 0.4.0's J default on upgrade; leave any other custom mapping intact.
-            if (cancel.matches(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_J))) {
-                cancel.setKey(cancel.getDefaultKey());
-                KeyMapping.resetMapping();
+            if (!StashRouteConfig.legacyBatchCancelBindingMigrationComplete()) {
+                boolean saved = true;
+                if (cancel.matches(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_J))) {
+                    cancel.setKey(cancel.getDefaultKey());
+                    KeyMapping.resetMapping();
+                    saved = ShortcutOptions.save(client, cancel);
+                    if (!saved) {
+                        cancel.setKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_J));
+                        KeyMapping.resetMapping();
+                        notify.accept(Component.translatable("stashroute.config.key_migration_failed"));
+                    }
+                }
+                if (saved && !StashRouteConfig.markLegacyBatchCancelBindingMigrationComplete()) {
+                    notify.accept(Component.translatable("stashroute.config.key_migration_marker_failed"));
+                }
             }
         }
         if (!client.options.keyUse.isDown()) selectHeld = false;

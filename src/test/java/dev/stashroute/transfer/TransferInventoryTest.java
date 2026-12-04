@@ -3,8 +3,10 @@ package dev.stashroute.transfer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.stashroute.panel.TransferOrder;
 import dev.stashroute.panel.TransferOrder.Direction;
 import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StoredContainer;
@@ -168,6 +170,72 @@ class TransferInventoryTest {
                 int.class, int[].class, int.class, List.class, ItemStack.class);
         constructor.setAccessible(true);
         return constructor.newInstance(menu, null, storage.getContainerSize(), mapping, menu.getStateId(), items, ItemStack.EMPTY);
+    }
+
+    @Test
+    void findChecksActualStorageContentsEvenWhenPlayerHoldsTheSample() throws ReflectiveOperationException {
+        var sample = new ItemStack(Items.STONE);
+        var inventory = new Inventory(null, new EntityEquipment());
+        inventory.setItem(0, sample.copy());
+        var storage = new SimpleContainer(27);
+        var other = sample.copy();
+        other.set(DataComponents.CUSTOM_NAME, Component.literal("Different"));
+        storage.setItem(0, other);
+        assertFalse(TransferInventory.hasStock(chestSnapshot(inventory, storage), sample));
+        storage.setItem(26, sample.copyWithCount(2));
+        assertTrue(TransferInventory.hasStock(chestSnapshot(inventory, storage), sample));
+    }
+
+    @Test
+    void handWithdrawalFillsHeldStackBeforeOverflowAndCapsTotal() throws ReflectiveOperationException {
+        var inventory = new Inventory(null, new EntityEquipment());
+        var storage = new SimpleContainer(27);
+        var item = new ItemStack(Items.STONE);
+        inventory.setItem(3, item.copyWithCount(62));
+        storage.setItem(0, item.copyWithCount(40));
+        var binding = chestSnapshot(inventory, storage);
+        var policy = InventoryProfilesSlots.Policy.VANILLA;
+        var first = TransferInventory.withdrawToHand(binding, null, item, 7, 3, policy);
+        assertEquals(binding.playerSlots[3], first.target());
+        assertEquals(2, first.plan().amount());
+        inventory.setItem(3, item.copyWithCount(64));
+        storage.setItem(0, item.copyWithCount(38));
+        binding = chestSnapshot(inventory, storage);
+        var overflow = TransferInventory.withdrawToHand(binding, null, item, 5, 3, policy);
+        assertEquals(binding.playerSlots[9], overflow.target());
+        assertEquals(5, overflow.plan().amount());
+    }
+
+    @Test
+    void handWithdrawalRespectsLocksAndComponentIdentity() throws ReflectiveOperationException {
+        var inventory = new Inventory(null, new EntityEquipment());
+        var storage = new SimpleContainer(27);
+        var item = new ItemStack(Items.STONE);
+        inventory.setItem(4, item.copyWithCount(10));
+        storage.setItem(0, item.copyWithCount(6));
+        var binding = chestSnapshot(inventory, storage);
+        var locked = new InventoryProfilesSlots.Policy(true, Set.of(4, 9));
+        var overflow = TransferInventory.withdrawToHand(binding, null, item, 12, 4, locked);
+        assertEquals(binding.playerSlots[10], overflow.target());
+        assertEquals(6, overflow.plan().amount());
+        var changed = item.copy();
+        changed.set(DataComponents.CUSTOM_NAME, Component.literal("Different hand stack"));
+        inventory.setItem(4, changed);
+        assertNull(TransferInventory.withdrawToHand(chestSnapshot(inventory, storage), null, item, 12, 4, locked));
+    }
+
+    @Test
+    void handOrderCapturesHotbarSlotWithoutChangingOrdinaryWithdrawal() {
+        var sample = new ItemStack(Items.STONE, 17);
+        var order = TransferOrder.withdrawToHand(8, sample, 23);
+        assertEquals(Direction.WITHDRAW, order.direction());
+        assertEquals(8, order.preferredHandSlot());
+        assertEquals(-1, order.inventorySlot());
+        assertEquals(1, order.item().getCount());
+        assertEquals(23, order.amount());
+        assertEquals(-1, new TransferOrder(Direction.WITHDRAW, -1, sample, 23).preferredHandSlot());
+        assertThrows(IllegalArgumentException.class,
+                () -> TransferOrder.withdrawToHand(9, sample, 1));
     }
 
     @Test

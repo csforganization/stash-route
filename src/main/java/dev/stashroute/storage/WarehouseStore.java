@@ -427,7 +427,7 @@ public final class WarehouseStore {
                 Files.createDirectories(file.getParent());
                 temporary = Files.createTempFile(file.getParent(), ".stashroute-", ".tmp");
                 NbtIo.writeCompressed(root, temporary);
-                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                replaceWithReadableImage(temporary, file, MAX_READ_BYTES);
                 return true;
             } catch (IOException | RuntimeException failure) {
                 LOGGER.warn("Could not save StashRoute warehouse {}; the previous file was not replaced", file, failure);
@@ -450,6 +450,12 @@ public final class WarehouseStore {
         private <T> Tag encode(Codec<T> codec, T value) {
             return codec.encodeStart(ops, value).getOrThrow();
         }
+    }
+
+    static void replaceWithReadableImage(Path temporary, Path file, long readBudget) throws IOException {
+        // Use the reader's actual accounting, including NBT nesting and on-disk list encodings.
+        NbtIo.readCompressed(temporary, NbtAccounter.create(readBudget));
+        Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private record PendingWrite(long revision, CompletableFuture<Boolean> done) {}

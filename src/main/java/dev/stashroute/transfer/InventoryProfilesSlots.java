@@ -33,8 +33,7 @@ final class InventoryProfilesSlots {
 
     private static Set<Integer> readLocks() {
         var mod = FabricLoader.getInstance().getModContainer("inventoryprofilesnext");
-        if (mod.isEmpty() || !mod.get().getMetadata().getVersion().getFriendlyString().equals("2.3.8")
-                || Api.INSTANCE == null || Api.LOCKS == null) return null;
+        if (mod.isEmpty() || Api.INSTANCE == null || Api.LOCKS == null) return null;
         try {
             var slots = (List<?>) Api.LOCKS.invoke(Api.INSTANCE.invoke(null));
             var result = new HashSet<Integer>();
