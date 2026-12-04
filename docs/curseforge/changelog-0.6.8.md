@@ -8,4 +8,6 @@ Changes since 0.6.7 for Minecraft Java 26.2 / Fabric.
 - **Warehouse and interaction refinements:** improve cache queries and repeated inventory previews, preserve batch-selection behavior across screen transitions, and make preference saving/recovery safer while preserving unrelated settings.
 - Existing confirmation and recovery limits remain: actions are not atomic, server confirmation governs reported transfers, and stopping cannot undo clicks already sent.
 
+**QA note:** CTA large-barrel, batch-selection and preparation gameplay assertions passed in isolated probes. The complete Gradle game-test tasks still exited nonzero after assertions because the client shutdown watchdog returned 248 and the gamescope launcher returned 139. These are not full smoke-task passes.
+
 Requires Java 25, Fabric Loader 0.19.5 or newer, Fabric API and [Baritone API for Fabric 1.19.0](https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar) on the client. Portable packing, unpacking and automatic preparation also require [Quick Shulker 3.1.0-26.2](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2) with server support for portable opening. Carpet integrations are optional and are not bundled.

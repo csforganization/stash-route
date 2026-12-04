@@ -21,11 +21,11 @@
   "release": {
     "name": "StashRoute 0.6.8",
     "versionNumber": "0.6.8",
-    "file": "build/libs/stashroute-0.6.8.jar",
+    "file": "https://github.com/csforganization/stash-route/releases/download/v0.6.8/stashroute-0.6.8.jar",
     "sha256": "5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459",
     "sizeBytes": 694149,
-    "artifactStatus": "candidate-not-published",
-    "assetRefersToTag": null,
+    "artifactStatus": "github-public-modrinth-unverified",
+    "assetRefersToTag": "v0.6.8",
     "channel": "release",
     "loaders": [
       "fabric"
@@ -107,7 +107,7 @@
     "method": "anonymous project page fetch; API fetch unavailable",
     "publicApiVisible": null,
     "publicPageObservation": "HTTP 200 with Project not found content; maintainer dashboard not checked",
-    "detail": "Candidate 0.6.8 is not published. Local candidate: 694149 bytes, SHA-256 5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459. CTA, preparation and selection gameplay markers passed, but each isolated client task exits nonzero at shutdown (watchdog 248 / launcher 139); do not upload until the release acceptance gate is resolved. Maintainer dashboard state remains unconfirmed."
+    "detail": "GitHub v0.6.8 is public; the Modrinth project/version state remains unconfirmed. On 2026-12-04 the anonymous project page returned HTTP 200 with Project not found content. Confirm existing Project ID in the maintainer dashboard before creating a version; no Modrinth upload is claimed."
   },
   "optionalCompatibility": {
     "carpetLargeBarrel": {

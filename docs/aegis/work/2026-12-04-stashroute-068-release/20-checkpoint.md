@@ -2,20 +2,18 @@
 
 ## Current checkpoint
 
-- Goal: 产出可验证的 0.6.8 发布候选并覆盖 CTA 联动，不声称已发布。
-- Branch / HEAD: `main` / `a9f60178ea2fd6bbf115322f2a34d6b39b6298e9`，领先 `origin/main` 4；沿用此前 TaskStartSnapshot，保留上一轮未提交文档改动、未跟踪 `docs/README.md` 和新建的计划/候选材料。
-- Completed: 用户确认版本号 0.6.8；记录发布计划；更新版本属性、三渠道候选说明和 0.6.8 changelog；`clean` 成功，`build` 成功；JUnit 46 suites / 256 tests / 0 failures / 0 errors / 0 skipped；候选 JAR 元数据版本正确，SHA-256 `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459`。
-- Fresh static verification: all 3 platform metadata JSON files parse; local links/anchors pass in 57 Markdown documents; `git diff --check` passes. JAR still hashes to `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459` (694149 bytes).
-- Active slice: create and verify the GitHub v0.6.8 release commit/tag/assets; preserve the game-task nonzero status in notes. Other platforms remain manual/unverified.
-- Functional smoke results: batch-resume/area selection markers PASS; CTA paired 42 then split into 18+24 markers PASS; preparation/stations/stonecutter markers PASS. Both host and guest/server stock assertions were present.
-- Full game-task result: all three isolated runs exit nonzero after assertions. Each stage `.qa-java-status` is 248; each compositor log shows gamescope 3.17.0 and launcher status 139. Host lacks Xvfb/xvfb-run, so there is no alternate supported backend available in this environment. Preparation thread dump shows Baritone `pool-4-thread-*` idle/waiting during client shutdown. Existing acceptance records the same 248 in a same-topology Baritone-only control; that historical control reduces, but does not eliminate, uncertainty about attribution in all current scenarios.
-- Preserved diagnostics: `/tmp/stashroute-qa-KPKV40hJ` (batch/area), `/tmp/stashroute-qa-R4eQs6Iv` (CTA), `/tmp/stashroute-qa-92gSH4S9` (preparation). Each run's game process was confirmed exited. QA dependency JARs staged at `/tmp/stashroute-068-moddeps-t0rnjcuK`; hashes verified against official release assets.
-- Release disposition: User authorized GitHub release after shutdown disclosure；CurseForge、Modrinth 和 MC百科需维护者登录核对，不执行重复上传/提交。
+- Goal: 已公开 StashRoute 0.6.8，保留 CTA、验收状态和未完成平台渠道的准确记录。
+- Branch / release commit: `main` / `f60ef482d15224f2373815c73e464758b2be1ab7`，tag `v0.6.8`；该 release commit/tag 已推到 GitHub，`origin/main` 同步。已发布标签保持不变。
+- Completed: 离线 `clean build` 成功，JUnit 256 tests / 0 failures / 0 errors / 0 skipped；CTA largeBarrel、batch selection 和 preparation/stations/stonecutter 游戏玩法 markers 都 PASS；GitHub release JAR 与源码包 SHA-256 和 API digest 匹配；GitHub Release 公布了完整 watchdog/launcher 非零说明。
+- Published artifacts: JAR `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459`; source archive `d5ad04466097b5b99f6792d6b94e7064ef04f2933c909d41339761e3b8a1a595`.
+- QA caveat: 三个隔离游戏任务玩法标记通过，但 Java shutdown status 248、gamescope launcher 139，完整 Gradle game smoke 非零；没有宣称 smoke 通过。
+- External status: GitHub v0.6.8 public. CurseForge anonymous HTTP 403; Modrinth anonymous content “Project not found”; MC百科公开待审列表曾显示 StashRoute。三者登录状态及已有版本/条目仍未核实，本轮未上传/更新。
+- Current uncommitted delta: 发布之后的 README/渠道清单/元数据状态同步和 QA caveat 文案补充。候选/主发布提交已是公开 release tag 的快照；后续只需提交/推送发布状态同步文档，不改、不移动 tag。
 
 ## Next action
 
-Create the 0.6.8 release commit from the scoped current worktree after final verification; rebuild from that committed snapshot, run `sourceZip`, create annotated tag, push `main` and tag, publish GitHub assets/notes. Afterward refresh GitHub asset hash/URL and state in this checkpoint. Do not report the Gradle smoke as successful; leave other platform state unclaimed.
+对上述发布后文档差异做 JSON/link/diff check，提交一个仅文档状态同步的 commit 并推送 `main`；核查 release API 资产 digest 和 tag 仍指向 `f60ef48`。不要尝试未经登录核实的 CurseForge/Modrinth/MC百科上传。
 
 ## Drift check
 
-Decision: `continue` under explicit human release disposition. The user authorized publishing after the watchdog/launcher failure and feature PASS evidence were reported. Preserve the failure in release notes; do not present a full smoke success. Verify candidate snapshot/tag/assets before GitHub publication and keep unauthenticated platform states separate.
+Decision: `continue` for post-release documentation synchronization. User authorized GitHub release after being informed of nonzero shutdown behavior. Preserve the distinction: gameplay markers passed; full game tasks did not exit successfully. No claim of upload to other platforms.

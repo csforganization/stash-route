@@ -1,6 +1,6 @@
-# StashRoute — Modrinth 发布清单（0.6.8 候选）
+# StashRoute — Modrinth 发布清单（0.6.8）
 
-本清单对应 `0.6.8`。本地候选已构建并通过 256 项 JVM 测试、CTA/选区/备货玩法断言；隔离游戏进程退出仍有 watchdog 248 / launcher 139，已按用户指示继续发布并将在说明披露。匿名项目页显示 “Project not found” 并不能证明后台项目不存在；登录确认 Project ID `U8I9wFLG` 和现有版本后再创建，勿重复建项目/版本。
+本清单对应 GitHub 已公开的 `v0.6.8`。公开 JAR 已构建，256 项 JVM 测试及 CTA/选区/备货玩法断言通过；隔离任务关闭仍报 watchdog 248 / launcher 139，Release 说明已披露。匿名 Modrinth 页面显示 “Project not found” 并不能证明后台项目不存在；登录确认 Project ID `U8I9wFLG` 和已有版本后再决定是否上传，勿重复建项目/版本。
 
 **发布处置：** 用户于 2026-12-04 在得知隔离游戏任务的 watchdog 248 / launcher 139 非零退出后指示“可以发布了”。继续发布时必须在版本说明中保留此限制，不能描述为整条 smoke 通过。提交前仍须登录确认现有 Project ID `U8I9wFLG` 与 0.6.7 文件，匿名 “Project not found” 不足以判断项目不存在；不得重复建项目/版本。
 
@@ -16,7 +16,7 @@ Do not create a duplicate project. First confirm the existing Project ID `U8I9wF
 
 登录维护者账号后确认页面和 Project ID `U8I9wFLG`；匿名“Project not found”不足以判断项目是否存在。只有确认可管理既有项目后才继续创建版本。
 
-### 1.2 上传 0.6.8（验收和标签发布完成后）
+### 1.2 上传 0.6.8 GitHub Release 资产至 Modrinth（登录确认项目/版本后）
 
 项目页 → **Versions** → **Create version**，然后按下表填写。
 
@@ -26,14 +26,14 @@ Do not create a duplicate project. First confirm the existing Project ID `U8I9wF
 | Channel | Release |
 | Loaders / Game versions | 只勾 Fabric / 只勾 26.2 |
 | Changelog | `changelog-0.6.8.md` 全文 |
-| File | 完成验收并从 `v0.6.8` GitHub Release 下载的 JAR；禁止上传未核验的本地/其他版本 JAR或 `-sources.jar` |
+| File | 从 GitHub `v0.6.8` Release 下载的公开 JAR；不要用本地重构建包替代，也不要传 `-sources.jar` |
 | Dependencies | 必选 `P7dR8mSH`（Fabric API）；可选 `NcUtCpym`、`1bokaNcj`、`EnPUzSTg`；CTA/Carpet 是可选联动，不设为 StashRoute 必需依赖 |
 
-候选 JAR 本地值：694149 字节，SHA-256 `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459`。用户允许在明确披露关停限制后继续发布；发布页仍须用最终 GitHub 资产重新核对哈希，不能把整条 smoke 标记为通过。
+GitHub v0.6.8 Release JAR 已公开：694149 字节，SHA-256 `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459`。Modrinth 后台仍待登录核实；此 GitHub 资产非 Modrinth 上传记录。隔离 smoke 玩法断言通过但任务关停非零，说明中须披露且不得称整条 smoke 通过。
 
 ### 1.3 发布后核对
 
-候选包发布并验证后，运行只读脚本核对项目与版本号 `0.6.8`。版本是否已存在须先在登录后台确认。
+确认已在 GitHub Release 公开的 0.6.8 JAR 与 Modrinth 文件哈希一致，再检查 Modrinth 版本、loader、游戏版本和依赖。
 
 ```sh
 python3 - <<'PY'

@@ -6,7 +6,7 @@ MC百科（mcmod.cn）不是发布平台，是**人工审核的 wiki 收录站**
 
 百科的条目要有可验证的公开来源，审核员会点开相关链接核对。GitHub Release 本身就算有效来源，但审核员通常更习惯点 CurseForge / Modrinth 页面：
 
-- 本次公开页面检查显示 StashRoute 已列入待审队列；登录后核对已有草稿和审核状态，勿重复提交。只有 0.6.8 验收通过并发布后，才将条目更新到 [该版本 GitHub Release](https://github.com/csforganization/stash-route/releases/tag/v0.6.8)；不要使用当前工作区同名 `build/libs/` JAR。
+- 本次公开页面检查显示 StashRoute 已列入待审队列；登录后核对已有草稿和审核状态，勿重复提交。GitHub `v0.6.8` 已公开，更新条目时使用 [该版本 Release](https://github.com/csforganization/stash-route/releases/tag/v0.6.8) 的来源和下载信息。客户端玩法断言通过，但隔离游戏任务在关闭时仍报 watchdog 248 / launcher 139；应在编辑说明中保留此事实，不称整条 smoke 通过。
 
 ## 1. 提交入口
 

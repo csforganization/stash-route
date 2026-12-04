@@ -239,19 +239,19 @@ Baritone 客户端游戏探针将玩法和退出结果分开报告：**已通过
 
 玩法断言结束后，两组隔离烟测均仍报已知 Baritone 248 / gamescope 139 退出异常，整条命令退出非零。
 
-### 发布标签之后的 main 改动（0.6.8 候选；不属于 0.6.7 验收）
+### 发布标签之后的 main 改动（已纳入 0.6.8；不属于 0.6.7 验收）
 
-`v0.6.7` 固定于发布提交 `ebca240`；以下变更在标签之后进入当前 `main`。本文件 0.6.7 章节的旧 JAR/测试数不能作为这些改动的验收依据：
+`v0.6.7` 固定于发布提交 `ebca240`；标签后的代码已在 `v0.6.8` 发布提交中公开。旧版 0.6.7 章节的 JAR/测试数不应与 0.6.8 混用：
 
 - `6330101`：TIS 大木桶规则同步和容器合并、三维批量选区、按需使用切石机/工作站等后续改动。
 - `0ed8469`：仓库交互、缓存查询、合成预测和偏好设置方面的后续调整。
 - `a9f6017`：文档/计划清理。
 
-这些提交现在以 `version=0.6.8` 作为候选，但尚未打新标签或公开发布。此次候选须以当前源码新构建和新鲜验收为准；计划与状态见 [`docs/release-0.6.8.md`](release-0.6.8.md) 和 [`docs/aegis/work/2026-12-04-project-audit/90-evidence.md`](aegis/work/2026-12-04-project-audit/90-evidence.md)。
+这些提交以 `version=0.6.8` 发布，标签与资产见 [GitHub v0.6.8 Release](https://github.com/csforganization/stash-route/releases/tag/v0.6.8)。详细发布记录见 [`docs/release-0.6.8.md`](release-0.6.8.md)。
 
-### 0.6.8 候选实测（2026-12-04，本地未发布 JAR）
+### 0.6.8 已发布 JAR 实测（2026-12-04）
 
-候选 `build/libs/stashroute-0.6.8.jar`，SHA-256 `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459`。离线 `clean` 与 `build` 成功；JUnit **256 项，0 失败、0 错误、0 跳过**。本记录只对应本地候选，不代表已打标签或公开资产。
+公开 JAR `stashroute-0.6.8.jar` 的 SHA-256 为 `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459`，与本机通过完整构建生成的 JAR 和 GitHub Release asset digest 一致。离线 `clean` 与 `build` 成功；JUnit **256 项，0 失败、0 错误、0 跳过**。
 
 - **CTA 大木桶**：使用 Fabric Carpet `26.2+v260616` 和 Carpet TIS Addition `1.83.1`（mc26.2）。主机安装两者并启停 `largeBarrel`，访客客户端安装 Fabric Carpet。客端实测两桶配对为一个 54 格库存（42），规则关闭后恢复两个单桶（总显示 18）；服务端核实规则切换未改变库存。`STASHROUTE_QA_LARGE_BARREL_CLIENT_PASS` / `_SERVER_PASS` 均记录。
 - **备货/切石**：使用 Quick Shulker `3.1.0-26.2`，未装 IPN。工作台与切石按需处理、工作站优先使用背包物品、批量传输、常规备货/潜影盒报告的客户端/服务端标记均通过。

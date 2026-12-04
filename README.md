@@ -2,7 +2,7 @@
 
 # StashRoute（聚合仓储）
 
-> **版本与产物：** 版本状态以 [GitHub Releases](https://github.com/csforganization/stash-route/releases) 中公开的标签和资产为准；当前源码与同版本号的本地 JAR 不一定等于该发布快照。CTA 大木桶联动要求另行安装 Carpet/Carpet TIS Addition，具体服务端规则见下文。
+> **版本与产物：** GitHub 最新公开版为 [v0.6.8](https://github.com/csforganization/stash-route/releases/tag/v0.6.8)；版本状态以该标签和 Release 资产为准。当前源码工作树后续可能包含未发布改动，本地同版本号 JAR 不一定等于公开资产。CTA 大木桶联动需另行安装 Carpet/Carpet TIS Addition，具体服务端规则见下文。
 
 StashRoute（聚合仓储）是 Minecraft Java Edition **26.2 / Fabric** 的纯客户端仓库管理模组：给箱子、木桶和已放置的潜影盒分类，按区域汇总本地库存缓存，再从仓库面板排队存取，由 Baritone 把玩家带到容器旁。服务器和其他玩家都不需要安装。
 

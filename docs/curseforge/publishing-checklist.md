@@ -1,6 +1,6 @@
-# StashRoute — CurseForge 发布清单（0.6.8 候选）
+# StashRoute — CurseForge 发布清单（0.6.8）
 
-本清单对应 `0.6.8`。本地候选已构建并通过 256 项 JVM 测试、CTA/选区/备货玩法断言；隔离游戏进程退出仍有 watchdog 248 / launcher 139，已按用户指示继续发布并将在发布说明披露。CurseForge 匿名页返回 HTTP 403，后台项目和已有文件状态需维护者登录确认。候选哈希见本文件第 2 节；公开文件 ID 待上传后回填。
+本清单对应 GitHub 已公开的 `v0.6.8`。公开 JAR 已构建，256 项 JVM 测试与 CTA/选区/备货玩法断言通过；隔离任务退出仍有 watchdog 248 / launcher 139，详见 GitHub Release 说明。CurseForge 匿名页返回 HTTP 403，后台项目和已有文件状态需维护者登录确认。公开 JAR 哈希见第 2 节；CurseForge File ID 待平台上传后回填。
 
 **发布处置：** 用户于 2026-12-04 在得知隔离游戏任务的 watchdog 248 / launcher 139 非零退出后指示“可以发布了”。若继续发布，版本说明需保留此限制，不能描述为整条 smoke 通过。匿名 403 不能判断项目或文件状态；维护者登录后核对已有项目及 0.6.7/0.6.8 文件，避免重复上传。
 
@@ -40,7 +40,7 @@
 
 许可证为空不会阻止上传文件，但页面会显示成未授权状态，别人无法判断能不能整合进整合包。
 
-## 2. 上传 0.6.8（候选通过验证并发布后）
+## 2. 上传 GitHub v0.6.8 发布资产（登录核对后）
 
 项目页 → **Files** → **Upload File**。先登录查看是否已有 0.6.8 文件；若已存在，先下载并校验 SHA-256，勿重复上传。仅确认没有目标版本且 GitHub `v0.6.8` 资产已公开后才创建新文件。
 
@@ -53,7 +53,7 @@
 | Mod loader | **Fabric** |
 | Changelog | 粘贴 `changelog-0.6.8.md` 全文 |
 
-上传前核对文件：SHA-256、大小与 `fabric.mod.json` 版本应与 0.6.8 GitHub 资产一致；当前候选本地值见 [发布记录](../release-0.6.8.md)。
+上传前核对：SHA-256、大小与 `fabric.mod.json` 版本必须与 [GitHub v0.6.8 Release](https://github.com/csforganization/stash-route/releases/tag/v0.6.8) 资产一致；本地已核验 JAR 为 694149 字节，SHA-256 `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459`。
 
 图库可继续使用现有横幅。**不要**上传 `-sources.jar`。
 
@@ -75,4 +75,4 @@ StashRoute 的 `fabric.mod.json` 把 Baritone 写成硬依赖，缺了 Fabric �
 2. 文件区能看到 `StashRoute 0.6.8`，标签为 **26.2 / Fabric / Release**；下载后 SHA-256 与已公开 GitHub 资产一致。
 3. 用 CurseForge App 或第三方启动器搜索 `StashRoute`，确认能搜到、能安装。
 4. 把 File ID 回填进 `metadata.json` 的 `release.fileId`，以后版本可以走 API 自动化（Token 只放在你自己的环境变量里）。
-5. 与 GitHub Release v0.6.8、Modrinth 版本号保持一致，以已构建候选和 `gradle.properties` 为准。
+5. 与 GitHub Release v0.6.8、Modrinth 实际版本保持一致；只有在登录后台确认无冲突后再提交。
