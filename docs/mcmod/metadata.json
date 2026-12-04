@@ -7,9 +7,10 @@
   "shortName": "StashRoute",
   "classId": null,
   "url": null,
-  "status": "ready-to-submit",
-  "note": "Before submission, verify the 0.6.5 GitHub Release and public platform links.",
-  "summaryZh": "面向 Minecraft 26.2 Fabric 的纯客户端仓库管理：容器分类、区域库存缓存、排队存取，Baritone 带路。",
+  "status": "submission-in-review",
+  "note": "Public pending-review list showed 聚合仓储 (StashRoute) on 2026-12-04. Log in to confirm the existing draft's exact fields/status; do not submit a duplicate. Current planned v0.6.8 copy includes post-v0.6.7 changes and is not yet published.",
+  "targetRelease": "0.6.8-candidate",
+ "summaryZh": "面向 Minecraft 26.2 Fabric 的纯客户端仓库管理：容器分类、区域库存缓存、排队存取，Baritone 带路。",
   "summaryZhShort": "Minecraft 26.2 Fabric 纯客户端仓库管理与自动存取模组。",
   "summaryEn": "Client-side warehouse catalogue and confirmed container transfers for Minecraft 26.2 Fabric, with Baritone navigation.",
   "summaryFile": "summary-zh.md",
@@ -31,6 +32,14 @@
     "github": "https://github.com/csforganization/stash-route",
     "curseforge": "https://www.curseforge.com/minecraft/mc-mods/stashroute",
     "modrinth": "https://modrinth.com/mod/stashroute"
+  },
+  "optionalCompatibility": {
+    "carpetLargeBarrel": {
+      "required": false,
+      "mods": ["Fabric Carpet on client", "Fabric Carpet and Carpet TIS Addition on server; both locally in single-player"],
+      "rule": "largeBarrel",
+      "testedVersions": {"fabricCarpet": "26.2+v260616", "carpetTisAddition": "1.83.1-mc26.2"}
+    }
   },
   "relations": {
     "required": [

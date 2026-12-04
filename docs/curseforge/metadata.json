@@ -16,14 +16,17 @@
   "icon": "src/main/resources/assets/stashroute/icon.png",
   "repository": "https://github.com/csforganization/stash-route",
   "release": {
-    "displayName": "StashRoute 0.6.7",
-    "file": "build/libs/stashroute-0.6.7.jar",
-    "sha256": "8667dcdc0d51909cdd0c1ac57e6b5b07801580ac8a1a9786d6dd8a1d6ea3b777",
+    "displayName": "StashRoute 0.6.8",
+    "file": "build/libs/stashroute-0.6.8.jar",
+    "sha256": "5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459",
+    "sizeBytes": 694149,
+    "artifactStatus": "candidate-not-published",
+    "assetRefersToTag": null,
     "releaseType": "release",
     "gameVersion": "26.2",
     "modLoader": "Fabric",
     "java": 25,
-    "changelogFile": "changelog-0.6.7.md",
+    "changelogFile": "changelog-0.6.8.md",
     "fileId": null
   },
   "dependencies": {
@@ -34,6 +37,14 @@
       "required": true,
       "curseforgeProject": null,
       "external": "https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar"
+    }
+  },
+  "optionalCompatibility": {
+    "carpetLargeBarrel": {
+      "required": false,
+      "mods": ["Fabric Carpet on client", "Fabric Carpet and Carpet TIS Addition on server; both locally in single-player"],
+      "rule": "largeBarrel",
+      "testedVersions": {"fabricCarpet": "26.2+v260616", "carpetTisAddition": "1.83.1-mc26.2"}
     }
   },
   "optionalIntegrations": {

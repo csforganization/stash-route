@@ -1,39 +1,39 @@
-# StashRoute — Modrinth 发布清单（0.6.7）
+# StashRoute — Modrinth 发布清单（0.6.8 候选）
 
-上传需要用你自己的 Modrinth 账号完成。0.6.7 发布准备阶段于 2026-12-03 检查：匿名公开 API 返回 HTTP 404；维护者此前记录项目仍在审核。第 1.2 节后的文件校验值对应本轮 0.6.7 候选产物。
+本清单对应 `0.6.8`。本地候选已构建并通过 256 项 JVM 测试、CTA/选区/备货玩法断言；隔离游戏进程退出仍有 watchdog 248 / launcher 139，已按用户指示继续发布并将在说明披露。匿名项目页显示 “Project not found” 并不能证明后台项目不存在；登录确认 Project ID `U8I9wFLG` 和现有版本后再创建，勿重复建项目/版本。
+
+**发布处置：** 用户于 2026-12-04 在得知隔离游戏任务的 watchdog 248 / launcher 139 非零退出后指示“可以发布了”。继续发布时必须在版本说明中保留此限制，不能描述为整条 smoke 通过。提交前仍须登录确认现有 Project ID `U8I9wFLG` 与 0.6.7 文件，匿名 “Project not found” 不足以判断项目不存在；不得重复建项目/版本。
 
 ## 0. 现状
 
-- Project ID：`U8I9wFLG`
-- 0.5.2 版本 ID：`m1Wg1UVR`（历史记录；0.6.7 上传后才有新 ID，需回填 `metadata.json`）
-- 状态：**审核中**（维护者确认）
+- Project ID: `U8I9wFLG`
+- Existing 0.5.2 version ID: `m1Wg1UVR`（历史记录）
+- Current project/version visibility: **login required to verify**; anonymous page showed “Project not found” on 2026-12-04.
 
-匿名 API 目前返回 404；此前维护者确认项目仍在审核。等待页面公开后再执行下方发布字段核对。
+Do not create a duplicate project. First confirm the existing Project ID `U8I9wFLG` and whether 0.6.7 already exists in the maintainer dashboard.
 
-## 1. 通过审核后核对
+## 1. 登录后确认项目可见
 
-### 1.1 确认项目可见
+登录维护者账号后确认页面和 Project ID `U8I9wFLG`；匿名“Project not found”不足以判断项目是否存在。只有确认可管理既有项目后才继续创建版本。
 
-先确认页面能打开：<https://modrinth.com/mod/stashroute>。项目未过审前这段会 404，属预期。
-
-### 1.2 上传 0.6.7
+### 1.2 上传 0.6.8（验收和标签发布完成后）
 
 项目页 → **Versions** → **Create version**，然后按下表填写。
 
 | 字段 | 值 |
 | --- | --- |
-| Version name / number | `StashRoute 0.6.7` / `0.6.7` |
+| Version name / number | `StashRoute 0.6.8` / `0.6.8` |
 | Channel | Release |
 | Loaders / Game versions | 只勾 Fabric / 只勾 26.2 |
-| Changelog | `changelog-0.6.7.md` 全文 |
-| File | `build/libs/stashroute-0.6.7.jar`（不要传 `-sources.jar`） |
-| Dependencies | 必选 `P7dR8mSH`（Fabric API）；可选 `NcUtCpym`、`1bokaNcj`、`EnPUzSTg` |
+| Changelog | `changelog-0.6.8.md` 全文 |
+| File | 完成验收并从 `v0.6.8` GitHub Release 下载的 JAR；禁止上传未核验的本地/其他版本 JAR或 `-sources.jar` |
+| Dependencies | 必选 `P7dR8mSH`（Fabric API）；可选 `NcUtCpym`、`1bokaNcj`、`EnPUzSTg`；CTA/Carpet 是可选联动，不设为 StashRoute 必需依赖 |
 
-文件校验：大小 `669398` 字节，SHA-1 `80025eafbe515a0f68308625a9310d07d2575363`，SHA-256 `8667dcdc0d51909cdd0c1ac57e6b5b07801580ac8a1a9786d6dd8a1d6ea3b777`，`fabric.mod.json` 内版本 `0.6.7`、字节码 Java 25。
+候选 JAR 本地值：694149 字节，SHA-256 `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459`。用户允许在明确披露关停限制后继续发布；发布页仍须用最终 GitHub 资产重新核对哈希，不能把整条 smoke 标记为通过。
 
-### 1.3 上传后自查脚本
+### 1.3 发布后核对
 
-把版本号写死成 0.6.7，直接按版本号取，避免依赖旧的版本 ID：
+候选包发布并验证后，运行只读脚本核对项目与版本号 `0.6.8`。版本是否已存在须先在登录后台确认。
 
 ```sh
 python3 - <<'PY'
@@ -43,7 +43,7 @@ def get(u):
     return json.load(urllib.request.urlopen(r, timeout=20))
 p = get('https://api.modrinth.com/v2/project/U8I9wFLG')
 vers = get('https://api.modrinth.com/v2/project/U8I9wFLG/version')
-v = next(x for x in vers if x['version_number'] == '0.6.7')
+v = next(x for x in vers if x['version_number'] == '0.6.8')
 print('slug      :', p['slug'])
 print('summary   :', p['summary'], f"({len(p['summary'])} chars)")
 print('categories:', p['categories'])
@@ -52,9 +52,7 @@ print('license   :', p['license']['id'])
 print('version   :', v['version_number'], v['version_type'], v['loaders'], v['game_versions'])
 print('deps      :', [(d.get('project_id'), d['dependency_type']) for d in v['dependencies']])
 for f in v['files']:
-    print('file      :', f['filename'], f['size'])
-    print('            sha1  =', f['hashes']['sha1'])
-    print('            want  = 80025eafbe515a0f68308625a9310d07d2575363 (669398 bytes)')
+    print('file:', f['filename'], 'size:', f['size'], 'hashes:', f['hashes'])
 PY
 ```
 
@@ -67,11 +65,11 @@ PY
 | categories | `storage`、`management`、`utility`（界面限制数量时至少 `storage` + `management`） |
 | side | `client=required`、`server=unsupported` |
 | license | `mit` |
-| version | `0.6.7`、`release`、`["fabric"]`、`["26.2"]` |
+| version | `0.6.8`、`release`、`["fabric"]`、`["26.2"]` |
 | deps | 必须有 `P7dR8mSH`（Fabric API，required）；可选 `NcUtCpym`、`1bokaNcj`、`EnPUzSTg` |
-| file | 只有 `stashroute-0.6.7.jar`，大小与本地一致 |
+| file | `stashroute-0.6.8.jar`；大小及 SHA 与已验证的 GitHub 0.6.8 资产一致 |
 
-下载后自行比对 SHA-256：`sha256sum stashroute-0.6.7.jar`，应为 `8667dcdc0d51909cdd0c1ac57e6b5b07801580ac8a1a9786d6dd8a1d6ea3b777`。
+发布后下载 `stashroute-0.6.8.jar` 并与更新后的 SHA-256 对照，再进行启动器安装检查。SHA 字段必须来自已发布的 0.6.8 资产，不得复用 0.6.7 哈希。
 
 ## 2. 项目级字段（首版已填，升版通常不动）
 
@@ -107,6 +105,6 @@ PY
 ## 5. 收尾
 
 1. 项目与版本公开后，运行第 1.3 节的脚本逐项对照。
-2. 用 Modrinth App 或 Prism 装一次：应只拉 `stashroute-0.6.7.jar`；缺 Baritone 时启动报依赖错误是预期行为。
+2. 用 Modrinth App 或 Prism 安装时，应只拉 `stashroute-0.6.8.jar`；缺 Baritone 时启动报依赖错误是预期行为。
 3. 把新版本 ID 回填 `metadata.json` 的 `release.versionId`，`verification.publicApiVisible` 改成 `true`，填上实际核对时间。
-4. 与 GitHub Release v0.6.7、CurseForge 的版本号保持一致，以 `gradle.properties` 的 `version` 为准。
+4. 与 GitHub Release v0.6.8、CurseForge 的版本号保持一致，以 `gradle.properties` 的 `version` 为准。

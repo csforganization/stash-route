@@ -19,10 +19,13 @@
   "sourceUrl": "https://github.com/csforganization/stash-route",
   "issuesUrl": "https://github.com/csforganization/stash-route/issues",
   "release": {
-    "name": "StashRoute 0.6.7",
-    "versionNumber": "0.6.7",
-    "file": "build/libs/stashroute-0.6.7.jar",
-    "sha256": "8667dcdc0d51909cdd0c1ac57e6b5b07801580ac8a1a9786d6dd8a1d6ea3b777",
+    "name": "StashRoute 0.6.8",
+    "versionNumber": "0.6.8",
+    "file": "build/libs/stashroute-0.6.8.jar",
+    "sha256": "5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459",
+    "sizeBytes": 694149,
+    "artifactStatus": "candidate-not-published",
+    "assetRefersToTag": null,
     "channel": "release",
     "loaders": [
       "fabric"
@@ -31,7 +34,7 @@
       "26.2"
     ],
     "java": 25,
-    "changelogFile": "changelog-0.6.7.md",
+    "changelogFile": "changelog-0.6.8.md",
     "versionId": null
   },
   "dependencies": {
@@ -100,10 +103,19 @@
     }
   ],
   "verification": {
-    "checkedAt": "2026-12-01T01:05+08:00",
-    "method": "unauthenticated Modrinth API v2",
-    "publicApiVisible": false,
-    "detail": "Historical observation from 2026-12-01: moderator review pending (maintainer-confirmed). Recheck visibility before uploading 0.6.5."
+    "checkedAt": "2026-12-04T15:01+08:00",
+    "method": "anonymous project page fetch; API fetch unavailable",
+    "publicApiVisible": null,
+    "publicPageObservation": "HTTP 200 with Project not found content; maintainer dashboard not checked",
+    "detail": "Candidate 0.6.8 is not published. Local candidate: 694149 bytes, SHA-256 5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459. CTA, preparation and selection gameplay markers passed, but each isolated client task exits nonzero at shutdown (watchdog 248 / launcher 139); do not upload until the release acceptance gate is resolved. Maintainer dashboard state remains unconfirmed."
+  },
+  "optionalCompatibility": {
+    "carpetLargeBarrel": {
+      "required": false,
+      "mods": ["Fabric Carpet on client", "Fabric Carpet and Carpet TIS Addition on server; both locally in single-player"],
+      "rule": "largeBarrel",
+      "testedVersions": {"fabricCarpet": "26.2+v260616", "carpetTisAddition": "1.83.1-mc26.2"}
+    }
   },
   "optionalIntegrations": {
     "jecharacters": "4.6.9",

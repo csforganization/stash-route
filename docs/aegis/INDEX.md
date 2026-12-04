@@ -19,3 +19,8 @@ Entries are workspace records, not authoritative runtime decisions.
 | 2026-12-02 | artifact | docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-closeout-063.json | 2026-12-02-stashroute-060 evidence closeout-063 |
 | 2026-12-02 | artifact | docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-closeout-064.json | 2026-12-02-stashroute-060 evidence closeout-064 |
 | 2026-12-02 | artifact | docs/aegis/work/2026-12-02-stashroute-060/evidence-bundle-draft-closeout-065.json | 2026-12-02-stashroute-060 evidence closeout-065 |
+| 2026-12-04 | plan | docs/aegis/plans/2026-12-04-stashroute-068-release.md | StashRoute 0.6.8 release plan |
+| 2026-12-04 | work | docs/aegis/work/2026-12-04-project-audit/10-intent.md | StashRoute 项目审查 intent |
+| 2026-12-04 | work | docs/aegis/work/2026-12-04-project-audit/90-evidence.md | StashRoute 项目审查 evidence |
+| 2026-12-04 | work | docs/aegis/work/2026-12-04-stashroute-068-release/10-intent.md | StashRoute 0.6.8 发布 intent |
+| 2026-12-04 | work | docs/aegis/work/2026-12-04-stashroute-068-release/20-checkpoint.md | StashRoute 0.6.8 发布 checkpoint |

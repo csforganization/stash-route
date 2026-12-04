@@ -1,8 +1,12 @@
-# StashRoute — CurseForge 发布清单（0.6.7）
+# StashRoute — CurseForge 发布清单（0.6.8 候选）
 
-上传需要用你自己的 CurseForge 账号完成。第 0 节是 2026-12-01 01:05 用项目 ID 实查的状态（0.6.7 准备阶段未重新核对线上页面）；第 2 节起的字段与校验值对应本轮 0.6.7 产物。
+本清单对应 `0.6.8`。本地候选已构建并通过 256 项 JVM 测试、CTA/选区/备货玩法断言；隔离游戏进程退出仍有 watchdog 248 / launcher 139，已按用户指示继续发布并将在发布说明披露。CurseForge 匿名页返回 HTTP 403，后台项目和已有文件状态需维护者登录确认。候选哈希见本文件第 2 节；公开文件 ID 待上传后回填。
 
-## 0. 现状
+**发布处置：** 用户于 2026-12-04 在得知隔离游戏任务的 watchdog 248 / launcher 139 非零退出后指示“可以发布了”。若继续发布，版本说明需保留此限制，不能描述为整条 smoke 通过。匿名 403 不能判断项目或文件状态；维护者登录后核对已有项目及 0.6.7/0.6.8 文件，避免重复上传。
+
+## 0. 上次可见状态（历史记录，登录后逐项复核）
+
+**重要：** 2026-12-04 匿名文件页返回 HTTP 403，本次无法确认下列项目资料、文件和依赖是否仍符合当前后台。不要把表格中的“已完成/待完成”直接当成今天的状态；登录后先核对项目和已有文件，避免重复上传。
 
 项目已创建并公开可见：
 
@@ -10,7 +14,7 @@
 - Project ID：`1842539`
 - 所有者：`limao996`
 
-**已完成**
+**上次记录为已完成**
 
 | 项 | 状态 |
 | --- | --- |
@@ -20,7 +24,7 @@
 | 分类 | `Storage` + `Utility & QoL`（CurseForge 的实际分类名是 Utility & QoL，保持不动） |
 | 图标 | 已设置（256×256 缩略图正常）；横幅 `docs/images/banner-3x2.png` 可加进 Gallery 第一张 |
 
-**待完成**
+**上次记录为待完成（当前需后台核实）**
 
 | 项 | 现状 | 下一步 |
 | --- | --- | --- |
@@ -30,30 +34,26 @@
 
 若 0.5.2 的文件其实已经上传过，第 2 节照常走：CurseForge 允许多个文件共存，新版本另起一个文件即可，不需要删旧文件。
 
-## 1. 补许可证
+## 1. 登录后核对许可证
 
-项目 → **Settings / Edit project** → License 选 **MIT**，与仓库 `LICENSE` 一致。CurseForge 允许自定义许可证文本，直接把 `LICENSE` 内容粘进去也可以，但下拉里有标准 MIT 就先用标准项。
+先确认当前许可证设置；若仍为空，项目 → **Settings / Edit project** → License 选 **MIT**，与仓库 `LICENSE` 一致。CurseForge 允许自定义许可证文本，但下拉里有标准 MIT 时优先选择标准项。
 
 许可证为空不会阻止上传文件，但页面会显示成未授权状态，别人无法判断能不能整合进整合包。
 
-## 2. 上传 0.6.7
+## 2. 上传 0.6.8（候选通过验证并发布后）
 
-项目页 → **Files** → **Upload File**。
+项目页 → **Files** → **Upload File**。先登录查看是否已有 0.6.8 文件；若已存在，先下载并校验 SHA-256，勿重复上传。仅确认没有目标版本且 GitHub `v0.6.8` 资产已公开后才创建新文件。
 
 | 字段 | 填写值 |
 | --- | --- |
-| File | `build/libs/stashroute-0.6.7.jar` |
-| Display name | `StashRoute 0.6.7` |
+| File | 仅使用验收后公开的 `v0.6.8` GitHub Release JAR；不要用未核验的当前工作区构建或 `-sources.jar` |
+| Display name | `StashRoute 0.6.8` |
 | Release type | **Release** |
 | Game version | 勾选 **26.2**（若列表没有，先在项目的 Game Versions 里启用 26.2） |
 | Mod loader | **Fabric** |
-| Changelog | 粘贴 `changelog-0.6.7.md` 全文 |
+| Changelog | 粘贴 `changelog-0.6.8.md` 全文 |
 
-上传前核对文件：
-
-- SHA-256 `8667dcdc0d51909cdd0c1ac57e6b5b07801580ac8a1a9786d6dd8a1d6ea3b777`
-- 大小 `669398` 字节
-- 内含 `fabric.mod.json` 的 `"version": "0.6.7"`，字节码 Java 25
+上传前核对文件：SHA-256、大小与 `fabric.mod.json` 版本应与 0.6.8 GitHub 资产一致；当前候选本地值见 [发布记录](../release-0.6.8.md)。
 
 图库可继续使用现有横幅。**不要**上传 `-sources.jar`。
 
@@ -66,12 +66,13 @@ StashRoute 的 `fabric.mod.json` 把 Baritone 写成硬依赖，缺了 Fabric �
 - **Fabric API**：加为 **Required dependency**（CurseForge 上有官方 Fabric API 项目，注意别选到同名的其他项目）。
 - **Baritone**：官方只在 GitHub 发布，CurseForge 上以 Baritone 为名的项目都是第三方上传，且版本不一定是 1.19.0。**不要**加成依赖，简介里已经有显眼的 GitHub 下载链接和 "hard dependency" 说明。
 - **Quick Shulker**：3.1.0 是 GitHub 分支版本，不加依赖。
-- **Just Enough Characters**：0.5.4 起支持可选拼音搜索，但它不是必需项，同样不加成依赖（`fabric.mod.json` 里只是 `suggests`）。
+- **Just Enough Characters**：可选拼音搜索，不是必需项，不加成依赖（`fabric.mod.json` 中为 `suggests`）。
+- **Carpet/CTA 大木桶联动**：可选功能，不是硬依赖；说明文字见 `description.md`。不要将它们加为 Required dependency。服务端规则与客户端 Fabric Carpet 的要求需保留在描述中。
 
 ## 4. 发布后自检
 
 1. 无痕窗口打开项目页：简介、4 张截图、分类、许可证都在。
-2. 文件区能看到 `StashRoute 0.6.7`，标签为 **26.2 / Fabric / Release**，下载后 SHA-256 与第 2 节一致。
+2. 文件区能看到 `StashRoute 0.6.8`，标签为 **26.2 / Fabric / Release**；下载后 SHA-256 与已公开 GitHub 资产一致。
 3. 用 CurseForge App 或第三方启动器搜索 `StashRoute`，确认能搜到、能安装。
 4. 把 File ID 回填进 `metadata.json` 的 `release.fileId`，以后版本可以走 API 自动化（Token 只放在你自己的环境变量里）。
-5. 与 GitHub Release v0.6.7、Modrinth 的版本号保持一致，以 `gradle.properties` 的 `version` 为准。
+5. 与 GitHub Release v0.6.8、Modrinth 版本号保持一致，以已构建候选和 `gradle.properties` 为准。
