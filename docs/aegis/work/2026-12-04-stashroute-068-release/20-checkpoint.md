@@ -3,7 +3,8 @@
 ## Current checkpoint
 
 - Goal: 完成 StashRoute 0.6.8 GitHub 发布，并准确记录 CTA、QA 限制和未完成平台渠道。
-- Branch / release commit: `main` / latest documentation checkpoint `66f12290c4ab291baf30722120834e40f0149d8a`, pushed to `origin/main`; published tag `v0.6.8` remains fixed at release commit `f60ef482d15224f2373815c73e464758b2be1ab7`.
+- Branch / release commit: `main`; GitHub tag `v0.6.8` remains fixed at `f60ef482d15224f2373815c73e464758b2be1ab7`. Release documentation sync is being reconciled with `origin/main`; the checkpoint will not self-reference a commit hash.
+
 - Completed: 用户确认 0.6.8；build/JUnit 256 项通过；CTA largeBarrel、批量选区、备货/切石玩法标记均通过；GitHub Release JAR/source ZIP 已公开，API digest 与本地资产匹配；Release 和各材料保留 watchdog 248 / gamescope 139 非零限制，未称整条烟测通过。
 - Published JAR SHA-256: `5497488b3d4190da0f5d7b071008c86f9dacbc430920f964e822b5152f2d0459`; source ZIP SHA-256: `d5ad04466097b5b99f6792d6b94e7064ef04f2933c909d41339761e3b8a1a595`.
 - Post-release documentation sync commit: `b528738`; first push attempt hit TLS EOF; verified remote `main` still at release commit, then retry push succeeded (`f60ef48..b528738`).
