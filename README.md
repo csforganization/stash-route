@@ -2,6 +2,8 @@
 
 # StashRoute（聚合仓储）
 
+[![Minecraft 26.x](https://img.shields.io/badge/Minecraft-26.x-brightgreen)](https://www.minecraft.net/) [![Fabric](https://img.shields.io/badge/Mod%20Loader-Fabric-blue)](https://fabricmc.net/) [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![GitHub Release](https://img.shields.io/github/v/release/csforganization/stash-route)](https://github.com/csforganization/stash-route/releases/latest) [![CurseForge](https://img.shields.io/badge/CurseForge-Project-F16436?logo=curseforge&logoColor=white)](https://www.curseforge.com/minecraft/mc-mods/stashroute) [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
 忘了铁锭放在哪个箱子？打开背包里的「仓库」，搜一下「铁锭」，选好数量，角色就会走到存铁的箱子旁，把它取回来。挖矿回家也一样：从背包选中圆石、煤炭和矿石，聚合仓储会按你设好的分类把它们分别存好。
 
 这是一个 **Minecraft Java 版的 Fabric 客户端模组**，支持箱子、陷阱箱、木桶和放在地上的潜影盒。单人可以直接用；多人只需你自己安装，但请先确认服务器允许自动寻路和存取。它不是远程背包：角色要走到容器旁，才能真正拿到东西。
@@ -57,4 +59,4 @@
 
 [![洌泉 MC 生存服务器宣传海报](docs/images/liequan-server-poster.jpg)](https://洌泉.cn/)
 
-[CurseForge 项目页](https://www.curseforge.com/minecraft/mc-mods/stashroute) · [文档索引](docs/README.md) · [MIT 许可证](LICENSE) · [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+[文档索引](docs/README.md)
