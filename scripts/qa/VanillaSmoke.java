@@ -23,7 +23,7 @@ import org.lwjgl.glfw.GLFW;
 public final class VanillaSmoke implements FabricClientGameTest {
     static final BlockPos LEFT = new BlockPos(1, -59, -2);
     static final BlockPos RIGHT = new BlockPos(0, -59, -2);
-    private static final BlockPos SPAWN = new BlockPos(0, -59, 0);
+    static final BlockPos SPAWN = new BlockPos(0, -59, 0);
     static final String WAREHOUSE = "dev.stashroute.panel.WarehouseScreen";
 
     @Override
@@ -159,6 +159,10 @@ public final class VanillaSmoke implements FabricClientGameTest {
             server.runCommand("carpet largeBarrel true");
             server.runCommand("setblock 1 -59 -2 minecraft:barrel[facing=east]");
             server.runCommand("setblock 0 -59 -2 minecraft:barrel[facing=west]");
+            server.runCommand("setblock 0 -59 2 minecraft:barrel[facing=west]");
+            server.runCommand("setblock 1 -59 2 minecraft:barrel[facing=east]");
+            server.runCommand("setblock -2 -59 -2 minecraft:barrel[facing=west]");
+            server.runCommand("setblock -1 -59 -2 minecraft:barrel[facing=east]");
         } else {
             server.runCommand("setblock 1 -59 -2 minecraft:chest[facing=south,type=left,waterlogged=false]");
             server.runCommand("setblock 0 -59 -2 minecraft:chest[facing=south,type=right,waterlogged=false]");

@@ -724,7 +724,11 @@ public final class StashRouteClient implements ClientModInitializer {
         if (self == null || self.client.player == null) return;
         var menu = self.client.player.containerMenu;
         if (packet.containerId() > 0 && menu.containerId == packet.containerId()) {
-            self.session.menus.onInitialContents(menu, packet.containerId(), packet.items());
+            self.session.menus.onInitialContents(menu, packet.containerId(), packet.items(), () -> {
+                if (self.active() || !self.session.recoverLargeBarrels()) return false;
+                self.largeBarrelRuleChanged();
+                return true;
+            });
         }
         if (self.craftMenu.active()) self.craftMenu.onContent(packet.containerId(), packet.stateId(), packet.items(), packet.carriedItem());
         else if (self.portable.active()) {
@@ -798,6 +802,7 @@ public final class StashRouteClient implements ClientModInitializer {
                 || packet instanceof ServerboundInteractPacket)) return;
         var self = on(listener);
         if (self == null || self.client.player == null) return;
+        boolean manual = !self.active();
         if (!self.transfer.openingAutomatically() && !self.isRouteFacility(packet)) {
             if (self.preparation.active()) self.preparation.onManualInteraction();
             else if (self.packing.active()) self.packing.onManualInteraction();
@@ -806,7 +811,7 @@ public final class StashRouteClient implements ClientModInitializer {
         if (packet instanceof ServerboundUseItemOnPacket use) {
             var hit = GameDataAccess.hit(use);
             if (!hit.isWorldBorderHit() && self.client.player.isWithinBlockInteractionRange(hit.getBlockPos(), 0)) {
-                self.session.menus.onRightClick(self.session.level, hit, GameDataAccess.sequence(use), self.tick);
+                self.session.menus.onRightClick(self.session.level, hit, GameDataAccess.sequence(use), self.tick, manual);
             } else {
                 self.session.menus.onOtherInteraction(GameDataAccess.sequence(use), self.tick);
             }

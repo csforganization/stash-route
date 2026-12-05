@@ -2,5 +2,5 @@
   "required": true,
   "package": "dev.stashroute.qa.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["TransferClickMixin"]
+  "client": ["TransferClickMixin", "LargeBarrelRecoveryMixin"]
 }

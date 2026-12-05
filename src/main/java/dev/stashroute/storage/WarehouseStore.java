@@ -102,7 +102,7 @@ public final class WarehouseStore {
         private final Map<BlockPos, Set<ContainerKey>> keysByPosition = new HashMap<>();
         private final Map<Long, Set<ContainerKey>> keysByChunk = new HashMap<>();
         private long revision;
-        private boolean largeBarrelsVisible;
+        private CarpetLargeBarrel.State largeBarrels = CarpetLargeBarrel.State.UNKNOWN;
         private long visibilityRevision;
         private long viewRevision = -1;
         private Map<ContainerKey, StoredContainer> visibleEntries = Map.of();
@@ -138,17 +138,28 @@ public final class WarehouseStore {
         }
 
         private boolean visible(ContainerKey key) {
-            return largeBarrelsVisible || key.second() == null || !ContainerResolver.isBarrel(key);
+            if (!ContainerResolver.isBarrel(key)) return true;
+            if (key.second() != null) return largeBarrels.paired();
+            // During recovery a recorded pair shadows its single keys in the view, never on disk.
+            return largeBarrels != CarpetLargeBarrel.State.RECOVERED
+                    || keysByPosition.getOrDefault(key.first(), Set.of()).stream().noneMatch(
+                            pair -> pair.second() != null && ContainerResolver.isBarrel(pair));
         }
 
-        void observeLargeBarrelRule(boolean enabled, java.util.function.Predicate<ContainerKey> confirmedPair) {
-            // False is authoritative here. Before a rule is known, paired entries stay hidden but persist.
-            for (ContainerKey key : List.copyOf(containers.keySet())) {
-                if (ContainerResolver.isBarrel(key) && (enabled
-                        ? key.second() == null && confirmedPair.test(key) : key.second() != null)) unclassify(key);
+        boolean hasStoredPair(ContainerKey key) {
+            return key.second() != null && containers.containsKey(key);
+        }
+
+        void observeLargeBarrelRule(CarpetLargeBarrel.State rule, java.util.function.Predicate<ContainerKey> confirmedPair) {
+            if (rule == CarpetLargeBarrel.State.ENABLED || rule == CarpetLargeBarrel.State.DISABLED) {
+                // Unknown or recovered topology is not a persistent deletion authority.
+                for (ContainerKey key : List.copyOf(containers.keySet())) {
+                    if (ContainerResolver.isBarrel(key) && (rule.paired()
+                            ? key.second() == null && confirmedPair.test(key) : key.second() != null)) unclassify(key);
+                }
             }
-            if (largeBarrelsVisible != enabled) {
-                largeBarrelsVisible = enabled;
+            if (largeBarrels != rule) {
+                largeBarrels = rule;
                 visibilityRevision++;
             }
         }

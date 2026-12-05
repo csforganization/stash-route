@@ -3,6 +3,7 @@ package dev.stashroute.storage;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,7 +23,12 @@ public final class ContainerResolver {
     private ContainerResolver() {}
 
     public static Optional<ContainerKey> resolve(ClientLevel level, BlockPos pos) {
-        return resolveLoadedState(p -> loadedState(level, p), pos, CarpetLargeBarrel.enabled(level));
+        return resolveLoadedState(p -> loadedState(level, p), pos, CarpetLargeBarrel.enabled(level),
+                key -> CarpetLargeBarrel.acceptsPair(level, key));
+    }
+
+    static Optional<ContainerKey> resolve(ClientLevel level, BlockPos pos, Predicate<ContainerKey> barrelPair) {
+        return resolveLoadedState(p -> loadedState(level, p), pos, true, barrelPair);
     }
 
     /** Loaded is an availability filter, not evidence that an unloaded block was removed. */
@@ -39,6 +45,11 @@ public final class ContainerResolver {
     }
 
     static Optional<ContainerKey> resolveLoadedState(Function<BlockPos, BlockState> states, BlockPos pos, boolean largeBarrel) {
+        return resolveLoadedState(states, pos, largeBarrel, key -> true);
+    }
+
+    static Optional<ContainerKey> resolveLoadedState(Function<BlockPos, BlockState> states, BlockPos pos, boolean largeBarrel,
+                                                     Predicate<ContainerKey> barrelPair) {
         BlockState state = states.apply(pos);
         Identifier id = supportedId(state);
         if (id == null) return Optional.empty();
@@ -51,16 +62,18 @@ public final class ContainerResolver {
                 other = null;
             }
         }
-        return Optional.of(new ContainerKey(pos, other, id));
+        var key = new ContainerKey(pos, other, id);
+        if (other != null && BARREL.equals(id) && !barrelPair.test(key)) return Optional.empty();
+        return Optional.of(key);
     }
 
     public static boolean changedIdentity(ClientLevel level, ContainerKey key, BlockPos changed, BlockState serverState) {
         return changedIdentity(p -> changed.equals(p) ? serverState : loadedState(level, p), key, changed,
-                CarpetLargeBarrel.enabled(level));
+                CarpetLargeBarrel.confirmed(level));
     }
 
     public static boolean changedInChunk(ClientLevel level, ContainerKey key, int chunkX, int chunkZ) {
-        return changedInChunk(p -> loadedState(level, p), key, chunkX, chunkZ, CarpetLargeBarrel.enabled(level));
+        return changedInChunk(p -> loadedState(level, p), key, chunkX, chunkZ, CarpetLargeBarrel.confirmed(level));
     }
 
     static boolean changedInChunk(Function<BlockPos, BlockState> states, ContainerKey key, int chunkX, int chunkZ) {

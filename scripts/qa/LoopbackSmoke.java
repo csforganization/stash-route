@@ -21,6 +21,7 @@ final class LoopbackSmoke {
     private static final int PORT = 25569;
     private static final String ADDRESS = "127.0.0.1:" + PORT;
     private static final String GUEST = "StashRouteQA";
+    private static final net.minecraft.core.BlockPos RECOVERY_BARREL = new net.minecraft.core.BlockPos(0, -59, 2);
 
     static void host(ClientGameTestContext context) {
         try (var world = context.worldBuilder().setUseConsistentSettings(true)
@@ -64,14 +65,26 @@ final class LoopbackSmoke {
                     + " hostHasStashRoute=false serverConfirmed=" + moved);
             Files.writeString(handshake("verified"), "yes");
             if (signalled("large-barrel")) {
-                until(context, () -> signalled("large-barrel-close"), "guest did not close the six-row barrel");
+                until(context, () -> signalled("large-barrel-recovery"), "guest did not prepare the cached pair recovery probe");
+                server.waitFor(s -> s.getPlayerList().getPlayerByName(GUEST) == null, 200);
+                server.runCommand("item replace block 0 -59 -2 container.0 with minecraft:iron_ingot 13");
+                server.runCommand("item replace block 1 -59 -2 container.0 with minecraft:air");
+                server.runCommand("item replace block 0 -59 2 container.0 with minecraft:iron_ingot 7");
+                signal("large-barrel-reconnect");
+                server.waitFor(s -> s.getPlayerList().getPlayerByName(GUEST) != null, 200);
+                server.runCommand("clear " + GUEST);
+                server.runCommand("tp " + GUEST + " 0.5 -59 0.5 180 0");
+                signal("large-barrel-start");
+                until(context, () -> signalled("large-barrel-recovered"), "guest did not complete recovery and scan");
+                if (!server.computeOnServer(s -> VanillaSmoke.stock(s) == 13
+                        && VanillaSmoke.chestIron((net.minecraft.world.Container) s.overworld().getBlockEntity(RECOVERY_BARREL)) == 7
+                        && VanillaSmoke.chestIron(s.getPlayerList().getPlayerByName(GUEST).getInventory()) == 0)) {
+                    throw new AssertionError("a read-only scan changed server stock");
+                }
                 server.runCommand("carpet largeBarrel false");
                 signal("large-barrel-off");
                 until(context, () -> signalled("large-barrel-done"), "guest did not confirm the two single barrels");
-                if (!server.computeOnServer(s -> VanillaSmoke.stock(s) == 42 - moved)) {
-                    throw new AssertionError("the rule transition changed authoritative stock");
-                }
-                System.out.println("STASHROUTE_QA_LARGE_BARREL_SERVER_PASS unchangedStock=" + (42 - moved));
+                System.out.println("STASHROUTE_QA_LARGE_BARREL_SERVER_PASS recoveredScan=2 unchangedStock=20");
             } else if (signalled("xaero")) {
                 until(context, () -> signalled("map-finished"), "guest did not finish the map probe");
                 if (!server.computeOnServer(s -> {
@@ -114,10 +127,14 @@ final class LoopbackSmoke {
         }
     }
 
-    static void guest(ClientGameTestContext context, boolean withMod) {
+    private static void connect(ClientGameTestContext context) {
         context.runOnClient(mc -> ConnectScreen.startConnecting(new TitleScreen(), mc,
                 ServerAddress.parseString(ADDRESS), new ServerData("StashRoute QA", ADDRESS, ServerData.Type.OTHER),
                 false, null));
+    }
+
+    static void guest(ClientGameTestContext context, boolean withMod) {
+        connect(context);
         int moved = VanillaSmoke.exercise(context, withMod);
         if (!context.computeOnClient(mc -> mc.getSingleplayerServer() == null && mc.getConnection() != null
                 && !mc.getConnection().getConnection().isMemoryConnection())) {
@@ -131,16 +148,54 @@ final class LoopbackSmoke {
             until(context, () -> Files.isRegularFile(handshake("verified")), "host did not confirm the guest's transfer");
             if (signalled("large-barrel")) {
                 VanillaSmoke.closeToWorld(context);
-                signal("large-barrel-close");
+                VanillaSmoke.classify(context, RECOVERY_BARREL, 6, 0);
+                signal("large-barrel-recovery");
+                disconnect(context);
+                until(context, () -> signalled("large-barrel-reconnect"), "host did not prepare the changed stock");
+                connect(context);
+                until(context, () -> signalled("large-barrel-start") && signalled("large-barrel-rule-omitted"),
+                        "could not establish a login with a missing largeBarrel rule");
+                context.waitFor(mc -> mc.player != null && mc.player.blockPosition().equals(VanillaSmoke.SPAWN)
+                        && mc.gui.screen() == null, 200);
+                VanillaSmoke.openStorage(context, VanillaSmoke.RIGHT, 6, 13);
+                if (!context.computeOnClient(mc -> VanillaSmoke.findButton(mc,
+                        button -> VanillaSmoke.labelIs(button, "stashroute.classify.button")) != null)) {
+                    throw new AssertionError("existing barrel pair did not recover after a verified six-row open");
+                }
+                VanillaSmoke.closeToWorld(context);
+                if (!"13".equals(VanillaSmoke.selectStockMaximum(context))) {
+                    throw new AssertionError("manual reopen did not refresh the stored pair without reclassifying it");
+                }
+                VanillaSmoke.closeToWorld(context);
+                VanillaSmoke.openWarehouse(context);
+                VanillaSmoke.clickButton(context, "stashroute.panel.cache_menu");
+                context.runOnClient(mc -> TransferClickProbe.begin());
+                VanillaSmoke.clickButton(context, "stashroute.panel.scan_all");
+                until(context, () -> scanFinished(2), "the recovered warehouse did not scan both pairs");
+                if (!new TransferClickProbe.Counts(0, 0, 0).equals(context.computeOnClient(mc -> TransferClickProbe.end()))) {
+                    throw new AssertionError("read-only scanning sent a container click packet");
+                }
+                if (!"20".equals(VanillaSmoke.selectStockMaximum(context))) {
+                    throw new AssertionError("scan did not refresh the second large barrel's stock");
+                }
+                VanillaSmoke.closeToWorld(context);
+                VanillaSmoke.openStorage(context, new net.minecraft.core.BlockPos(-1, -59, -2), 6, 0);
+                context.waitTick();
+                if (context.computeOnClient(mc -> VanillaSmoke.findButton(mc,
+                        button -> VanillaSmoke.labelIs(button, "stashroute.classify.button")) != null)) {
+                    throw new AssertionError("recovery accepted an unclassified six-row barrel as a new pair");
+                }
+                VanillaSmoke.closeToWorld(context);
+                signal("large-barrel-recovered");
                 until(context, () -> signalled("large-barrel-off"), "host did not disable largeBarrel");
-                VanillaSmoke.classify(context, VanillaSmoke.LEFT, 3, moved == 18 ? 0 : 18);
-                VanillaSmoke.classify(context, VanillaSmoke.RIGHT, 3, moved == 24 ? 0 : 24);
-                if (!Integer.toString(42 - moved).equals(VanillaSmoke.selectStockMaximum(context))) {
+                VanillaSmoke.classify(context, VanillaSmoke.LEFT, 3, 0);
+                VanillaSmoke.classify(context, VanillaSmoke.RIGHT, 3, 13);
+                if (!"13".equals(VanillaSmoke.selectStockMaximum(context))) {
                     throw new AssertionError("the former 54-slot snapshot remained after rule disable");
                 }
                 VanillaSmoke.closeToWorld(context);
                 signal("large-barrel-done");
-                System.out.println("STASHROUTE_QA_LARGE_BARREL_CLIENT_PASS paired=42 singles=" + (42 - moved));
+                System.out.println("STASHROUTE_QA_LARGE_BARREL_CLIENT_PASS paired=42 manualRecovery=13 scannedPairs=2 scannedStock=20 singles=13");
             } else if (signalled("xaero")) {
                 VanillaSmoke.closeToWorld(context);
                 XaeroSmoke.exercise(context);
@@ -184,14 +239,26 @@ final class LoopbackSmoke {
         } catch (IOException e) {
             throw new AssertionError("isolated loopback guest failed", e);
         }
+        disconnect(context);
+        BaritoneSmoke.closeGuestExecutor();
+        System.out.println("STASHROUTE_QA_LOOPBACK_CLIENT_PASS address=" + ADDRESS + " rows=6 total=42 moved=" + moved);
+    }
+
+    private static void disconnect(ClientGameTestContext context) {
         context.runOnClient(mc -> {
             mc.level.disconnect(Component.literal("StashRoute QA complete"));
             mc.disconnectWithSavingScreen();
         });
         context.waitFor(mc -> mc.level == null && mc.getConnection() == null, 100);
         context.setScreen(TitleScreen::new);
-        BaritoneSmoke.closeGuestExecutor();
-        System.out.println("STASHROUTE_QA_LOOPBACK_CLIENT_PASS address=" + ADDRESS + " rows=6 total=42 moved=" + moved);
+    }
+
+    private static boolean scanFinished(int count) {
+        try (var lines = Files.lines(Path.of("logs/latest.log"))) {
+            return lines.anyMatch(line -> line.contains("Cache scan: " + count + " scanned, 0 failed, 0 unfinished"));
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     private static void checkPinyin() {

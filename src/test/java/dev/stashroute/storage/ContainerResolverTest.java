@@ -108,8 +108,11 @@ final class ContainerResolverTest {
             assertEquals(Optional.of(single), ContainerResolver.resolveLoadedState(states::get, WEST, false));
             assertEquals(Optional.of(pair), ContainerResolver.resolveLoadedState(states::get, WEST, true));
             assertEquals(Optional.of(pair), ContainerResolver.resolveLoadedState(states::get, neighbor, true));
+            assertEquals(Optional.of(pair), ContainerResolver.resolveLoadedState(states::get, WEST, true, pair::equals));
+            assertTrue(ContainerResolver.resolveLoadedState(states::get, WEST, true, key -> false).isEmpty());
             assertEquals(54, ContainerResolver.slots(pair));
             states.put(neighbor, barrel(direction.getOpposite()));
+            assertEquals(Optional.of(single), ContainerResolver.resolveLoadedState(states::get, WEST, true, key -> false));
             assertEquals(Optional.of(single), ContainerResolver.resolveLoadedState(states::get, WEST, true));
             assertTrue(ContainerResolver.changedIdentity(states::get, pair, neighbor, true));
         }

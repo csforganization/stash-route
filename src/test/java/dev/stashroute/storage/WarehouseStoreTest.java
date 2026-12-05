@@ -103,11 +103,19 @@ final class WarehouseStoreTest {
         bucket.flush();
         var restored = store.open(scope, registries);
         assertNull(restored.entry(pair));
-        restored.observeLargeBarrelRule(true, left::equals);
+        restored.observeLargeBarrelRule(CarpetLargeBarrel.State.RECOVERED, key -> fail("recovery cannot delete records"));
         assertEquals(Set.of(pair, unrelated), restored.entries().keySet());
         assertEquals(54, restored.entry(pair).slots().size());
-        restored.observeLargeBarrelRule(false, key -> fail("disabling needs no loaded chunks"));
-        restored.observeLargeBarrelRule(true, key -> false);
+        restored.saveSnapshot(pair, Collections.nCopies(54, ItemStack.EMPTY), 42);
+        restored.flush();
+        var reopened = store.open(scope, registries);
+        assertEquals(Set.of(left, unrelated), reopened.entries().keySet());
+        assertTrue(reopened.hasStoredPair(pair));
+        reopened.observeLargeBarrelRule(CarpetLargeBarrel.State.RECOVERED, key -> fail("recovery cannot delete records"));
+        assertEquals(42L, reopened.entry(pair).scannedAtMillis());
+        restored.observeLargeBarrelRule(CarpetLargeBarrel.State.DISABLED, key -> fail("disabling needs no loaded chunks"));
+        assertEquals(Set.of(left, unrelated), restored.entries().keySet());
+        restored.observeLargeBarrelRule(CarpetLargeBarrel.State.ENABLED, left::equals);
         assertEquals(Set.of(unrelated), restored.entries().keySet());
     }
 

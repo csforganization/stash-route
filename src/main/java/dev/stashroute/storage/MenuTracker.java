@@ -32,12 +32,12 @@ public final class MenuTracker {
     }
 
     /** An actual sequenced outbound block use which is eligible to open a known storage block. */
-    public void onRightClick(ClientLevel level, BlockHitResult hit, int sequence, long tick) {
+    public void onRightClick(ClientLevel level, BlockHitResult hit, int sequence, long tick, boolean manual) {
         Attempt possible = null;
         if (bucket != null && hit.getType() == HitResult.Type.BLOCK && !hit.isInside()) {
             ContainerKey key = ContainerResolver.resolve(level, hit.getBlockPos()).orElse(null);
             if (key != null) {
-                possible = new Attempt(level, hit.getBlockPos().immutable(), hit.getLocation(), key);
+                possible = new Attempt(level, hit.getBlockPos().immutable(), hit.getLocation(), key, manual);
             }
         }
         attempts.observe(possible, sequence, tick, System.nanoTime());
@@ -66,24 +66,39 @@ public final class MenuTracker {
         active = null; // Every OpenScreen replaces the live binding, including incompatible menus.
         if (bucket == null || attempt == null || attempt.level() != level || menu == null || menu.containerId <= 0
                 || attempt.hit().distanceToSqr(playerPosition) > MAX_PLAYER_TO_HIT_DISTANCE_SQUARED
-                || !recognizedShape(menu, attempt.key())
                 || ContainerResolver.resolve(level, attempt.clicked()).filter(attempt.key()::equals).isEmpty()) {
             return;
         }
-        active = new Binding(level, attempt.clicked(), attempt.key(), menu,
-                new ServerMenuSnapshot(menu, menu.containerId, ContainerResolver.slots(attempt.key())));
+        ContainerKey key = attempt.key();
+        boolean provisional = !recognizedShape(menu, key);
+        if (provisional) {
+            // A uniquely attributed six-row open is only a candidate; its full packet must confirm the shape.
+            if (!attempt.manual() || !ContainerResolver.isBarrel(key) || key.second() != null
+                    || CarpetLargeBarrel.enabled(level)) return;
+            key = ContainerResolver.resolve(level, attempt.clicked(), bucket::hasStoredPair).orElse(null);
+            if (key == null || key.second() == null || !recognizedShape(menu, key)) return;
+        }
+        active = new Binding(level, attempt.clicked(), key, menu,
+                new ServerMenuSnapshot(menu, menu.containerId, ContainerResolver.slots(key)), provisional);
     }
 
-    public void onInitialContents(AbstractContainerMenu menu, int containerId, List<ItemStack> contents) {
-        Binding binding = bindingFor(menu);
-        if (binding != null && menu.containerId == containerId) {
-            if (!binding.snapshot().install(menu, containerId, contents)) {
-                // An incompatible full packet cannot establish or refresh a recognized menu.
-                closeMenu();
-            } else {
-                commit(binding);
-            }
+    public void onInitialContents(AbstractContainerMenu menu, int containerId, List<ItemStack> contents,
+                                  java.util.function.BooleanSupplier recoverLargeBarrels) {
+        Binding binding = active;
+        if (binding == null || binding.menu() != menu || menu.containerId != containerId || !topologyMatches(binding)) return;
+        if (!binding.snapshot().install(menu, containerId, contents)) {
+            closeMenu();
+            return;
         }
+        if (binding.provisional()) {
+            if (!recoverLargeBarrels.getAsBoolean()) {
+                closeMenu();
+                return;
+            }
+            // The rule transition cleared the old bindings. Carry only the menu just verified above.
+            active = new Binding(binding.level(), binding.clicked(), binding.key(), menu, binding.snapshot(), false);
+        }
+        commit(active);
     }
 
     public void onSlotUpdate(AbstractContainerMenu menu, int containerId, int slot, ItemStack stack) {
@@ -159,12 +174,15 @@ public final class MenuTracker {
         }
     }
 
-    public void onLargeBarrelRule(ClientLevel level, boolean enabled) {
+    public void onLargeBarrelRule(ClientLevel level, CarpetLargeBarrel.State rule) {
         if (active != null && ContainerResolver.isBarrel(active.key())) active = null;
         Attempt pending = attempts.candidate();
         if (pending != null && ContainerResolver.isBarrel(pending.key())) attempts.cancelCandidate();
-        if (bucket != null) bucket.observeLargeBarrelRule(enabled,
-                key -> ContainerResolver.resolve(level, key.first()).filter(pair -> pair.second() != null).isPresent());
+        if (bucket != null) {
+            CarpetLargeBarrel.bind(level, rule, bucket::hasStoredPair);
+            bucket.observeLargeBarrelRule(rule,
+                    key -> ContainerResolver.resolve(level, key.first()).filter(pair -> pair.second() != null).isPresent());
+        }
     }
 
     /** Only after insertion of a fresh server chunk packet; a dropped chunk is not evidence. */
@@ -234,12 +252,15 @@ public final class MenuTracker {
         return menu instanceof ChestMenu && menu.getType() == (slots == 54 ? MenuType.GENERIC_9x6 : MenuType.GENERIC_9x3);
     }
 
-    private static boolean topologyMatches(Binding binding) {
-        return ContainerResolver.resolve(binding.level(), binding.clicked()).filter(binding.key()::equals).isPresent();
+    private boolean topologyMatches(Binding binding) {
+        var resolved = binding.provisional()
+                ? ContainerResolver.resolve(binding.level(), binding.clicked(), bucket::hasStoredPair)
+                : ContainerResolver.resolve(binding.level(), binding.clicked());
+        return resolved.filter(binding.key()::equals).isPresent();
     }
 
     private Binding bindingFor(AbstractContainerMenu menu) {
-        return active == null || active.menu() != menu || !topologyMatches(active) ? null : active;
+        return active == null || active.provisional() || active.menu() != menu || !topologyMatches(active) ? null : active;
     }
 
     private void commit(Binding binding) {
@@ -269,7 +290,7 @@ public final class MenuTracker {
         }
     }
 
-    private record Attempt(ClientLevel level, BlockPos clicked, Vec3 hit, ContainerKey key) {}
+    private record Attempt(ClientLevel level, BlockPos clicked, Vec3 hit, ContainerKey key, boolean manual) {}
     private record Binding(ClientLevel level, BlockPos clicked, ContainerKey key, AbstractContainerMenu menu,
-                           ServerMenuSnapshot snapshot) {}
+                           ServerMenuSnapshot snapshot, boolean provisional) {}
 }

@@ -17,8 +17,8 @@ final class WarehouseSession {
     private final WarehouseStore store;
     private final PreparationDraftStore drafts;
     private final Minecraft client;
-    private Boolean remoteLargeBarrel;
-    private Boolean appliedLargeBarrel;
+    private CarpetLargeBarrel.State remoteLargeBarrel = CarpetLargeBarrel.State.UNKNOWN;
+    private CarpetLargeBarrel.State appliedLargeBarrel = CarpetLargeBarrel.State.UNKNOWN;
     ClientPacketListener connection;
     ClientLevel level;
     StorageScope scope;
@@ -43,13 +43,15 @@ final class WarehouseSession {
         if (connection == candidate && level == world && (scope != null || world == null)) return;
         if (connection != candidate || level != world) {
             if (bucket != null) bucket.flush();
-            if (connection == candidate && candidate != null) menus.changeSequenceDomain();
-            else {
+            if (connection == candidate && candidate != null) {
+                menus.changeSequenceDomain();
+                if (remoteLargeBarrel == CarpetLargeBarrel.State.RECOVERED) remoteLargeBarrel = CarpetLargeBarrel.State.UNKNOWN;
+            } else {
                 menus.reset();
-                remoteLargeBarrel = null;
+                remoteLargeBarrel = CarpetLargeBarrel.State.UNKNOWN;
             }
-            appliedLargeBarrel = null;
-            CarpetLargeBarrel.bind(null, false);
+            appliedLargeBarrel = CarpetLargeBarrel.State.UNKNOWN;
+            CarpetLargeBarrel.reset();
             bucket = null;
             draft = null;
             scope = null;
@@ -68,16 +70,23 @@ final class WarehouseSession {
 
     boolean receiveLargeBarrel(boolean enabled) {
         if (connection == null || connection.getConnection().isMemoryConnection()) return false;
-        remoteLargeBarrel = enabled;
+        remoteLargeBarrel = CarpetLargeBarrel.State.synced(enabled);
+        return syncLargeBarrel();
+    }
+
+    boolean recoverLargeBarrels() {
+        if (connection == null || connection.getConnection().isMemoryConnection()
+                || remoteLargeBarrel != CarpetLargeBarrel.State.UNKNOWN || !CarpetLargeBarrel.remoteCarpetSession()) return false;
+        remoteLargeBarrel = CarpetLargeBarrel.State.RECOVERED;
         return syncLargeBarrel();
     }
 
     boolean syncLargeBarrel() {
         if (bucket == null || !current(connection)) return false;
-        Boolean rule = connection.getConnection().isMemoryConnection() ? CarpetLargeBarrel.integratedRule() : remoteLargeBarrel;
-        if (java.util.Objects.equals(appliedLargeBarrel, rule)) return false;
+        var rule = connection.getConnection().isMemoryConnection()
+                ? CarpetLargeBarrel.State.synced(CarpetLargeBarrel.integratedRule()) : remoteLargeBarrel;
+        if (appliedLargeBarrel == rule) return false;
         appliedLargeBarrel = rule;
-        CarpetLargeBarrel.bind(level, Boolean.TRUE.equals(rule));
         menus.onLargeBarrelRule(level, rule);
         return true;
     }

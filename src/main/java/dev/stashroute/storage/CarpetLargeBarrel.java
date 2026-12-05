@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.nbt.CompoundTag;
@@ -12,21 +13,46 @@ import net.minecraft.resources.Identifier;
 
 /** Observes Carpet's existing rule sync, without sending commands or owning its network channel. */
 public final class CarpetLargeBarrel {
+    public enum State {
+        UNKNOWN, DISABLED, ENABLED, RECOVERED;
+
+        public static State synced(Boolean value) {
+            return value == null ? UNKNOWN : value ? ENABLED : DISABLED;
+        }
+
+        public boolean paired() { return this == ENABLED || this == RECOVERED; }
+    }
+
     private static final Identifier CHANNEL = Identifier.fromNamespaceAndPath("carpet", "hello");
     private static final String RULE = "largeBarrel";
     // TIS registers this rule on Carpet's primary settings manager.
     private static final Field LOCAL_RULE = optionalLocalRule();
     private static final Method NETWORK_DATA = optionalNetworkData();
+    private static final Method CARPET_SESSION = optionalCarpetSession();
     private static ClientLevel enabledLevel;
+    private static Predicate<ContainerKey> knownPairs;
 
     private CarpetLargeBarrel() {}
 
-    public static boolean enabled(ClientLevel level) {
+    static boolean enabled(ClientLevel level) {
         return level != null && level == enabledLevel;
     }
 
-    public static void bind(ClientLevel level, boolean enabled) {
-        enabledLevel = enabled ? level : null;
+    static boolean confirmed(ClientLevel level) {
+        return enabled(level) && knownPairs == null;
+    }
+
+    static boolean acceptsPair(ClientLevel level, ContainerKey key) {
+        return enabled(level) && (knownPairs == null || knownPairs.test(key));
+    }
+
+    static void bind(ClientLevel level, State state, Predicate<ContainerKey> existingPairs) {
+        enabledLevel = state.paired() ? level : null;
+        knownPairs = state == State.RECOVERED ? existingPairs : null;
+    }
+
+    public static void reset() {
+        bind(null, State.UNKNOWN, null);
     }
 
     public static Boolean integratedRule() {
@@ -67,6 +93,26 @@ public final class CarpetLargeBarrel {
             var field = Class.forName("carpettisaddition.CarpetTISAdditionSettings", false, CarpetLargeBarrel.class.getClassLoader())
                     .getField(RULE);
             return Modifier.isStatic(field.getModifiers()) && field.getType() == boolean.class ? field : null;
+        } catch (ReflectiveOperationException | LinkageError incompatible) {
+            return null;
+        }
+    }
+
+    public static boolean remoteCarpetSession() {
+        if (CARPET_SESSION == null) return false;
+        try {
+            return Boolean.TRUE.equals(CARPET_SESSION.invoke(null));
+        } catch (ReflectiveOperationException | LinkageError incompatible) {
+            return false;
+        }
+    }
+
+    private static Method optionalCarpetSession() {
+        if (NETWORK_DATA == null) return null;
+        try {
+            var method = Class.forName("carpet.network.CarpetClient", false, CarpetLargeBarrel.class.getClassLoader())
+                    .getMethod("isCarpet");
+            return Modifier.isStatic(method.getModifiers()) && method.getReturnType() == boolean.class ? method : null;
         } catch (ReflectiveOperationException | LinkageError incompatible) {
             return null;
         }

@@ -117,7 +117,7 @@ printf '\nminecraft_version=26.2\nloader_version=0.19.5\nfabric_api_version=0.16
 cp -- "$qa_dir/isolated-client.gradle" "$qa_dir/headless-java.sh" "$qa_dir/launch-clients.sh" "$stage/"
 cp -- "$qa_dir/"{VanillaSmoke,LoopbackSmoke,HeldActionsSmoke,TransferSmoke,TravelSmoke,XaeroSmoke,BaritoneSmoke,JeiSmoke,CategorySmoke,MarkerSmoke,CookerySmoke,PackSmoke,PreparationSmoke,PreparationFileFixture,IpnTransferSmoke,TransferClickProbe}.java \
     "$stage/src/gametest/java/dev/stashroute/qa/"
-cp -- "$qa_dir/TransferClickMixin.java" "$stage/src/gametest/java/dev/stashroute/qa/mixin/"
+cp -- "$qa_dir/"{TransferClickMixin,LargeBarrelRecoveryMixin}.java "$stage/src/gametest/java/dev/stashroute/qa/mixin/"
 cp -- "$qa_dir/fabric.mod.json" "$qa_dir/stashroute-qa.mixins.json" "$stage/src/gametest/resources/"
 printf '\napply from: "isolated-client.gradle"\n' >> "$stage/build.gradle"
 chmod u+x -- "$stage/gradlew" "$stage/headless-java.sh"
