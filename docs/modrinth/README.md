@@ -1,8 +1,6 @@
 # Modrinth 发布材料
 
-**v0.6.9 文件更新日志**见 [英文文案](changelog-0.6.9.md)，对应 [GitHub v0.6.9 安装包](https://github.com/csforganization/stash-route/releases/tag/v0.6.9)。下方项目说明和元数据保留 v0.6.8 的发布记录。
-
-GitHub 上的 `v0.6.8` 已公开，包含 `v0.6.7` 标签后的功能。此目录文案对应该版本；Modrinth 后台和已有文件状态尚未登录核实。匿名页面曾显示 “Project not found”，不能据此判定项目不存在或已发布到 Modrinth。
+**v0.6.11**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.11.md) · [上传清单](publishing-checklist-0.6.11.md) · [版本元数据](metadata-0.6.11.json)。平台后台状态尚未核实。下表保留历史材料。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -15,7 +13,7 @@ GitHub 上的 `v0.6.8` 已公开，包含 `v0.6.7` 标签后的功能。此目�
 | [changelog-0.5.2.md](changelog-0.5.2.md) | 0.5.2 更新日志（历史） |
 | [metadata.json](metadata.json) | 机器可读元数据；Modrinth 上传成功后回填版本 ID，GitHub v0.6.8 资产哈希已记录 |
 
-`description.md` 和 `changelog-0.6.8.md` 对应 GitHub 已发布的 0.6.8。Modrinth 项目和版本是否已存在仍需登录确认；上传时使用 [GitHub v0.6.8 Release](https://github.com/csforganization/stash-route/releases/tag/v0.6.8) 的 JAR，并保留隔离 smoke shutdown 248/139 非零的披露，不把整条 smoke 说成通过。
+上传版本前，请登录后台核对现有项目和版本，再选用对应版本的 GitHub Release 安装包与更新日志。
 
 与 CurseForge 的两处关键差异：
 

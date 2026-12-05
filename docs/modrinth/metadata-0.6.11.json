@@ -1,0 +1,104 @@
+{
+  "version": "0.6.11",
+  "platform": "modrinth",
+  "releaseType": "release",
+  "loader": "fabric",
+  "java": 25,
+  "environment": "client",
+  "githubRelease": "https://github.com/csforganization/stash-route/releases/tag/v0.6.11",
+  "ci": "https://github.com/csforganization/stash-route/actions/runs/47484173949",
+  "platformUploadStatus": "unverified",
+  "assets": [
+    {
+      "file": "stashroute-fabric-0.6.11+mc26.1.jar",
+      "sha256": "4ed39c53f826fa44a2b70240645097e9a75ac381b6cb67b437baf67b15a8de74",
+      "gameVersions": [
+        "26.1",
+        "26.1.1",
+        "26.1.2"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.11/stashroute-fabric-0.6.11%2Bmc26.1.jar"
+    },
+    {
+      "file": "stashroute-fabric-0.6.11+mc26.2.jar",
+      "sha256": "3b8ca11a694e8189deeef06af0733644ad971a7247d732dd62c30d9e48b0ee57",
+      "gameVersions": [
+        "26.2"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.11/stashroute-fabric-0.6.11%2Bmc26.2.jar"
+    },
+    {
+      "file": "stashroute-fabric-0.6.11+mc26.3.jar",
+      "sha256": "7dca16e51538de4002edfce3200a14127df0973a2aed9c7591ed81569cfcb42e",
+      "gameVersions": [
+        "26.3"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.11/stashroute-fabric-0.6.11%2Bmc26.3.jar"
+    }
+  ],
+  "requiredDependencies": [
+    "Fabric Loader",
+    "Fabric API",
+    "Baritone Fabric API"
+  ],
+  "optionalDependencies": [
+    "JEI",
+    "Mod Menu",
+    "Just Enough Characters"
+  ],
+  "testedDependencyPins": {
+    "loaderRecent": "0.20.1",
+    "games": {
+      "26.1": {
+        "line": "26.1",
+        "jei": "8jzi56L3",
+        "loader": "0.19.3",
+        "api": "0.145.1+26.1",
+        "apiRecent": "0.155.4+26.1.2",
+        "baritone": "1.18.0",
+        "modmenu": "18.0.0",
+        "modmenuRecent": "18.0.2"
+      },
+      "26.1.1": {
+        "line": "26.1",
+        "jei": "8jzi56L3",
+        "loader": "0.19.3",
+        "api": "0.145.4+26.1.1",
+        "apiRecent": "0.155.4+26.1.2",
+        "baritone": "1.18.0",
+        "modmenu": "18.0.0",
+        "modmenuRecent": "18.0.2"
+      },
+      "26.1.2": {
+        "line": "26.1",
+        "jei": "8jzi56L3",
+        "loader": "0.19.3",
+        "api": "0.145.4+26.1.2",
+        "apiRecent": "0.155.4+26.1.2",
+        "baritone": "1.18.0",
+        "modmenu": "18.0.0",
+        "modmenuRecent": "18.0.2"
+      },
+      "26.2": {
+        "line": "26.2",
+        "jei": "j62WSkzi",
+        "loader": "0.19.3",
+        "api": "0.160.0+26.2",
+        "apiRecent": "0.161.1+26.2",
+        "baritone": "1.19.0",
+        "modmenu": "20.0.0",
+        "modmenuRecent": "20.0.4"
+      },
+      "26.3": {
+        "line": "26.3",
+        "jei": "s5IfQyC6",
+        "loader": "0.19.5",
+        "api": "0.161.0+26.3",
+        "apiRecent": "0.168.0+26.3",
+        "baritone": "1.20.0",
+        "modmenu": "21.0.0",
+        "modmenuRecent": "21.0.2"
+      }
+    }
+  }
+}

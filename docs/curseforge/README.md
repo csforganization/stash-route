@@ -1,8 +1,6 @@
 # CurseForge 发布材料
 
-**v0.6.9 文件更新日志**见 [英文文案](changelog-0.6.9.md)，对应 [GitHub v0.6.9 安装包](https://github.com/csforganization/stash-route/releases/tag/v0.6.9)。下方项目说明和元数据保留 v0.6.8 的发布记录。
-
-GitHub 上的 `v0.6.8` 已公开，包含 `v0.6.7` 之后的功能；该 JAR 的 CTA、备货和选区玩法断言均出现 PASS，但隔离 smoke 仍因 watchdog/launcher 非零退出，具体见发布记录。CurseForge 文件/项目状态尚未登录核实；匿名 403 不能判断已有文件状态。确认后台中不存在同版本后，才使用 GitHub Release 资产上传。
+**v0.6.11**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.11.md) · [上传清单](publishing-checklist-0.6.11.md) · [版本元数据](metadata-0.6.11.json)。平台后台状态尚未核实。下表保留历史材料。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -15,7 +13,7 @@ GitHub 上的 `v0.6.8` 已公开，包含 `v0.6.7` 之后的功能；该 JAR 的
 | [changelog-0.5.2.md](changelog-0.5.2.md) | 0.5.2 更新日志（历史） |
 | [metadata.json](metadata.json) | 机器可读项目/文件元数据；Project ID 已回填 1842539，GitHub v0.6.8 SHA 已记录，CurseForge File ID 待平台确认/上传后回填 |
 
-`description.md` 和 `changelog-0.6.8.md` 对应 GitHub 已公开的 0.6.8。CurseForge 后台尚未核对，本目录不表示该平台文件已发布；登录并确认没有同版本文件后，可从 GitHub Release 下载对应 JAR 并对照哈希。
+上传文件前，请登录后台核对现有项目和文件，再选用对应版本的 GitHub Release 安装包与更新日志。
 
 约定：
 

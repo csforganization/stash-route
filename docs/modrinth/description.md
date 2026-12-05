@@ -1,10 +1,10 @@
 # StashRoute
 
-Search your storage from one screen, queue what you want to put away or take out, and let Baritone walk you to the right container. StashRoute is a **client-side warehouse manager for Minecraft Java Edition 26.2 on Fabric**. Use it in single-player or on multiplayer servers that allow client-side automation.
+Search your storage from one screen, queue what you want to put away or take out, and let Baritone walk you to the right container. StashRoute is a **client-side warehouse manager for Minecraft Java Edition 26.1, 26.1.1, 26.1.2, 26.2, and 26.3 on Fabric**. Use it in single-player or on multiplayer servers that allow client-side automation.
 
 ## Install
 
-Use **Java 25**, **Fabric Loader 0.19.5 or newer**, and a **Fabric API** build for Minecraft **26.2**. Install StashRoute and **Baritone API for Fabric 1.19.0** in the `mods` folder of the client running StashRoute. Baritone is a separate required client mod, not an optional integration. To install the correct build, search for the official Baritone project maintained by cabaletta, select release **v1.19.0**, and place `baritone-api-fabric-1.19.0.jar` from the release Assets in `mods`.
+Use **Java 25**, Fabric Loader, and Fabric API for your exact Minecraft version. Install StashRoute and the required Baritone Fabric API in the client’s `mods` folder. Use `+mc26.1.jar` and Baritone 1.18.0 for 26.1, 26.1.1, and 26.1.2; `+mc26.2.jar` and Baritone 1.19.0 for 26.2; or `+mc26.3.jar` and Baritone 1.20.0 for 26.3. Download the matching `baritone-api-fabric` jar from the official Baritone release maintained by cabaletta.
 
 ## Start with one chest
 
@@ -20,6 +20,8 @@ Use **Java 25**, **Fabric Loader 0.19.5 or newer**, and a **Fabric API** build f
 - **Work from your main hand.** Deposit the held stack, withdraw a chosen amount of the same item into the held stack and then your inventory, or walk to a container and open it for manual use. Find checks the container’s current contents before handing you the menu. These three shortcuts are unbound by default. Set them in Minecraft’s **StashRoute** controls category or through **Set shortcuts** in the Mod Menu configuration screen.
 
 ## Optional integrations
+
+- **Just Enough Items (JEI)** can supplement automatic crafting when a compatible version is installed.
 
 - **Quick Shulker** enables packing, unpacking, and automatic material preparation when portable opening is supported. Build a list by hand or import material totals from `.litematic` or single-palette structure `.nbt` files. The HUD shows missing materials, and preparation can craft eligible recipes when enabled. The tested Quick Shulker version is 3.1.0-26.2.
 - **Xaero’s World Map, Xaero’s Minimap, and XaeroPlus** let you draw warehouse regions on the world map and see their outlines. The tested versions are 1.47.2, 26.6.2, and 2.37.2 respectively.
