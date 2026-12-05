@@ -1,5 +1,6 @@
 package dev.stashroute.storage;
 
+import dev.stashroute.compat.GameDataAccess;
 import java.util.List;
 import java.util.stream.Stream;
 import net.minecraft.core.component.DataComponents;
@@ -36,7 +37,7 @@ public final class ShulkerStacks {
     public static List<ItemStack> slots(ItemStack box) { return indexed(box).toList(); }
 
     private static Stream<ItemStack> indexed(ItemStack box) {
-        return box.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).allItemsCopyStream();
+        return GameDataAccess.indexedCopies(box.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY));
     }
 
     public static ItemStack contentBadge(ItemStack stack) {

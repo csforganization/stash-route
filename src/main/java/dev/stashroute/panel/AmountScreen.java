@@ -1,5 +1,7 @@
 package dev.stashroute.panel;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.panel.SelectionQueue.Target;
 import dev.stashroute.panel.TransferOrder.Direction;
 import java.util.function.BooleanSupplier;
@@ -12,7 +14,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
 
 import static dev.stashroute.panel.PanelText.text;
 
@@ -115,7 +116,7 @@ public final class AmountScreen extends Screen {
     }
 
     private boolean current() {
-        if (minecraft.gui.screen() != this) return false;
+        if (ClientUi.screen(minecraft) != this) return false;
         if (!valid.getAsBoolean()) {
             onClose();
             return false;
@@ -124,7 +125,7 @@ public final class AmountScreen extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        if (amount.isFocused() && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
+        if (amount.isFocused() && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
             submit();
             return true;
         }
@@ -150,6 +151,6 @@ public final class AmountScreen extends Screen {
     @Override public void tick() { if (!valid.getAsBoolean()) onClose(); }
     @Override public boolean isPauseScreen() { return false; }
     @Override public void onClose() {
-        if (minecraft.gui.screen() == this) minecraft.gui.setScreen(valid.getAsBoolean() ? owner : null);
+        if (ClientUi.screen(minecraft) == this) ClientUi.setScreen(minecraft, valid.getAsBoolean() ? owner : null);
     }
 }

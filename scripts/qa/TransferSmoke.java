@@ -400,6 +400,12 @@ final class TransferSmoke {
     }
 
     private static void refill(TestServerContext server, String guest, int left) {
+        // The guest signals after its *local* menu closes. Clearing before the TCP close
+        // reaches the host can sync the empty slots to the retired container menu instead.
+        server.waitFor(s -> {
+            var player = s.getPlayerList().getPlayerByName(guest);
+            return player.containerMenu == player.inventoryMenu && player.containerMenu.getCarried().isEmpty();
+        }, 100);
         server.runCommand("clear " + guest);
         server.runCommand("item replace block 1 -59 -2 container.0 with " + (left == 0 ? "minecraft:air" : "minecraft:iron_ingot " + left));
         server.runCommand("item replace block 0 -59 -2 container.0 with minecraft:iron_ingot 24");

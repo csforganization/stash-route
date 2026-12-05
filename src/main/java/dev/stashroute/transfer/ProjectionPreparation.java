@@ -1,5 +1,6 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.ProjectionRequest;
@@ -616,7 +617,7 @@ public final class ProjectionPreparation {
     }
 
     private boolean idleInventory() {
-        return client.gui.screen() == null && player.containerMenu == player.inventoryMenu
+        return ClientUi.screen(client) == null && player.containerMenu == player.inventoryMenu
                 && player.inventoryMenu.getCarried().isEmpty();
     }
 

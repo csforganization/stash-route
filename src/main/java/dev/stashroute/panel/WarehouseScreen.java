@@ -1,5 +1,7 @@
 package dev.stashroute.panel;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.contract.PanelService;
 import dev.stashroute.panel.SelectionQueue.Target;
 import dev.stashroute.panel.TransferOrder.Direction;
@@ -32,7 +34,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
 
 import static dev.stashroute.panel.PanelText.text;
 
@@ -194,7 +195,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
     }
 
     private void openSort() {
-        if (originalSession()) minecraft.gui.setScreen(new StockSortScreen(this, stockSort));
+        if (originalSession()) ClientUi.setScreen(minecraft, new StockSortScreen(this, stockSort));
     }
 
     void changeStockSort(StockSort order) {
@@ -219,7 +220,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
 
     @Override
     public void onClose() {
-        minecraft.gui.setScreen(originalSession() ? parent : null);
+        ClientUi.setScreen(minecraft, originalSession() ? parent : null);
     }
 
     @Override
@@ -230,7 +231,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
     @Override
     public void tick() {
         if (!originalSession()) {
-            minecraft.gui.setScreen(null);
+            ClientUi.setScreen(minecraft, null);
             return;
         }
         refresh(true);
@@ -386,7 +387,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
                                 refresh(true);
                             }
                         })).toList();
-        minecraft.gui.setScreen(new PanelActionScreen(this, TransferMode.menuTitle(), Component.empty(),
+        ClientUi.setScreen(minecraft, new PanelActionScreen(this, TransferMode.menuTitle(), Component.empty(),
                 this::portableReady, choices));
     }
 
@@ -400,7 +401,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
         };
         List<PanelActionScreen.Option> options = List.of(
                 scanOption(RegionScan.Mode.MISSING, stillCurrent), scanOption(RegionScan.Mode.ALL, stillCurrent));
-        minecraft.gui.setScreen(new PanelActionScreen(this, text("cache_menu"), scopeLabel(), stillCurrent, options));
+        ClientUi.setScreen(minecraft, new PanelActionScreen(this, text("cache_menu"), scopeLabel(), stillCurrent, options));
     }
 
     private PanelActionScreen.Option scanOption(RegionScan.Mode scanMode, BooleanSupplier stillCurrent) {
@@ -427,7 +428,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
         refresh(true);
         if (scope.choices().size() < 2) return;
         ViewToken displayed = token;
-        minecraft.gui.setScreen(new RegionPickerScreen(this, scope.choices(), scope.region(), id -> {
+        ClientUi.setScreen(minecraft, new RegionPickerScreen(this, scope.choices(), scope.region(), id -> {
             refresh(true);
             if (!displayed.equals(token) || scope.choices().stream().noneMatch(region -> region.id().equals(id))) {
                 return false;
@@ -617,13 +618,13 @@ public final class WarehouseScreen extends Screen implements PanelService {
     }
 
     private static boolean shift(MouseButtonEvent event) {
-        return (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
+        return (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         gesture = null;
-        if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick);
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick);
         refresh(true);
         double x = event.x();
         double y = event.y();
@@ -651,7 +652,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
-        if (gesture == null || event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseDragged(event, deltaX, deltaY);
+        if (gesture == null || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseDragged(event, deltaX, deltaY);
         refresh(true);
         if (gesture == null) return true; // Scope changed mid-gesture.
         double x = event.x();
@@ -666,7 +667,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && gesture != null) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && gesture != null) {
             gesture = null;
             return true;
         }
@@ -731,7 +732,7 @@ public final class WarehouseScreen extends Screen implements PanelService {
         if (maximum <= 0) return;
         ViewToken displayed = token;
         TransferMode displayedMode = mode;
-        minecraft.gui.setScreen(new AmountScreen(this, target, item, maximum, amount, value -> {
+        ClientUi.setScreen(minecraft, new AmountScreen(this, target, item, maximum, amount, value -> {
             refresh(true);
             if (!displayed.equals(token) || displayedMode != mode || value > available(target, item)) return false;
             queue().put(target, item, value);

@@ -1,5 +1,6 @@
 package dev.stashroute.navigation;
 
+import dev.stashroute.compat.ClientUi;
 import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
 import baritone.api.pathing.goals.Goal;
@@ -43,7 +44,7 @@ public final class BaritoneWalker implements TransferController.Walker {
 
     @Override public WalkResult tick(Minecraft client, ContainerKey target, boolean verified) {
         LocalPlayer player = client.player;
-        if (player == null || client.level == null || client.gui.screen() != null || !client.isWindowActive()
+        if (player == null || client.level == null || ClientUi.screen(client) != null || !client.isWindowActive()
                 || manualMovement(client)) return WalkResult.INTERRUPTED;
         Route r = route;
         if (r != null) {

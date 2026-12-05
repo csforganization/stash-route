@@ -110,6 +110,10 @@ printf 'StashRoute QA stage: %s\n' "$stage"
 mkdir -p -- "$stage/gradle/wrapper" "$stage/src/gametest/java/dev/stashroute/qa/mixin" "$stage/src/gametest/resources"
 cp -- "$root/gradlew" "$root/build.gradle" "$root/settings.gradle" "$root/gradle.properties" "$root/LICENSE" "$stage/"
 cp -- "$root/gradle/wrapper/gradle-wrapper.jar" "$root/gradle/wrapper/gradle-wrapper.properties" "$stage/gradle/wrapper/"
+# The production build reads version pins even when the stage has no production sources.
+cp -- "$root/gradle/compatibility.json" "$stage/gradle/"
+# Keep the historical complex probe on its tested environment, regardless of the new release floors.
+printf '\nminecraft_version=26.2\nloader_version=0.19.5\nfabric_api_version=0.161.0+26.2\n' >> "$stage/gradle.properties"
 cp -- "$qa_dir/isolated-client.gradle" "$qa_dir/headless-java.sh" "$qa_dir/launch-clients.sh" "$stage/"
 cp -- "$qa_dir/"{VanillaSmoke,LoopbackSmoke,HeldActionsSmoke,TransferSmoke,TravelSmoke,XaeroSmoke,BaritoneSmoke,JeiSmoke,CategorySmoke,MarkerSmoke,CookerySmoke,PackSmoke,PreparationSmoke,PreparationFileFixture,IpnTransferSmoke,TransferClickProbe}.java \
     "$stage/src/gametest/java/dev/stashroute/qa/"

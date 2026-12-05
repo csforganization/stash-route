@@ -1,5 +1,6 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.storage.ShulkerStacks;
 import dev.stashroute.storage.StackEquivalence;
@@ -318,7 +319,7 @@ public final class PortableShulker {
     }
 
     private Bound bind(AbstractContainerMenu menu, int stateId, List<ItemStack> raw, ItemStack rawCarried) {
-        if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || screen.getMenu() != menu
+        if (!(ClientUi.screen(client) instanceof AbstractContainerScreen<?> screen) || screen.getMenu() != menu
                 || menu.containerId <= 0 || menu.getType() != MenuType.SHULKER_BOX || !rawCarried.isEmpty()
                 || raw.size() != STORAGE + PLAYER || !TransferMenu.contentApplied(menu, stateId, raw, rawCarried)) return null;
         var inventory = player.getInventory();
@@ -643,8 +644,7 @@ public final class PortableShulker {
 
     /** Compare all 27 indexed positions, including holes, not just totals or non-empty items. */
     static boolean contentsMatch(ItemStack box, ItemStack[] storage) {
-        var contents = box.get(DataComponents.CONTAINER);
-        var slots = contents == null ? List.<ItemStack>of() : contents.allItemsCopyStream().toList();
+        var slots = ShulkerStacks.slots(box);
         if (slots.size() > STORAGE && slots.subList(STORAGE, slots.size()).stream().anyMatch(stack -> !stack.isEmpty())) return false;
         if (storage == null) return true;
         for (int i = 0; i < STORAGE; i++) {
@@ -682,7 +682,7 @@ public final class PortableShulker {
     }
 
     private boolean owns() {
-        return bound != null && player.containerMenu == bound.menu() && client.gui.screen() == bound.screen();
+        return bound != null && player.containerMenu == bound.menu() && ClientUi.screen(client) == bound.screen();
     }
 
     private boolean openingLive() {
@@ -692,7 +692,7 @@ public final class PortableShulker {
         }
         var menu = player.containerMenu;
         if (menu == player.inventoryMenu) return idle(player);
-        return menu.getType() == MenuType.SHULKER_BOX && client.gui.screen() instanceof AbstractContainerScreen<?> screen
+        return menu.getType() == MenuType.SHULKER_BOX && ClientUi.screen(client) instanceof AbstractContainerScreen<?> screen
                 && screen.getMenu() == menu && menu.getCarried().isEmpty();
     }
 
@@ -733,7 +733,7 @@ public final class PortableShulker {
     }
 
     private boolean idle(LocalPlayer current) {
-        return client.gui.screen() == null && current.containerMenu == current.inventoryMenu
+        return ClientUi.screen(client) == null && current.containerMenu == current.inventoryMenu
                 && current.inventoryMenu.getCarried().isEmpty();
     }
 

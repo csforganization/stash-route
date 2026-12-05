@@ -1,0 +1,298 @@
+{
+  "games": {
+    "26.1": "26.1",
+    "26.1.1": "26.1",
+    "26.1.2": "26.1",
+    "26.2": "26.2",
+    "26.3": "26.3"
+  },
+  "profiles": {
+    "26.1": {
+      "previous": [
+        "aDxO52n9",
+        "kTkwLQZI",
+        "vsdV56wb",
+        "aMxqCfKJ",
+        "b04b1HuX",
+        "SKW1BTL3",
+        "3.0.1-26.1"
+      ],
+      "recent": [
+        "ZpUBkoFm",
+        "DVSdniw4",
+        "PakPJqDK",
+        "lOBWkkzv",
+        "94nbGWNs",
+        "5gm6MHc3",
+        "3.1.0-26.1"
+      ]
+    },
+    "26.2": {
+      "previous": [
+        "CCGZIv0v",
+        "MLQwZzYW",
+        "JqZUNoB4",
+        "SnUA305X",
+        "SkvWSBFK",
+        "SKW1BTL3",
+        "3.0.2-26.2"
+      ],
+      "recent": [
+        "W8qSt5Gs",
+        "kYWdcLLn",
+        "GVT2mhmH",
+        "oQFRysLk",
+        "gCGiN7gp",
+        "5gm6MHc3",
+        "3.1.0-26.2"
+      ]
+    },
+    "26.3": {
+      "previous": [
+        "IEtfiHVq",
+        "eUEhnw8G",
+        "lRkG1ShG",
+        "y8vT21Sb",
+        "aKBFonyQ",
+        "SKW1BTL3",
+        "3.1.0-26.3"
+      ],
+      "recent": [
+        "VM8lNSSM",
+        "MfxfgXaO",
+        "7BI7mCc7",
+        "y8vT21Sb",
+        "aKBFonyQ",
+        "5gm6MHc3",
+        "3.1.1-26.3"
+      ]
+    }
+  },
+  "negativeQuickShulker": {
+    "26.1.2": "AuKB4wdV"
+  },
+  "assets": {
+    "3.0.1-26.1": {
+      "id": "quickshulker",
+      "version": "3.0.1-26.1",
+      "sha256": "4e00fbde53eea4e13b25fcce56a80d398bc217f54e6f03fe39348c33fa6ec112",
+      "url": "https://github.com/MoRanpcy/quickshulker/releases/download/3.0.1-26.1/quickshulker-3.0.1-26.1.jar"
+    },
+    "3.0.2-26.2": {
+      "id": "quickshulker",
+      "version": "3.0.2-26.2",
+      "sha256": "70fb97e31e3401969697c6e0201b9ac5381aee2ab383812908969b8bed8882ed",
+      "url": "https://github.com/MoRanpcy/quickshulker/releases/download/3.0.2-26.2/quickshulker-3.0.2-26.2.jar"
+    },
+    "3.1.0-26.1": {
+      "id": "quickshulker",
+      "version": "3.1.0-26.1",
+      "sha256": "7d47d3c00f96fababcd3f8610b547a58b01b8a32dde81fa97fa41fcdc5e135a8",
+      "url": "https://github.com/MoRanpcy/quickshulker/releases/download/3.1.0-26.1/quickshulker-3.1.0-26.1.jar"
+    },
+    "3.1.0-26.2": {
+      "id": "quickshulker",
+      "version": "3.1.0-26.2",
+      "sha256": "799f98ab07844dba2a73efdbabc9d72896dabd425f84ff695924a5002ea08ab2",
+      "url": "https://github.com/MoRanpcy/quickshulker/releases/download/3.1.0-26.2/quickshulker-3.1.0-26.2.jar"
+    },
+    "3.1.0-26.3": {
+      "id": "quickshulker",
+      "version": "3.1.0-26.3",
+      "sha256": "250174c4d185b737a070d374a0468371cb945cd562895f2e23de9f8cce581d2b",
+      "url": "https://github.com/MoRanpcy/quickshulker/releases/download/3.1.0-26.3/quickshulker-3.1.0-26.3.jar"
+    },
+    "3.1.1-26.3": {
+      "id": "quickshulker",
+      "version": "3.1.1-26.3",
+      "sha256": "5f69c8823b04bd4bf5420954bd25a96341f7888ff49b03114262d9aadd5665c2",
+      "url": "https://github.com/MoRanpcy/quickshulker/releases/download/3.1.1-26.3/quickshulker-3.1.1-26.3.jar"
+    },
+    "5gm6MHc3": {
+      "id": "fabric-language-kotlin",
+      "version": "1.14.4+kotlin.2.5.0",
+      "sha256": "d26682a52384a51f63d5e052e62d18629c4465edaa39a6d2d094046a3add277b",
+      "url": "https://cdn.modrinth.com/data/Ha28R6CL/versions/5gm6MHc3/fabric-language-kotlin-1.14.4%2Bkotlin.2.5.0.jar"
+    },
+    "7BI7mCc7": {
+      "id": "xaeroplus",
+      "version": "2.37.2",
+      "sha256": "373252e0a589e04fcdcdbb0ab50d3b5eefbc8eaf3a3e91032ea5338c3eac9bb3",
+      "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/7BI7mCc7/XaeroPlus-2.37.2%2Bfabric-26.3-WM1.47.2-MM26.6.2.jar"
+    },
+    "94nbGWNs": {
+      "id": "libipn",
+      "version": "6.9.0",
+      "sha256": "ebb73006a035517738056d0bb8eec7265fcbe074c9f7ce25cdf37e95c06225e5",
+      "url": "https://cdn.modrinth.com/data/onSQdWhM/versions/94nbGWNs/libIPN-fabric-26.1.2-6.9.0.jar"
+    },
+    "AuKB4wdV": {
+      "id": "quickshulker",
+      "version": "1.0.2",
+      "sha256": "abadf73f94e8693b31a37fdf5905d3b37b4d997494649290343236de55e0655d",
+      "url": "https://cdn.modrinth.com/data/WVVR5rX1/versions/AuKB4wdV/QuickShulker-1.0.2.jar"
+    },
+    "CCGZIv0v": {
+      "id": "xaeroworldmap",
+      "version": "1.47.1",
+      "sha256": "90edd652276d54732af49b585cdb3f5ce978324ae768a38497b9d8ac516b733a",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/CCGZIv0v/xaeroworldmap-fabric-26.2-1.47.1.jar"
+    },
+    "DVSdniw4": {
+      "id": "xaerominimap",
+      "version": "26.6.2",
+      "sha256": "92c7ba8ec755dcbcadb893a3d9d85e47f1a8548d8f873b021d7ec56c11298b20",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/DVSdniw4/xaerominimap-fabric-26.1.2-26.6.2.jar"
+    },
+    "GVT2mhmH": {
+      "id": "xaeroplus",
+      "version": "2.37.2",
+      "sha256": "838f97919b254145c883d67ce93865e0ccf7bf14aaf7963dea70509321dd41d2",
+      "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/GVT2mhmH/XaeroPlus-2.37.2%2Bfabric-26.2-WM1.47.2-MM26.6.2.jar"
+    },
+    "IEtfiHVq": {
+      "id": "xaeroworldmap",
+      "version": "1.47.1",
+      "sha256": "f6abdac65720faf901432b1fe318e6e731d3afa1c15a7c9a174abb0b37b0b7ed",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/IEtfiHVq/xaeroworldmap-fabric-26.3-1.47.1.jar"
+    },
+    "JqZUNoB4": {
+      "id": "xaeroplus",
+      "version": "2.37.1",
+      "sha256": "eb48754cbfcc48fe94f11ff6fe0eb333c955abc536c8ff457b332e03d3e5bd2a",
+      "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/JqZUNoB4/XaeroPlus-2.37.1%2Bfabric-26.2-WM1.47.1-MM26.6.1.jar"
+    },
+    "MLQwZzYW": {
+      "id": "xaerominimap",
+      "version": "26.6.1",
+      "sha256": "d2fd23ffdccaa237f649f367efded753d9fbb5f19e5b8a414a25c3889e13e74b",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/MLQwZzYW/xaerominimap-fabric-26.2-26.6.1.jar"
+    },
+    "MfxfgXaO": {
+      "id": "xaerominimap",
+      "version": "26.6.2",
+      "sha256": "418f8b1481cfa133d366c2224ecddec79cc466152754febcb1b386137e2d5f71",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/MfxfgXaO/xaerominimap-fabric-26.3-26.6.2.jar"
+    },
+    "PakPJqDK": {
+      "id": "xaeroplus",
+      "version": "2.37.2",
+      "sha256": "583431ea49b81854d0ec4c1bf1facf7a47f7167d0994ce168b56cfb07155a1da",
+      "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/PakPJqDK/XaeroPlus-2.37.2%2Bfabric-26.1.2-WM1.47.2-MM26.6.2.jar"
+    },
+    "SKW1BTL3": {
+      "id": "fabric-language-kotlin",
+      "version": "1.14.2+kotlin.2.4.21",
+      "sha256": "fbdbf5286ab9d65fedb49e6e01c15e338ae303eb7b9d8c7423d0a9bcfe526ef9",
+      "url": "https://cdn.modrinth.com/data/Ha28R6CL/versions/SKW1BTL3/fabric-language-kotlin-1.14.2%2Bkotlin.2.4.21.jar"
+    },
+    "SkvWSBFK": {
+      "id": "libipn",
+      "version": "6.8.3",
+      "sha256": "46ee9e464c41a5641e89835782f0bec5ba93efb9d0010d0fcc3fda22e472f976",
+      "url": "https://cdn.modrinth.com/data/onSQdWhM/versions/SkvWSBFK/libIPN-fabric-26.2-6.8.3.jar"
+    },
+    "SnUA305X": {
+      "id": "inventoryprofilesnext",
+      "version": "2.3.7",
+      "sha256": "c4b4864d915bbe382510762a72404112dc0a627d5c18069621b74678aa7813da",
+      "url": "https://cdn.modrinth.com/data/O7RBXm3n/versions/SnUA305X/InventoryProfilesNext-fabric-26.2-2.3.7.jar"
+    },
+    "VM8lNSSM": {
+      "id": "xaeroworldmap",
+      "version": "1.47.2",
+      "sha256": "815fbfd7da1e0c3b6a7a05227b7b342c7857fe6ab0fe42f072e14f8dfc19e1f8",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/VM8lNSSM/xaeroworldmap-fabric-26.3-1.47.2.jar"
+    },
+    "W8qSt5Gs": {
+      "id": "xaeroworldmap",
+      "version": "1.47.2",
+      "sha256": "e2d352426f8cea6887205a68e4d23a27da55e4cfb0e98125c7d3c57dc66543fa",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/W8qSt5Gs/xaeroworldmap-fabric-26.2-1.47.2.jar"
+    },
+    "ZpUBkoFm": {
+      "id": "xaeroworldmap",
+      "version": "1.47.2",
+      "sha256": "72892ea6f3bce322063d4c970792d1127704583f5470e477932bbf357eb74af0",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/ZpUBkoFm/xaeroworldmap-fabric-26.1.2-1.47.2.jar"
+    },
+    "aDxO52n9": {
+      "id": "xaeroworldmap",
+      "version": "1.47.1",
+      "sha256": "3b5ea3c09f1deaad8595c212ebc111fe51a6c61f25877a1251b7b78fab603d74",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/aDxO52n9/xaeroworldmap-fabric-26.1.2-1.47.1.jar"
+    },
+    "aKBFonyQ": {
+      "id": "libipn",
+      "version": "6.9.0",
+      "sha256": "da8cee972731b25921897c55239793ac27729a57438bcf31a32a2e23036c3da0",
+      "url": "https://cdn.modrinth.com/data/onSQdWhM/versions/aKBFonyQ/libIPN-fabric-26.3-6.9.0.jar"
+    },
+    "aMxqCfKJ": {
+      "id": "inventoryprofilesnext",
+      "version": "2.3.7",
+      "sha256": "32db7d25d946f72e17e44e9663451607419cfdda562b5cb4499ae6dd79f353c0",
+      "url": "https://cdn.modrinth.com/data/O7RBXm3n/versions/aMxqCfKJ/InventoryProfilesNext-fabric-26.1.2-2.3.7.jar"
+    },
+    "b04b1HuX": {
+      "id": "libipn",
+      "version": "6.8.3",
+      "sha256": "60e7796afc4e9e5ba392e761f232100fb3a0fb506500f9c769107ee647a2cbfa",
+      "url": "https://cdn.modrinth.com/data/onSQdWhM/versions/b04b1HuX/libIPN-fabric-26.1.2-6.8.3.jar"
+    },
+    "eUEhnw8G": {
+      "id": "xaerominimap",
+      "version": "26.6.1",
+      "sha256": "7364ecf69712961b2752b2161820a43f861b9bc93bbb3affdc57c7791e672e19",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/eUEhnw8G/xaerominimap-fabric-26.3-26.6.1.jar"
+    },
+    "gCGiN7gp": {
+      "id": "libipn",
+      "version": "6.9.0",
+      "sha256": "5297e5a028843103fb89a77ca8bfb27aeeb792e1e987b5b2a64ab57c2aa6a9f2",
+      "url": "https://cdn.modrinth.com/data/onSQdWhM/versions/gCGiN7gp/libIPN-fabric-26.2-6.9.0.jar"
+    },
+    "kTkwLQZI": {
+      "id": "xaerominimap",
+      "version": "26.6.1",
+      "sha256": "a453cfe80673d153fa780fccf7ed93462d3c35a12299b2e216b146c53708b19a",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/kTkwLQZI/xaerominimap-fabric-26.1.2-26.6.1.jar"
+    },
+    "kYWdcLLn": {
+      "id": "xaerominimap",
+      "version": "26.6.2",
+      "sha256": "ca40787f59fd0a8f04c17d97b0c89b0b100642f9954b0876ad070ea9051fb05c",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/kYWdcLLn/xaerominimap-fabric-26.2-26.6.2.jar"
+    },
+    "lOBWkkzv": {
+      "id": "inventoryprofilesnext",
+      "version": "2.3.8",
+      "sha256": "4974df4f0c9c03075b3f9bec4f722271f0ed8ce858d0c09a44596463cd9be881",
+      "url": "https://cdn.modrinth.com/data/O7RBXm3n/versions/lOBWkkzv/InventoryProfilesNext-fabric-26.1.2-2.3.8.jar"
+    },
+    "lRkG1ShG": {
+      "id": "xaeroplus",
+      "version": "2.37.1",
+      "sha256": "0f5383501592d12335b56b127b4d5bc0bc33f481cdbbe0da2fda1b4a0d97d27f",
+      "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/lRkG1ShG/XaeroPlus-2.37.1%2Bfabric-26.3-WM1.47.1-MM26.6.1.jar"
+    },
+    "oQFRysLk": {
+      "id": "inventoryprofilesnext",
+      "version": "2.3.8",
+      "sha256": "142616bee5efefb89d1d6908d1c31aecff2da7f055da918573005ed84f027afb",
+      "url": "https://cdn.modrinth.com/data/O7RBXm3n/versions/oQFRysLk/InventoryProfilesNext-fabric-26.2-2.3.8.jar"
+    },
+    "vsdV56wb": {
+      "id": "xaeroplus",
+      "version": "2.37.1",
+      "sha256": "41c985fc994e5916a95cff13fba17ae0b891c7e370ed62bb61a191996ae048c7",
+      "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/vsdV56wb/XaeroPlus-2.37.1%2Bfabric-26.1.2-WM1.47.1-MM26.6.1.jar"
+    },
+    "y8vT21Sb": {
+      "id": "inventoryprofilesnext",
+      "version": "2.3.8",
+      "sha256": "d7e4a0a21427db27d723a48c66af9693cb7f9eddbdcec9a8d32a6bd3dab946b3",
+      "url": "https://cdn.modrinth.com/data/O7RBXm3n/versions/y8vT21Sb/InventoryProfilesNext-fabric-26.3-2.3.8.jar"
+    }
+  }
+}

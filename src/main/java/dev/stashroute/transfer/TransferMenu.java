@@ -1,5 +1,6 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.storage.ContainerKey;
 import java.util.Arrays;
@@ -38,7 +39,7 @@ final class TransferMenu {
     static TransferMenu bind(Minecraft client, LocalPlayer player, ContainerKey key,
                              int state, List<ItemStack> rawItems, ItemStack rawCarried) {
         var menu = player.containerMenu;
-        var screen = client.gui.screen();
+        var screen = ClientUi.screen(client);
         if (!(screen instanceof AbstractContainerScreen<?> containerScreen) || containerScreen.getMenu() != menu
                 || menu == player.inventoryMenu || !(menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu)
                 || !rawCarried.isEmpty() || !contentApplied(menu, state, rawItems, rawCarried)) {
@@ -66,7 +67,7 @@ final class TransferMenu {
     }
 
     boolean owns(Minecraft client, LocalPlayer player) {
-        return player.containerMenu == menu && client.gui.screen() == screen;
+        return player.containerMenu == menu && ClientUi.screen(client) == screen;
     }
 
     boolean matchesLive() {

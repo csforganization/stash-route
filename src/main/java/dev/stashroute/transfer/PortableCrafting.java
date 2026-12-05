@@ -1,5 +1,6 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.transfer.TransferController.Reason;
@@ -243,7 +244,7 @@ public final class PortableCrafting {
     }
 
     private Bound bind(int menuId, int stateId, List<ItemStack> items, ItemStack carried) {
-        if (!openingLive() || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)
+        if (!openingLive() || !(ClientUi.screen(client) instanceof AbstractContainerScreen<?> screen)
                 || screen.getMenu().containerId != menuId || !carried.isEmpty()) return null;
         var menu = screen.getMenu();
         if (!TransferMenu.contentApplied(menu, stateId, items, carried)) return null;
@@ -705,10 +706,10 @@ public final class PortableCrafting {
         return active();
     }
 
-    private boolean owns() { return player.containerMenu == bound.menu && client.gui.screen() == bound.screen; }
+    private boolean owns() { return player.containerMenu == bound.menu && ClientUi.screen(client) == bound.screen; }
 
     private boolean idle(LocalPlayer current) {
-        return client.gui.screen() == null && current.containerMenu == current.inventoryMenu
+        return ClientUi.screen(client) == null && current.containerMenu == current.inventoryMenu
                 && current.inventoryMenu.getCarried().isEmpty();
     }
 
@@ -719,9 +720,9 @@ public final class PortableCrafting {
         if (menu.containerId <= 0 || !menu.getCarried().isEmpty() || !player.inventoryMenu.getCarried().isEmpty()) return false;
         return switch (station) {
             case TABLE -> menu instanceof CraftingMenu && menu.getType() == MenuType.CRAFTING
-                    && client.gui.screen() instanceof CraftingScreen screen && screen.getMenu() == menu;
+                    && ClientUi.screen(client) instanceof CraftingScreen screen && screen.getMenu() == menu;
             case STONECUTTER -> menu instanceof StonecutterMenu && menu.getType() == MenuType.STONECUTTER
-                    && client.gui.screen() instanceof StonecutterScreen screen && screen.getMenu() == menu;
+                    && ClientUi.screen(client) instanceof StonecutterScreen screen && screen.getMenu() == menu;
         };
     }
 

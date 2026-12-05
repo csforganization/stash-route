@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.storage.PreparationDraftStore;
 import dev.stashroute.storage.Region;
 import dev.stashroute.client.ItemTileRenderer;
@@ -84,7 +85,7 @@ public final class PreparationScreen extends Screen {
         int loadWidth = Math.min(112, Math.max(66, body / 3));
         button(Component.translatable("gui.back"), left + body - backWidth - 6, top + 4, backWidth, this::onClose);
         var load = button(label("load_file"), left + body - backWidth - loadWidth - 10, top + 4, loadWidth,
-                () -> { if (originalSession()) minecraft.gui.setScreen(new PreparationFileScreen(this, directory, loadFile)); });
+                () -> { if (originalSession()) ClientUi.setScreen(minecraft, new PreparationFileScreen(this, directory, loadFile)); });
         load.active = !draft.readOnly();
         load.setTooltip(Tooltip.create(draft.readOnly() ? label("read_only") : label("file_folder_hint", directory.toString())));
         addTabs();
@@ -203,7 +204,7 @@ public final class PreparationScreen extends Screen {
         choices.add(new PreparationWarehouseScreen.Choice("", label("bind_none")));
         warehouses.get().stream().sorted(java.util.Comparator.comparing(Region::name).thenComparing(Region::id))
                 .forEach(region -> choices.add(new PreparationWarehouseScreen.Choice(region.id(), Component.literal(region.name()))));
-        minecraft.gui.setScreen(new PreparationWarehouseScreen(this, choices, draft.request().warehouseId(), id -> {
+        ClientUi.setScreen(minecraft, new PreparationWarehouseScreen(this, choices, draft.request().warehouseId(), id -> {
             if (!originalSession() || !id.isEmpty() && warehouses.get().stream().noneMatch(region -> region.id().equals(id))) return false;
             var old = draft.request();
             return save(new ProjectionRequest(old.name(), old.targets(), old.singleItem(), old.craft(), id));
@@ -222,7 +223,7 @@ public final class PreparationScreen extends Screen {
         long before = current.targets().getOrDefault(item, 0L);
         long max = Long.MAX_VALUE - current.targets().values().stream().mapToLong(Long::longValue).sum() + before;
         if (max == 0) { notice = label("quantity_full"); return; }
-        minecraft.gui.setScreen(new AmountScreen(this, label("amount_title"), item, max, before, false,
+        ClientUi.setScreen(minecraft, new AmountScreen(this, label("amount_title"), item, max, before, false,
                 this::originalSession, count -> setAmount(item, count), () -> setAmount(item, 0),
                 () -> label(draft.readOnly() ? "read_only" : "save_failed")));
     }
@@ -236,7 +237,7 @@ public final class PreparationScreen extends Screen {
     }
 
     void applyImport(ImportResult result) {
-        if (minecraft.gui.screen() != this || !originalSession()) return;
+        if (ClientUi.screen(minecraft) != this || !originalSession()) return;
         if (result.failure() != null || result.materials() == null || result.materials().targets().isEmpty()) {
             notice = result.failure() == null ? label("import_empty") : result.failure();
             return;
@@ -260,10 +261,10 @@ public final class PreparationScreen extends Screen {
     }
 
     private void confirm(String title, Component message, String accept, Runnable onYes) {
-        minecraft.gui.setScreen(new ConfirmScreen(yes -> {
-            if (!originalSession()) { minecraft.gui.setScreen(null); return; }
+        ClientUi.setScreen(minecraft, new ConfirmScreen(yes -> {
+            if (!originalSession()) { ClientUi.setScreen(minecraft, null); return; }
             if (yes) onYes.run();
-            minecraft.gui.setScreen(this);
+            ClientUi.setScreen(minecraft, this);
         }, label(title), message, label(accept), Component.translatable("gui.cancel")));
     }
 
@@ -280,7 +281,7 @@ public final class PreparationScreen extends Screen {
     @Override public void tick() { if (!originalSession()) onClose(); else refreshStart(); }
     boolean originalSession() { return valid.getAsBoolean(); }
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { minecraft.gui.setScreen(originalSession() ? parent : null); }
+    @Override public void onClose() { ClientUi.setScreen(minecraft, originalSession() ? parent : null); }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
         g.fill(0, 0, width, height, WarehouseScreen.BACKDROP);

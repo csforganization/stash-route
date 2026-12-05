@@ -1,0 +1,17 @@
+// An explicitly applied init script, never part of the release build or shipped mod.
+import groovy.json.JsonOutput
+
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    p.tasks.register('writeCompatBindingInputs') {
+        dependsOn(p.tasks.named('jar'))
+        doLast {
+            def jar = p.tasks.named('jar').get().archiveFile.get().asFile
+            def deps = p.configurations.testRuntimeClasspath.files
+            def java = p.javaToolchains.launcherFor(p.java.toolchain).get().metadata.installationPath.asFile
+            new File(p.property('compatBindingInputs') as String).text = JsonOutput.toJson([
+                jar: jar.absolutePath, classpath: deps.collect { it.absolutePath }, java: java.absolutePath
+            ])
+        }
+    }
+}

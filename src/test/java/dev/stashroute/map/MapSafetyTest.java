@@ -20,6 +20,17 @@ final class MapSafetyTest {
         }
     }
 
+    private interface Width { float getFloat(); }
+    private interface ChangedWidth { double getFloat(); }
+    private interface ExpandedWidth extends Width { float getFloat(int layer); }
+
+    @Test void rejectChangedOrAdditionalProxyCallbacksBeforeRegistration() throws Exception {
+        XaeroView.requireCallbacks(Width.class, XaeroView.callback(Width.class, "getFloat", float.class));
+        assertThrows(NoSuchMethodException.class, () -> XaeroView.callback(ChangedWidth.class, "getFloat", float.class));
+        assertThrows(NoSuchMethodException.class, () -> XaeroView.requireCallbacks(ExpandedWidth.class,
+                XaeroView.callback(ExpandedWidth.class, "getFloat", float.class)));
+    }
+
     @Test
     void picksTwoCornersInOrderAndFinishesWithoutReusingThem() {
         var selection = new MapSelection<String>();

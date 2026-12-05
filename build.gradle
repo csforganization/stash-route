@@ -5,11 +5,30 @@ plugins {
 group = project.group
 version = project.version
 
+// One game ABI per artifact. Never infer compatibility from the next release's name.
+def matrix = new groovy.json.JsonSlurper().parse(file('gradle/compatibility.json'))
+def target = matrix.games[minecraft_version]
+if (!target) throw new GradleException("Unknown Minecraft ${minecraft_version}; supported targets: ${matrix.games.keySet()}")
+def loaderPin = providers.gradleProperty('loader_version').getOrElse(target.loader)
+def apiPin = providers.gradleProperty('fabric_api_version').getOrElse(target.api)
+base { archivesName = "stashroute-mc${minecraft_version}" }
+
+// A version-specific implementation replaces only its matching shared source.
+['main', 'test'].each { set ->
+    def shared = file("src/${set}/java").toPath()
+    def variant = file("src/compat/${target.line}/${set == 'main' ? 'java' : 'test'}").toPath()
+    sourceSets[set].java.srcDir(variant.toFile())
+    sourceSets[set].java.exclude { entry ->
+        def path = entry.file.toPath()
+        path.startsWith(shared) && variant.resolve(shared.relativize(path)).toFile().isFile()
+    }
+}
+
 repositories {
     mavenCentral()
     maven {
-        url = uri('https://maven.terraformersmc.com/releases/')
-        content { includeModule('com.terraformersmc', 'modmenu') }
+        url = uri('https://api.modrinth.com/maven')
+        content { includeModule('maven.modrinth', 'modmenu') }
     }
     ivy {
         url = uri('https://github.com/cabaletta/baritone/releases/download')
@@ -21,17 +40,17 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    implementation "net.fabricmc:fabric-loader:${loaderPin}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${apiPin}"
     // The isolated probe adds mods to the guest only; its staged project has no production sources.
     if (!file('isolated-client.gradle').isFile()) {
         def baritone = providers.gradleProperty('baritoneJar').orNull
-        def dependency = baritone != null ? files(baritone) : 'cabaletta:baritone-api-fabric:1.19.0'
+        def dependency = baritone != null ? files(baritone) : "cabaletta:baritone-api-fabric:${target.baritone}"
         compileOnly dependency
         runtimeOnly dependency
         def modMenu = providers.gradleProperty('modMenuJar').orNull
         if (modMenu != null) compileOnly files(modMenu)
-        else compileOnly('com.terraformersmc:modmenu:20.0.4') { transitive = false }
+        else compileOnly("maven.modrinth:modmenu:${target.modmenu}") { transitive = false }
     }
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
@@ -52,8 +71,10 @@ tasks.withType(AbstractArchiveTask).configureEach {
 }
 
 processResources {
-    inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') { expand version: project.version }
+    def metadata = [version: project.version, game: minecraft_version, loader: target.loader,
+                    apiFloor: target.api.split('\\+')[0], baritone: target.baritone]
+    inputs.properties metadata
+    filesMatching('fabric.mod.json') { expand metadata }
 }
 
 jar {
@@ -69,7 +90,7 @@ tasks.register('sourceZip', Zip) {
     into("stashroute-${project.version}") {
         from(projectDir) {
             include '.gitignore', 'LICENSE', 'README.md', 'build.gradle', 'settings.gradle', 'gradle.properties',
-                    'gradlew', 'gradlew.bat', 'gradle/wrapper/**', 'src/**', 'docs/**', 'scripts/**'
+                    'gradlew', 'gradlew.bat', 'gradle/wrapper/**', 'gradle/compatibility.json', '.github/workflows/**', 'src/**', 'docs/**', 'scripts/**'
         }
         filesMatching(['gradlew', 'scripts/**/*.sh']) {
             permissions { unix('rwxr-xr-x') }

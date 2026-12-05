@@ -1,5 +1,6 @@
 package dev.stashroute.map;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.storage.Region;
 import dev.stashroute.storage.WarehouseStore;
 import net.minecraft.client.Minecraft;
@@ -247,13 +248,13 @@ public final class RegionScreen extends Screen {
 
     @Override
     public void tick() {
-        if (!sessionValid() && minecraft.gui.screen() == this) minecraft.gui.setScreen(null);
+        if (!sessionValid() && ClientUi.screen(minecraft) == this) ClientUi.setScreen(minecraft, null);
     }
 
     @Override
     public void onClose() {
         if (!sessionValid()) {
-            if (minecraft.gui.screen() == this) minecraft.gui.setScreen(null);
+            if (ClientUi.screen(minecraft) == this) ClientUi.setScreen(minecraft, null);
         } else if (mode == Mode.DELETE) {
             mode = Mode.EDIT;
             error = null;
@@ -261,7 +262,7 @@ public final class RegionScreen extends Screen {
         } else if (mode == Mode.EDIT) {
             list();
         } else {
-            minecraft.gui.setScreen(parent);
+            ClientUi.setScreen(minecraft, parent);
         }
     }
 

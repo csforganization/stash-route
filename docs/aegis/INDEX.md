@@ -25,3 +25,6 @@ Entries are workspace records, not authoritative runtime decisions.
 | 2026-12-04 | work | docs/aegis/work/2026-12-04-stashroute-068-release/10-intent.md | StashRoute 0.6.8 发布 intent |
 | 2026-12-04 | work | docs/aegis/work/2026-12-04-stashroute-068-release/20-checkpoint.md | StashRoute 0.6.8 发布 checkpoint |
 | 2026-12-04 | plan | docs/aegis/plans/2026-12-04-held-item-actions.md | 手持物品快捷操作实施计划 |
+| 2026-12-05 | work | docs/aegis/work/2026-12-05-fabric-26x/10-intent.md | 0.6.10 Fabric 26.x 兼容范围 |
+| 2026-12-05 | work | docs/aegis/work/2026-12-05-fabric-26x/20-checkpoint.md | 版本适配与回归检查点 |
+| 2026-12-05 | work | docs/aegis/work/2026-12-05-fabric-26x/90-evidence.md | 五版安装包及联动验收 |

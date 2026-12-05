@@ -1,5 +1,8 @@
 package dev.stashroute.client;
 
+import dev.stashroute.compat.ClientUi;
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.stashroute.compat.GameDataAccess;
 import dev.stashroute.map.RegionScreen;
 import dev.stashroute.map.XaeroBridge;
 import dev.stashroute.marker.ClassifiedMarkers;
@@ -83,7 +86,6 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -142,7 +144,7 @@ public final class StashRouteClient implements ClientModInitializer {
         preparation = new ProjectionPreparation(client, transfer, portable, craftMenu, this::transferScope,
                 () -> session.menus.canOpenAutomatically());
         maps = new XaeroBridge(() -> session.bucket, () -> session.level == null ? null : session.level.dimension());
-        feedback = new TaskFeedback(line -> SystemToast.addOrUpdate(client.gui.toastManager(), notice,
+        feedback = new TaskFeedback(line -> SystemToast.addOrUpdate(ClientUi.toastManager(client), notice,
                 Component.translatable("modmenu.nameTranslation.stashroute"), line), line -> TASK_LOG.info("{}", line.getString()));
         batch = new BatchClassificationClient(client, session, this::active, feedback::notify);
         ClassifiedMarkers.register(() -> session.bucket, () -> session.level, transfer::activeTarget,
@@ -150,11 +152,11 @@ public final class StashRouteClient implements ClientModInitializer {
         ContainerHud.register(() -> session.bucket, () -> session.level, this::containerHudRightBound);
         HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
                 Identifier.fromNamespaceAndPath("stashroute", "task_progress"), (graphics, delta) -> {
-                    if (client.gui.screen() == null) drawTaskHud(graphics, 0);
+                    if (ClientUi.screen(client) == null) drawTaskHud(graphics, 0);
                 });
-        cancelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.cancel", GLFW.GLFW_KEY_F8, KEY_CATEGORY));
-        regionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.regions", GLFW.GLFW_KEY_F9, KEY_CATEGORY));
-        checklistKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.checklist", GLFW.GLFW_KEY_F7, KEY_CATEGORY));
+        cancelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.cancel", InputConstants.KEY_F8, KEY_CATEGORY));
+        regionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.regions", InputConstants.KEY_F9, KEY_CATEGORY));
+        checklistKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.checklist", InputConstants.KEY_F7, KEY_CATEGORY));
         depositKey = unbound("held_deposit");
         withdrawKey = unbound("held_withdraw");
         findKey = unbound("held_find");
@@ -189,7 +191,7 @@ public final class StashRouteClient implements ClientModInitializer {
             ScreenEvents.afterExtract(screen).register((s, graphics, x, y, delta) -> drawTaskHud(graphics, vanillaPanelRight(vanilla)));
             ScreenKeyboardEvents.allowKeyPress(screen).register((s, e) -> {
                 var checklist = preparationTracker.view();
-                if (checklist == null || client.gui.hud.isHidden() || !checklistKey.matches(e) || cancelKey.matches(e)) return true;
+                if (checklist == null || ClientUi.hudHidden(client) || !checklistKey.matches(e) || cancelKey.matches(e)) return true;
                 var layout = PreparationHud.fit(w, h, checklist.rows().size(), vanillaPanelRight(vanilla));
                 if (layout == null || layout.pages() <= 1) return true;
                 preparationHudPage++;
@@ -215,7 +217,7 @@ public final class StashRouteClient implements ClientModInitializer {
         }
         ScreenKeyboardEvents.allowKeyPress(screen).register((s, e) -> {
             if (!active()) return true;
-            if (cancelKey.matches(e) || e.key() == GLFW.GLFW_KEY_ESCAPE || client.options.keyInventory.matches(e)) {
+            if (cancelKey.matches(e) || e.key() == InputConstants.KEY_ESCAPE || client.options.keyInventory.matches(e)) {
                 cancelActive();
                 return false;
             }
@@ -270,13 +272,13 @@ public final class StashRouteClient implements ClientModInitializer {
         }
         var data = new PanelContext(() -> session.bucket, () -> session.bucket, () -> session.activeRegion,
                 id -> session.activeRegion = id, this::loaded);
-        client.gui.setScreen(new WarehouseScreen(parent, data, this::start, panel -> batch.open(panel, activeCategories()),
+        ClientUi.setScreen(client, new WarehouseScreen(parent, data, this::start, panel -> batch.open(panel, activeCategories()),
                 this::startScan, PortableShulker::installed, () -> portable.available() && !craftMenu.needsReconnect(), this::portableUnavailable, this::startPack));
     }
 
     private static KeyMapping unbound(String action) {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute." + action,
-                GLFW.GLFW_KEY_UNKNOWN, KEY_CATEGORY));
+                InputConstants.UNKNOWN.getValue(), KEY_CATEGORY));
     }
 
     static KeyMapping[] shortcutMappings() {
@@ -291,7 +293,7 @@ public final class StashRouteClient implements ClientModInitializer {
         boolean cancelled = cancelPressedThisTick;
         cancelPressedThisTick = false;
         boolean deposit = pressed(depositKey), withdraw = pressed(withdrawKey), find = pressed(findKey);
-        if (cancelled || !deposit && !withdraw && !find || client.gui.screen() != null || !client.isWindowActive() || active()) return;
+        if (cancelled || !deposit && !withdraw && !find || ClientUi.screen(client) != null || !client.isWindowActive() || active()) return;
         if ((deposit ? 1 : 0) + (withdraw ? 1 : 0) + (find ? 1 : 0) != 1) return;
         var player = client.player;
         var bucket = session.bucket;
@@ -310,7 +312,7 @@ public final class StashRouteClient implements ClientModInitializer {
         if (deposit) {
             start(List.of(new TransferOrder(TransferOrder.Direction.DEPOSIT, slot, item, item.getCount())), keys);
         } else if (withdraw) {
-            client.gui.setScreen(dev.stashroute.panel.AmountScreen.heldWithdrawal(item,
+            ClientUi.setScreen(client, dev.stashroute.panel.AmountScreen.heldWithdrawal(item,
                     () -> !active() && client.player == player && client.level == world && session.current(connection)
                             && session.bucket == bucket && player.containerMenu == player.inventoryMenu
                             && player.inventoryMenu.getCarried().isEmpty() && scope.equals(warehouseView(bucket))
@@ -342,7 +344,7 @@ public final class StashRouteClient implements ClientModInitializer {
         session.sync();
         var bucket = session.bucket;
         if (bucket != null && client.player != null && !active()) {
-            client.gui.setScreen(new RegionScreen(parent, bucket, session.position(), () -> session.bucket == bucket));
+            ClientUi.setScreen(client, new RegionScreen(parent, bucket, session.position(), () -> session.bucket == bucket));
         }
     }
 
@@ -351,7 +353,7 @@ public final class StashRouteClient implements ClientModInitializer {
         var bucket = session.bucket;
         ContainerKey key = session.menus.menuKey(menu).orElse(null);
         if (bucket == null || key == null || !menu.getCarried().isEmpty() || active()) return;
-        client.gui.setScreen(new ClassificationScreen(screen, bucket, key,
+        ClientUi.setScreen(client, new ClassificationScreen(screen, bucket, key,
                 () -> session.bucket == bucket && client.player != null && client.player.containerMenu == menu
                         && client.level == session.level && session.menus.menuKey(menu).filter(key::equals).isPresent(),
                 () -> {
@@ -446,13 +448,13 @@ public final class StashRouteClient implements ClientModInitializer {
         var directory = client.gameDirectory.toPath().resolve("schematics").toAbsolutePath().normalize();
         var report = Objects.equals(reportScope, session.scope) ? lastPreparation : null;
         hideNotice();
-        client.gui.setScreen(new PreparationScreen(parent, draft, PreparationCatalog.capture(connection), directory,
+        ClientUi.setScreen(client, new PreparationScreen(parent, draft, PreparationCatalog.capture(connection), directory,
                 path -> schematicImport(path, registries),
                 () -> client.getConnection() == connection && client.level == level && client.player == player
                         && session.bucket == bucket && player.containerMenu == player.inventoryMenu && !active(),
                 () -> preparationUnavailable(bucket, draft.request()), bucket::regions, this::startPreparation, report == null ? null : () -> {
                     hideNotice();
-                    client.gui.setScreen(new PreparationReportScreen(client.gui.screen(), report));
+                    ClientUi.setScreen(client, new PreparationReportScreen(ClientUi.screen(client), report));
                 }));
     }
 
@@ -488,7 +490,7 @@ public final class StashRouteClient implements ClientModInitializer {
     }
 
     private void hideNotice() {
-        var toasts = client.gui.toastManager();
+        var toasts = ClientUi.toastManager(client);
         if (toasts.getToast(SystemToast.class, notice) == null) return;
         SystemToast.forceHide(toasts, notice);
         // A forced-hidden 26.2 toast cannot be reset to visible under the same token.
@@ -538,7 +540,7 @@ public final class StashRouteClient implements ClientModInitializer {
         feedback.begin();
         report();
         batch.suspendDraft();
-        client.gui.setScreen(null);
+        ClientUi.setScreen(client, null);
     }
 
     private void clearStarted() {
@@ -585,7 +587,7 @@ public final class StashRouteClient implements ClientModInitializer {
             persistenceWarning = session.bucket;
             feedback.notify(text("stashroute.persistence_warning"));
         }
-        while (regionKey.consumeClick()) if (client.gui.screen() == null) openRegions(null);
+        while (regionKey.consumeClick()) if (ClientUi.screen(client) == null) openRegions(null);
         preparation.tick();
         transfer.tick();
         portable.tick();
@@ -599,7 +601,7 @@ public final class StashRouteClient implements ClientModInitializer {
         preparationTracker.update(session.bucket, draft == null ? null : draft.request(), client.player, tick);
         var current = preparationTracker.view();
         if (current == null || previous == null || previous.request() != current.request()) preparationHudPage = 0;
-        while (checklistKey.consumeClick()) if (current != null && client.gui.screen() == null) preparationHudPage++;
+        while (checklistKey.consumeClick()) if (current != null && ClientUi.screen(client) == null) preparationHudPage++;
     }
 
     private boolean active() { return preparation.active() || packing.active() || transfer.status().active(); }
@@ -662,7 +664,7 @@ public final class StashRouteClient implements ClientModInitializer {
     }
 
     private void drawTaskHud(GuiGraphicsExtractor graphics, int reservedLeft) {
-        if (client.player == null || client.gui.hud.isHidden()) return;
+        if (client.player == null || ClientUi.hudHidden(client)) return;
         var checklist = preparationTracker.view();
         if (checklist != null && session.level == client.level && session.connection == client.getConnection()) {
             PreparationHud.draw(graphics, client.font, checklist, preparationHudPage, checklistKey.getTranslatedKeyMessage(), reservedLeft);
@@ -672,7 +674,7 @@ public final class StashRouteClient implements ClientModInitializer {
 
     private void drawProgress(GuiGraphicsExtractor graphics) {
         var progress = feedback.progress();
-        if (progress == null || client.player == null || client.gui.hud.isHidden()) return;
+        if (progress == null || client.player == null || ClientUi.hudHidden(client)) return;
         int maxTextWidth = graphics.guiWidth() - 28;
         if (maxTextWidth <= 0 || graphics.guiHeight() < 42) return;
         var font = client.font;
@@ -712,7 +714,7 @@ public final class StashRouteClient implements ClientModInitializer {
         var self = on(listener);
         if (self == null) return;
         var player = self.client.player;
-        if (player == null || player.containerMenu.containerId != id || !(self.client.gui.screen() instanceof AbstractContainerScreen<?> screen)
+        if (player == null || player.containerMenu.containerId != id || !(ClientUi.screen(self.client) instanceof AbstractContainerScreen<?> screen)
                 || screen.getMenu() != player.containerMenu) self.session.menus.closeMenu();
         else self.session.menus.onOpenScreen(self.session.level, player.containerMenu, player.position(), self.tick);
     }
@@ -802,21 +804,21 @@ public final class StashRouteClient implements ClientModInitializer {
             else self.transfer.onManualInteraction();
         }
         if (packet instanceof ServerboundUseItemOnPacket use) {
-            var hit = use.getHitResult();
+            var hit = GameDataAccess.hit(use);
             if (!hit.isWorldBorderHit() && self.client.player.isWithinBlockInteractionRange(hit.getBlockPos(), 0)) {
-                self.session.menus.onRightClick(self.session.level, hit, use.getSequence(), self.tick);
+                self.session.menus.onRightClick(self.session.level, hit, GameDataAccess.sequence(use), self.tick);
             } else {
-                self.session.menus.onOtherInteraction(use.getSequence(), self.tick);
+                self.session.menus.onOtherInteraction(GameDataAccess.sequence(use), self.tick);
             }
         } else {
-            int sequence = packet instanceof ServerboundUseItemPacket use ? use.getSequence() : -1;
+            int sequence = packet instanceof ServerboundUseItemPacket use ? GameDataAccess.sequence(use) : -1;
             self.session.menus.onOtherInteraction(sequence, self.tick);
         }
     }
 
     private boolean isRouteFacility(Packet<?> packet) {
         if (!(packet instanceof ServerboundUseItemOnPacket use) || session.level == null) return false;
-        var block = session.level.getBlockState(use.getHitResult().getBlockPos()).getBlock();
+        var block = session.level.getBlockState(GameDataAccess.hit(use).getBlockPos()).getBlock();
         return (block instanceof DoorBlock || block instanceof FenceGateBlock) && baritone.usingRouteFacility(client);
     }
 

@@ -1,5 +1,6 @@
 package dev.stashroute.marker;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.panel.WarehouseCatalog;
 import dev.stashroute.client.ItemTileRenderer;
 import dev.stashroute.storage.ContainerResolver;
@@ -55,7 +56,7 @@ public final class ContainerHud {
         var player = client.player;
         var connection = client.getConnection();
         if (bucket == null || level == null || level != client.level || player == null || player.level() != level
-                || connection == null || connection.getLevel() != level || client.gui.screen() != null || client.gui.hud.isHidden()
+                || connection == null || connection.getLevel() != level || ClientUi.screen(client) != null || ClientUi.hudHidden(client)
                 || client.getCameraEntity() != player || !client.options.getCameraType().isFirstPerson()
                 || !(client.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
                 || hit.isWorldBorderHit() || !player.isWithinBlockInteractionRange(hit.getBlockPos(), 0)) {

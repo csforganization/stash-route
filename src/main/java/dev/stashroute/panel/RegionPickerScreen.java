@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.storage.Region;
 import java.util.Comparator;
 import java.util.List;
@@ -77,5 +78,5 @@ final class RegionPickerScreen extends Screen {
 
     @Override public void tick() { if (!owner.originalSession()) onClose(); }
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { minecraft.gui.setScreen(owner.originalSession() ? owner : null); }
+    @Override public void onClose() { ClientUi.setScreen(minecraft, owner.originalSession() ? owner : null); }
 }

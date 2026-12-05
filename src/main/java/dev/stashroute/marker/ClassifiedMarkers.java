@@ -2,6 +2,8 @@ package dev.stashroute.marker;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.stashroute.compat.ClientUi;
+import dev.stashroute.compat.MarkerExtraction;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.ContainerResolver;
 import dev.stashroute.storage.WarehouseStore;
@@ -10,7 +12,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -38,7 +39,7 @@ public final class ClassifiedMarkers {
                                 Supplier<ContainerKey> transferTarget, Supplier<Set<ContainerKey>> batchSelection,
                                 Supplier<AABB> batchArea) {
         var selection = new MarkerSelection();
-        LevelExtractionEvents.END_EXTRACTION.register(context -> {
+        MarkerExtraction.onEnd(context -> {
             var client = Minecraft.getInstance();
             var level = context.level();
             var player = client.player;
@@ -46,8 +47,8 @@ public final class ClassifiedMarkers {
             var outlines = new ArrayList<Outline>();
             AABB area = null;
             if (player != null && player.level() == level && connection != null && connection.getLevel() == level
-                    && !client.gui.hud.isHidden()
-                    && MarkerSelection.activeLevel(level, client.level, boundLevel.get(), client.gui.screen() != null)) {
+                    && !ClientUi.hudHidden(client)
+                    && MarkerSelection.activeLevel(level, client.level, boundLevel.get(), ClientUi.screen(client) != null)) {
                 area = batchArea.get();
                 var current = bucket.get();
                 if (current != null) {

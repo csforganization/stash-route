@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.ClientUi;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -54,7 +55,7 @@ final class PanelActionScreen extends Screen {
             onClose();
         } else if (option.enabled().getAsBoolean()) {
             option.action().run();
-            if (minecraft.gui.screen() == this) onClose();
+            if (ClientUi.screen(minecraft) == this) onClose();
         }
     }
 
@@ -80,5 +81,5 @@ final class PanelActionScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { minecraft.gui.setScreen(owner.originalSession() ? owner : null); }
+    @Override public void onClose() { ClientUi.setScreen(minecraft, owner.originalSession() ? owner : null); }
 }

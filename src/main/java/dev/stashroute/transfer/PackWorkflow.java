@@ -1,5 +1,6 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.PackRequest;
@@ -145,7 +146,7 @@ public final class PackWorkflow {
             finish(stop);
             return;
         }
-        if (client.gui.screen() != null || player.containerMenu != player.inventoryMenu || !player.inventoryMenu.getCarried().isEmpty()) {
+        if (ClientUi.screen(client) != null || player.containerMenu != player.inventoryMenu || !player.inventoryMenu.getCarried().isEmpty()) {
             // Preserve the portable failure reason if its open had already failed.
             var result = portable.result();
             finish((leg == Leg.FILL_BOX || leg == Leg.TAKE_BOX || leg == Leg.RETURN) && result != null

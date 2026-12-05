@@ -3,11 +3,14 @@ package dev.stashroute.map;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.function.IntSupplier;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceKey;
 
-/** Exact Fabric 26.2 binary signatures, resolved once after the three add-on pins match. */
+/** Resolve the optional bridge by its actual binary contract, before installing any callbacks. */
 final class XaeroView {
     final Class<?> guiMap, drawFeature, lineSupplier, floatSupplier;
     final Field mainWorld, renderedDim, renderedProfile, popup, hiddenUi, cameraX, cameraZ, scale, drawManager,
@@ -70,7 +73,15 @@ final class XaeroView {
         createLines = type(rendering + "DrawFeatureFactory").getMethod("lines", String.class, lineSupplier,
                 IntSupplier.class, floatSupplier, int.class);
         invalidate = drawFeature.getMethod("invalidateCache");
-        worldmapContext = type(rendering + "DrawContext").getMethod("worldmap");
+        var context = type(rendering + "DrawContext");
+        worldmapContext = context.getMethod("worldmap");
+        // The proxies index the getLines/render arguments and supply specific return types.
+        // Refuse changed or additional callbacks here, not while the renderer is iterating.
+        requireCallbacks(lineSupplier, callback(lineSupplier, "getLines", List.class,
+                int.class, int.class, int.class, ResourceKey.class));
+        requireCallbacks(floatSupplier, callback(floatSupplier, "getFloat", float.class));
+        requireCallbacks(drawFeature, callback(drawFeature, "id", String.class), callback(drawFeature, "render", void.class, context),
+                callback(drawFeature, "invalidateCache", void.class), callback(drawFeature, "close", void.class));
         line = type(rendering + "line.Line").getConstructor(int.class, int.class, int.class, int.class);
 
         var minimap = type("xaero.common.XaeroMinimapSession");
@@ -92,6 +103,20 @@ final class XaeroView {
         return "mw$default".equals(profile)
                 && (int)currentMode.invoke(world) == 0 && (int)futureMode.invoke(world, dimension) == 0
                 && currentWritable.getBoolean(dimension) && futureWritable.getBoolean(dimension);
+    }
+
+    static Method callback(Class<?> owner, String name, Class<?> result, Class<?>... args) throws NoSuchMethodException {
+        Method method = owner.getMethod(name, args);
+        if (method.getReturnType() != result || Modifier.isStatic(method.getModifiers())) throw new NoSuchMethodException(method.toString());
+        return method;
+    }
+
+    static void requireCallbacks(Class<?> owner, Method... supported) throws NoSuchMethodException {
+        if (!owner.isInterface()) throw new NoSuchMethodException("Expected interface: " + owner.getName());
+        var known = List.of(supported);
+        for (Method method : owner.getMethods()) {
+            if (!Modifier.isStatic(method.getModifiers()) && !known.contains(method)) throw new NoSuchMethodException(method.toString());
+        }
     }
 
     private static Class<?> type(String name) throws ClassNotFoundException {

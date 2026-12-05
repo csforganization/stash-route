@@ -1,6 +1,6 @@
 {
   "modmenu.nameTranslation.stashroute": "StashRoute",
-  "modmenu.descriptionTranslation.stashroute": "Client-side warehouse catalog and confirmed container transfers for Minecraft 26.2.",
+  "modmenu.descriptionTranslation.stashroute": "Client-side warehouse catalog and confirmed container transfers.",
   "key.category.stashroute.shortcuts": "StashRoute",
   "stashroute.scan.refused": "Use a warehouse with eligible containers, and empty both hands and the cursor.",
   "stashroute.scan.progress": "Cache scan %s/%s · %s failed",

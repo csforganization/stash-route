@@ -1,5 +1,7 @@
 package dev.stashroute.map;
 
+import dev.stashroute.compat.ClientUi;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.contract.MapService;
 import dev.stashroute.storage.Region;
 import dev.stashroute.storage.WarehouseStore;
@@ -25,7 +27,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
-/** Optional, exact-version integration; no Xaero classes are linked when the pins do not match. */
+/** Optional Xaero integration; link no add-on classes unless all three mods are installed. */
 public final class XaeroBridge implements MapService {
     static final String FEATURE_ID = "stashroute_regions";
     private static final System.Logger LOGGER = System.getLogger("StashRoute/Xaero");
@@ -69,7 +71,7 @@ public final class XaeroBridge implements MapService {
     }
 
     public boolean allowMouseClick(Screen screen, double x, double y, int button) {
-        if (api == null || attached != screen || button != 0 || selection.phase() == MapSelection.Phase.INACTIVE) return true;
+        if (api == null || attached != screen || button != InputConstants.MOUSE_BUTTON_LEFT || selection.phase() == MapSelection.Phase.INACTIVE) return true;
         var client = Minecraft.getInstance();
         try {
             View scope = view(client, screen, true);
@@ -83,7 +85,7 @@ public final class XaeroBridge implements MapService {
                     api.scale.getDouble(screen));
             if (corner == null) return true;
             var corners = selection.pick(scope, corner.x(), corner.z());
-            if (corners != null) client.gui.setScreen(RegionScreen.fromMap(screen, scope.bucket(), corners.first(),
+            if (corners != null) ClientUi.setScreen(client, RegionScreen.fromMap(screen, scope.bucket(), corners.first(),
                     corners.second(), () -> stillInView(client, screen, scope)));
             else buttons(client);
             return false;
@@ -103,7 +105,7 @@ public final class XaeroBridge implements MapService {
         }
         var client = Minecraft.getInstance();
         try {
-            if (attached != client.gui.screen()) {
+            if (attached != ClientUi.screen(client)) {
                 selection.cancel();
                 attached = null;
                 pickButton = manageButton = null;
@@ -185,7 +187,7 @@ public final class XaeroBridge implements MapService {
             if (scope == null || client.player == null) return;
             selection.cancel();
             var pos = client.player.blockPosition();
-            client.gui.setScreen(RegionScreen.fromMap(screen, scope.bucket(),
+            ClientUi.setScreen(client, RegionScreen.fromMap(screen, scope.bucket(),
                     RegionGeometry.clampCorner(pos.getX(), pos.getZ()), null, () -> stillInView(client, screen, scope)));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
             unavailable(failure);
@@ -201,7 +203,7 @@ public final class XaeroBridge implements MapService {
         var bucket = currentBucket.get();
         var dimension = currentDimension.get();
         if (!live(client, bucket, dimension) || screen == null || !api.guiMap.isInstance(screen)
-                || (checkRendered && client.gui.screen() != screen)) return null;
+                || (checkRendered && ClientUi.screen(client) != screen)) return null;
         Object session = api.worldMapSession.invoke(null, client.player);
         if (session == null || !(boolean)api.sessionUsable.invoke(session)) return null;
         Object processor = api.sessionProcessor.invoke(session);
@@ -242,9 +244,15 @@ public final class XaeroBridge implements MapService {
         Object width = proxy(resolved.floatSupplier, (p, m, args) -> 0.10f);
         Object delegate = resolved.createLines.invoke(null, FEATURE_ID, supplier, (IntSupplier)() -> 0xE95FFFCB, width, 750);
         Object wrapper = proxy(resolved.drawFeature, (p, m, args) -> {
-            if (m.getName().equals("render") && !visible(resolved, args[0])) return null;
+            boolean rendering = m.getName().equals("render");
+            if (rendering && (renderFailure != null || !visible(resolved, args[0]))) return null;
             try { return m.invoke(delegate, args); }
-            catch (InvocationTargetException failure) { throw failure.getCause(); }
+            catch (InvocationTargetException failure) {
+                Throwable cause = failure.getCause();
+                if (!rendering || !(cause instanceof RuntimeException || cause instanceof LinkageError)) throw cause;
+                renderFailure = cause;
+                return null;
+            }
         });
         api.register.invoke(candidate, wrapper);
         registry = candidate;
@@ -258,7 +266,7 @@ public final class XaeroBridge implements MapService {
                 || currentBucket.get() != current.bucket()) return false;
         try {
             if ((boolean)resolved.worldmapContext.invoke(drawContext)) {
-                return view(client, client.gui.screen(), true) != null;
+                return view(client, ClientUi.screen(client), true) != null;
             }
             Object session = resolved.minimapSession.invoke(null, client.player);
             if (session == null) return false;

@@ -1,6 +1,7 @@
 package dev.stashroute.mixin;
 
 import dev.stashroute.client.StashRouteClient;
+import dev.stashroute.compat.GameDataAccess;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
@@ -70,6 +71,6 @@ abstract class ClientPacketListenerMixin {
 
     @Inject(method = "handleLevelChunkWithLight", at = @At("TAIL"))
     private void stashroute$chunk(ClientboundLevelChunkWithLightPacket packet, CallbackInfo ci) {
-        StashRouteClient.chunkReceived(stashroute$listener(), packet.getX(), packet.getZ());
+        StashRouteClient.chunkReceived(stashroute$listener(), GameDataAccess.chunkX(packet), GameDataAccess.chunkZ(packet));
     }
 }

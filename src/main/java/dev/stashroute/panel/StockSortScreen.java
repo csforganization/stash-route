@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.ClientUi;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -50,5 +51,5 @@ final class StockSortScreen extends Screen {
 
     @Override public void tick() { if (!owner.originalSession()) onClose(); }
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { minecraft.gui.setScreen(owner.originalSession() ? owner : null); }
+    @Override public void onClose() { ClientUi.setScreen(minecraft, owner.originalSession() ? owner : null); }
 }

@@ -3,7 +3,7 @@
   "id": "stashroute",
   "version": "${version}",
   "name": "StashRoute",
-  "description": "Client-side warehouse catalog and confirmed container transfers for Minecraft 26.2.",
+  "description": "Client-side warehouse catalog and confirmed container transfers for Minecraft ${game}.",
   "license": "MIT",
   "icon": "assets/stashroute/icon.png",
   "environment": "client",
@@ -13,11 +13,11 @@
   },
   "mixins": ["stashroute.client.mixins.json", "stashroute.baritone.mixins.json"],
   "depends": {
-    "fabricloader": ">=0.19.5",
-    "minecraft": "26.2",
+    "fabricloader": ">=${loader}",
+    "minecraft": "${game}",
     "java": ">=25",
-    "fabric-api": "*",
-    "baritone": "1.19.0"
+    "fabric-api": ">=${apiFloor}",
+    "baritone": "~${baritone}"
   },
   "suggests": {
     "xaeroworldmap": "*",

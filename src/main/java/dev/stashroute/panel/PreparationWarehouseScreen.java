@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.ClientUi;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -41,7 +42,7 @@ final class PreparationWarehouseScreen extends Screen {
             if (choice.id().equals(selected)) name = Component.literal("✓ ").append(name);
             var row = button(Component.literal(PanelText.fit(font, name, body - 20)), left, top + 32 + i * 22, body,
                     () -> {
-                        if (minecraft.gui.screen() != this || !parent.originalSession()) return;
+                        if (ClientUi.screen(minecraft) != this || !parent.originalSession()) return;
                         if (apply.test(choice.id())) onClose();
                         else status = label("save_failed");
                     });
@@ -59,7 +60,7 @@ final class PreparationWarehouseScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { minecraft.gui.setScreen(parent.originalSession() ? parent : null); }
+    @Override public void onClose() { ClientUi.setScreen(minecraft, parent.originalSession() ? parent : null); }
     @Override public void tick() { if (!parent.originalSession()) onClose(); }
     @Override public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
         g.fill(0, 0, width, height, WarehouseScreen.BACKDROP);

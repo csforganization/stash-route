@@ -1,37 +1,39 @@
-<img src="docs/images/banner-readme.png" alt="StashRoute（聚合仓储）：Minecraft 26.2 / Fabric 客户端仓库管理模组">
+<img src="docs/images/banner-readme.png" alt="StashRoute（聚合仓储）：Minecraft 26.x / Fabric 客户端仓库管理模组">
 
 # StashRoute（聚合仓储）
 
-[![Minecraft 26.2](https://img.shields.io/badge/Minecraft-26.2-brightgreen)](https://www.minecraft.net/) [![Fabric](https://img.shields.io/badge/Mod%20Loader-Fabric-blue)](https://fabricmc.net/) [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![GitHub Release](https://img.shields.io/github/v/release/csforganization/stash-route)](https://github.com/csforganization/stash-route/releases/latest) [![CurseForge](https://img.shields.io/badge/CurseForge-Project-F16436?logo=curseforge&logoColor=white)](https://www.curseforge.com/minecraft/mc-mods/stashroute) [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+[![Minecraft 26.x](https://img.shields.io/badge/Minecraft-26.x-brightgreen)](https://www.minecraft.net/) [![Fabric](https://img.shields.io/badge/Mod%20Loader-Fabric-blue)](https://fabricmc.net/) [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![GitHub Release](https://img.shields.io/github/v/release/csforganization/stash-route)](https://github.com/csforganization/stash-route/releases/latest) [![CurseForge](https://img.shields.io/badge/CurseForge-Project-F16436?logo=curseforge&logoColor=white)](https://www.curseforge.com/minecraft/mc-mods/stashroute) [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
-> **版本与产物：** 当前源码版本为 `0.6.9`，对应的功能与安装包见 [0.6.9 发布记录](docs/release-0.6.9.md)。正式安装包以 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 的资产为准。CTA 大木桶联动需另行安装 Carpet/Carpet TIS Addition，具体服务端规则见下文。
+> **版本与产物：** 当前源码版本为 `0.6.10`，按精确游戏版本分别构建。已发布的 [0.6.9](docs/release-0.6.9.md) 仍只适用于 26.2；本次源码适配不会改变旧安装包。正式安装包以 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 的资产为准。CTA 大木桶联动需另行安装 Carpet/Carpet TIS Addition，具体服务端规则见下文。
 
-StashRoute（聚合仓储）是 Minecraft Java Edition **26.2 / Fabric** 的纯客户端仓库管理模组：给箱子、木桶和已放置的潜影盒分类，按区域汇总本地库存缓存，再从仓库面板排队存取，由 Baritone 把玩家带到容器旁。服务器和其他玩家都不需要安装。适用于单人世界，或明确允许客户端自动化、提供正常原版菜单交互的多人服务器。模组只使用正常的方块交互和服务器发来的真实菜单；不远程开箱、不强制加载区块，也不替服务器判断库存。
+StashRoute（聚合仓储）是 Minecraft Java Edition **26.x 正式版 / Fabric** 的纯客户端仓库管理模组：给箱子、木桶和已放置的潜影盒分类，按区域汇总本地库存缓存，再从仓库面板排队存取，由 Baritone 把玩家带到容器旁。服务器和其他玩家都不需要安装。适用于单人世界，或明确允许客户端自动化、提供正常原版菜单交互的多人服务器。模组只使用正常的方块交互和服务器发来的真实菜单；不远程开箱、不强制加载区块，也不替服务器判断库存。
 
 ## 环境要求
 
-| 项目 | 版本 |
-| --- | --- |
-| Minecraft Java Edition | **26.2**（不适用于 26.1、26.3 或其他版本） |
-| Java | **25**（游戏和构建均使用 JDK 25） |
-| Fabric Loader | **0.19.5**（构建与验证基线） |
-| Fabric API（必需） | 构建与验证基线：0.161.0+26.2 |
-| Baritone（必需） | 构建与验证基线：[baritone-api-fabric 1.19.0](https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar) |
-| 构建工具 | Gradle **9.5.1**（自带 Wrapper）/ Fabric Loom **1.17.19** |
+游戏和构建均使用 **Java 25**，每个实例只安装一个与游戏版本完全相符的 StashRoute JAR。必需 [Fabric API](https://modrinth.com/mod/fabric-api/versions) 和 [官方 Baritone 的 Fabric API 安装包](https://github.com/cabaletta/baritone/releases)，不要混用其他游戏线的依赖。
 
-Baritone 是游戏启动的必需模组；缺少时 Fabric 会阻止启动。Quick Shulker 是装盒、拆盒与备货功能的前置，不影响 StashRoute 启动和普通仓库存取。Inventory Profiles Next、投影模组和 Mod Menu 都不是备货前置；Xaero 地图和通用拼音搜索为可选兼容项。联动按模组是否安装启用；接口不兼容时可能在运行时报错或由相应功能回退。
+| Minecraft | Fabric Loader 至少 | Fabric API 至少（另须支持该游戏） | Baritone 系列 |
+| --- | --- | --- | --- |
+| 26.1 | 0.19.3 | 0.145.1 | 1.18.x |
+| 26.1.1 / 26.1.2 | 0.19.3 | 0.145.4 | 1.18.x |
+| 26.2 | 0.19.3 | 0.160.0 | 1.19.x |
+| 26.3 | 0.19.5 | 0.161.0 | 1.20.x |
+
+已纳入回归的具体新旧组合见[兼容矩阵](gradle/compatibility.json)。范围允许安装同系列补丁，但不表示未来每一个第三方版本都已经实测。快照、预发行版、26.x 以前的 Minecraft 和非 Fabric 加载器不在范围内。
+
+Baritone 是游戏启动的必需模组；缺少时 Fabric 会阻止启动。Quick Shulker 是装盒、拆盒与备货功能的前置，不影响 StashRoute 启动和普通仓库存取。Inventory Profiles Next、投影模组和 Mod Menu 都不是备货前置；Xaero 地图和通用拼音搜索为可选兼容项。请安装联动模组自己标注支持该游戏版本的 Fabric 包；下文带 26.2 的示例是历史实测组合，不是五版通用下载。接口不匹配时，地图可改用 F9，拼音搜索恢复为名称/ID 搜索，Quick Shulker 不能确认通道时不发送便携开盒请求。
 
 ## 安装
 
-1. 准备一个 **26.2 Fabric** 实例，配置 Java 25、Fabric Loader 和 Fabric API，并把上面的 Baritone JAR 放入 `mods`。[Fabric 安装器](https://fabricmc.net/use/installer/)；[Fabric API 26.2 发布](https://modrinth.com/mod/fabric-api/versions?g=26.2&l=fabric)。
-2. 从 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 下载最新的安装 JAR。升级前先停用旧版 StashRoute，并备份旧 JAR、`config/stashroute.json` 与 `config/stashroute/`。配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。`*-sources.jar` 是源码包，请使用同次发布的安装 JAR。
+1. 准备一个表中所列的 Fabric 实例，配置 Java 25，安装与该游戏匹配的 Fabric Loader、Fabric API 和 Baritone。[Fabric 安装器](https://fabricmc.net/use/installer/)
+2. 从 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 选择文件名含你**精确游戏版本**的安装 JAR，例如 `stashroute-mc26.1.2-0.6.10.jar`；发布页尚无对应资产时请按下一步构建，不要下载其他游戏版本的包。升级前先停用旧版 StashRoute，并备份旧 JAR、`config/stashroute.json` 与 `config/stashroute/`。配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。`*-sources.jar` 是源码包，请使用同次发布的安装 JAR。
 3. 从源码构建时，确认 `java -version` 为 25，在项目根目录运行：
 
    ```sh
-   ./gradlew clean build
+   ./gradlew -Pminecraft_version=26.1.2 build  # 将 26.1.2 换成你的游戏版本
    ```
 
-   Windows 使用 `gradlew.bat clean build`。首次构建需要联网下载 Wrapper 和依赖；缓存齐全后可加 `--offline`；只有本地 Baritone JAR 时，可加 `-PbaritoneJar=/绝对路径/baritone-api-fabric-1.19.0.jar`。可安装 JAR 与源码 JAR 位于 `build/libs/`；`./gradlew sourceZip` 会在 `build/distributions/` 生成完整源码包。
+   Windows 使用 `gradlew.bat -Pminecraft_version=26.1.2 build`。省略游戏版本时默认构建 26.2。首次构建需要联网下载 Wrapper 和依赖；缓存齐全后可加 `--offline`。已有对应版本的 Baritone 安装包时，可传 `-PbaritoneJar=/绝对路径/对应版本.jar`。可安装 JAR 与源码 JAR 位于 `build/libs/`；`./gradlew sourceZip` 会在 `build/distributions/` 生成完整源码包。
 
 ## 界面语言与拼音搜索
 
@@ -135,7 +137,7 @@ Baritone 是游戏启动的必需模组；缺少时 Fabric 会阻止启动。Qui
 
 安装可选的 [Mod Menu](https://modrinth.com/mod/modmenu)（构建与验证基线：20.0.4）后，在「模组 → 聚合仓储 → 配置」可调整**极速存取、每批组数、极速合成、合成余料回存**。三个开关默认开启，每批最多 36 组。未安装 Mod Menu 时也使用同样的默认值，可在退出游戏后编辑 `config/stashroute.json`（`fastTransfers`、`batchLimit`、`fastCrafting`、`returnCraftSurplus`）。
 
-极速存取覆盖普通存取、装盒、拆盒和备货，不按物品出自原版还是模组区分。已打开同一容器后，整堆去向和数量可验证时使用原版快移；零头或受保护槽位影响去向时，同批发送可验证的精确点击。安装 Inventory Profiles Next 时尝试读取锁槽规则（构建与验证基线：2.3.8）。便携盒批次可按当前菜单和槽位预检条件处理，不再按 Quick Shulker 版本号限制；遇到非标准菜单或无法预检时仍逐次确认。**这不是原子操作：** 停止只能阻止后续批次，不能撤回已经发送的操作。不要和别人同时操作同一个箱子；关闭极速存取可恢复逐次等待服务器确认。服务器不需要安装 StashRoute。
+极速存取覆盖普通存取、装盒、拆盒和备货，不按物品出自原版还是模组区分。已打开同一容器后，整堆去向和数量可验证时使用原版快移；零头或受保护槽位影响去向时，同批发送可验证的精确点击。未安装 Inventory Profiles Next 时按原版规则操作。已安装时读取锁槽规则（26.2 验证基线：2.3.8）；若该版本的锁槽接口不可读取，将保护全部 36 个背包槽位，普通存取也可能停止。此时请换用兼容的 IPN，而不要依赖自动搬运。便携盒批次可按当前菜单和槽位预检条件处理，不再按 Quick Shulker 版本号限制；遇到非标准菜单或无法预检时仍逐次确认。**这不是原子操作：** 停止只能阻止后续批次，不能撤回已经发送的操作。不要和别人同时操作同一个箱子；关闭极速存取可恢复逐次等待服务器确认。服务器不需要安装 StashRoute。
 
 极速合成只改变速度，不会代替你勾选备货里的「自动合成」。同配方先成批铺料；能安全快移时，可在多个工作格建立产物堆后一次取出多轮。快移会碰到受保护槽位时，则在光标累积同种产物，再定槽存放。背包与当前潜影盒容量允许时，成品攒起来一次装盒。服务器即使公布了 Quick Shulker 通道，也可能单独禁用开盒或工作台功能，这种设置只会在实际打开时被发现；遇到超时会停止，不会自动重发。任务收尾时，未用掉的已确认合成产物会按仓库规则单独回存，不算入清单完成量；拒收或没空间时留在背包并在报告中列出。
 
@@ -196,7 +198,7 @@ StashRoute 只负责给出目标，寻路和执行都由 Baritone 完成：
 ./gradlew sourceZip     # 完整源码包
 ```
 
-`./gradlew clean build` 会运行测试并在 `build/libs/` 下生成可安装的 `stashroute-0.6.7.jar` 和源码 JAR。构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。
+构建使用 Mojang 官方名称，不需要 Yarn 或单独映射包。每次更新均须通过[五版回归工作流](.github/workflows/compatibility.yml)：先和 [Mojang 正式版清单](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json) 对账，再逐版构建、执行 JVM 测试，检查安装包并用同一 JAR 在新旧依赖端点启动隔离客户端。若新增 26.x 正式版尚未进矩阵，工作流失败，应补上实测再发布，而非直接放宽版本号。维护者可在分支保护中将 `All 26.x releases passed` 设为必需检查。裸环境核对仓库取／存和服务端实际库存，带联动的环境检查 Mod Menu 和近期 JECharacters。另用[选装联动回归](scripts/compat-bindings/README.md)检查新旧版 Xaero 三件套、IPN/libIPN 和 Quick Shulker 的真实 JAR 接口。接口检查不等于游戏内玩法验收。
 
 [0.6.9 发布记录](docs/release-0.6.9.md)列出手持快捷操作、本地化与修复。上一个版本见 [0.6.8 发布记录](docs/release-0.6.8.md)。
 

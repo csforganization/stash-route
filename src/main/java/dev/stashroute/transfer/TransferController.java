@@ -1,5 +1,6 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.panel.TransferOrder;
@@ -527,7 +528,7 @@ public final class TransferController {
     }
 
     private boolean idleMenu() {
-        return client.gui.screen() == null && player.containerMenu == player.inventoryMenu
+        return ClientUi.screen(client) == null && player.containerMenu == player.inventoryMenu
                 && player.inventoryMenu.getCarried().isEmpty();
     }
 

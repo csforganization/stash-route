@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.ClientUi;
 import java.io.IOException;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.FileAlreadyExistsException;
@@ -100,7 +101,7 @@ final class PreparationFileScreen extends Screen {
     private int pages() { return Math.max(1, (entries.size() + rows - 1) / rows); }
     private void turn(int delta) { page = Math.clamp(page + delta, 0, pages() - 1); rebuildWidgets(); }
 
-    private boolean currentSession() { return minecraft.gui.screen() == this && parent.originalSession(); }
+    private boolean currentSession() { return ClientUi.screen(minecraft) == this && parent.originalSession(); }
 
     private void navigate(Path directory) {
         if (!currentSession() || listing != null || importing != null) return;
@@ -129,7 +130,7 @@ final class PreparationFileScreen extends Screen {
 
     @Override public void tick() {
         if (!currentSession()) {
-            if (minecraft.gui.screen() == this) minecraft.gui.setScreen(null);
+            if (ClientUi.screen(minecraft) == this) ClientUi.setScreen(minecraft, null);
             return;
         }
         if (listing != null && listing.isDone()) {
@@ -141,8 +142,8 @@ final class PreparationFileScreen extends Screen {
         } else if (importing != null && importing.isDone()) {
             PreparationScreen.ImportResult result = importing.join();
             importing = null;
-            minecraft.gui.setScreen(parent);
-            if (minecraft.gui.screen() == parent && parent.originalSession()) parent.applyImport(result);
+            ClientUi.setScreen(minecraft, parent);
+            if (ClientUi.screen(minecraft) == parent && parent.originalSession()) parent.applyImport(result);
         }
     }
 
@@ -172,7 +173,7 @@ final class PreparationFileScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { minecraft.gui.setScreen(parent.originalSession() ? parent : null); }
+    @Override public void onClose() { ClientUi.setScreen(minecraft, parent.originalSession() ? parent : null); }
     @Override public void removed() { listing = null; importing = null; }
 
     private static <T> CompletableFuture<T> launch(Supplier<T> work, T failure) {

@@ -1,0 +1,58 @@
+// Run only as the isolated stage's build.gradle. Neither root classes nor its run configuration are used.
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+repositories { mavenCentral() }
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+fabricApi.configureTests {
+    createSourceSet = true
+    modId = 'stashroute-release-smoke'
+    enableGameTests = false
+    enableClientGameTests = true
+    eula = false
+    username = 'StashRouteQA'
+    clearRunDirectory = false
+}
+sourceSets.gametest {
+    java.setSrcDirs(['src/smoke/java'])
+    resources.setSrcDirs(['src/smoke/resources'])
+}
+def mods = file('build/run/clientGameTest/mods')
+// Compile the probe against the exact binary pair but do not inject it into the runtime classpath.
+// Fabric must discover the release binaries in the game's mods directory, as an end user would.
+dependencies { gametestCompileOnly files(new File(mods, 'stashroute.jar'), new File(mods, 'baritone.jar')) }
+def java25 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+tasks.named('runClientGameTest', JavaExec) {
+    def wrapper = layout.projectDirectory.file('headless-java.sh')
+    javaLauncher = java25.map { real ->
+        [getExecutablePath: { wrapper }, getMetadata: { real.metadata }] as org.gradle.jvm.toolchain.JavaLauncher
+    }
+    systemProperty 'stashroute.smoke.mc', minecraft_version
+    systemProperty 'stashroute.smoke.loader', loader_version
+    systemProperty 'stashroute.smoke.fabricApi', fabric_api_version
+    systemProperty 'stashroute.smoke.optional', providers.gradleProperty('smokeOptional').get()
+    doFirst {
+        environment 'QA_REAL_JAVA', java25.get().executablePath.asFile.absolutePath
+        environment 'QA_GRADLE_CACHE', new File(gradle.gradleUserHomeDir, 'caches').absolutePath
+        environment 'QA_LOOPBACK', 'false'
+        environment 'QA_SUBJECT', ''
+    }
+    doLast {
+        def log = new File(workingDir, 'logs/latest.log')
+        def optional = providers.gradleProperty('smokeOptional').get()
+        def marker = "STASHROUTE_RELEASE_SMOKE_PASS mc=${minecraft_version} loader=${loader_version} optional=${optional ?: 'none'}"
+        def required = [marker, "STASHROUTE_RELEASE_SEARCH_PASS pinyin=${optional.tokenize(',').contains('jecharacters')}"]
+        if (!optional) required << 'STASHROUTE_RELEASE_ROUND_TRIP_PASS withdrawn=1 deposited=1'
+        def output = log.isFile() ? log.getText('UTF-8') : ''
+        if (output.contains('Client gametests failed') || !required.every { output.contains(it) }) {
+            throw new GradleException("Missing successful client evidence: ${required}")
+        }
+        required.each { logger.lifecycle(it.toString()) }
+    }
+}

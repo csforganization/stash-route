@@ -1,5 +1,6 @@
 package dev.stashroute.client;
 
+import dev.stashroute.compat.ClientUi;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -42,7 +43,7 @@ public final class StashRouteConfigScreen extends Screen {
         });
         toggle("return_craft_surplus", returnCraftSurplus, x, top + 87, body, selected -> returnCraftSurplus = selected);
         addRenderableWidget(Button.builder(text("keybindings"), b ->
-                minecraft.gui.setScreen(new StashRouteKeyBindingsScreen(this)))
+                ClientUi.setScreen(minecraft, new StashRouteKeyBindingsScreen(this)))
                 .bounds(x, top + 113, body, 20).build());
         int small = Math.max(1, (body - 8) / 3);
         addRenderableWidget(Button.builder(text("defaults"), b -> {
@@ -77,7 +78,7 @@ public final class StashRouteConfigScreen extends Screen {
         if (saveFailed) g.centeredText(font, text("save_failed"), width / 2, top + 162, 0xFFFFA0A0);
     }
 
-    @Override public void onClose() { minecraft.gui.setScreen(parent); }
+    @Override public void onClose() { ClientUi.setScreen(minecraft, parent); }
 
     private static Component text(String key, Object... args) { return Component.translatable("stashroute.config." + key, args); }
 

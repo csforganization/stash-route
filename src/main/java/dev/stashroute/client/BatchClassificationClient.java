@@ -1,5 +1,6 @@
 package dev.stashroute.client;
 
+import dev.stashroute.compat.ClientUi;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.ContainerResolver;
@@ -28,7 +29,6 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import org.lwjgl.glfw.GLFW;
 
 /** Owns the batch draft and input. No block interactions or menu clicks are sent. */
 final class BatchClassificationClient {
@@ -36,8 +36,8 @@ final class BatchClassificationClient {
     private final WarehouseSession session;
     private final BooleanSupplier transferActive;
     private final Consumer<Component> notify;
-    private final KeyMapping review = key("batch_review", GLFW.GLFW_KEY_H);
-    private final KeyMapping cancel = key("batch_cancel_undo", GLFW.GLFW_KEY_F10);
+    private final KeyMapping review = key("batch_review", InputConstants.KEY_H);
+    private final KeyMapping cancel = key("batch_cancel_undo", InputConstants.KEY_F10);
     private BatchClassification draft;
     private Binding draftBinding;
     private BatchSelectionArea area;
@@ -68,20 +68,20 @@ final class BatchClassificationClient {
     KeyMapping cancelKey() { return cancel; }
 
     void open(Screen parent, CreativeCategoryCatalog categories) {
-        if (client.gui.screen() != parent || transferActive.getAsBoolean() || !idleInventory()) return;
+        if (ClientUi.screen(client) != parent || transferActive.getAsBoolean() || !idleInventory()) return;
         if (canUseDraft()) {
-            client.gui.setScreen(new PreviewScreen(draft));
+            ClientUi.setScreen(client, new PreviewScreen(draft));
             return;
         }
         Binding binding = new Binding(session.bucket, session.level, session.connection, client.player);
         if (!current(binding)) return;
-        client.gui.setScreen(new ClassificationScreen(parent,
+        ClientUi.setScreen(client, new ClassificationScreen(parent,
                 () -> current(binding) && !transferActive.getAsBoolean() && idleInventory(), categories, (rule, selectArea) -> {
                     draft = new BatchClassification(binding.bucket(), rule);
                     draftBinding = binding;
                     area = selectArea ? new BatchSelectionArea() : null;
                     areaScan = null;
-                    client.gui.setScreen(null);
+                    ClientUi.setScreen(client, null);
                 }));
     }
 
@@ -159,12 +159,13 @@ final class BatchClassificationClient {
             migrateCancelBinding = false;
             if (!StashRouteConfig.legacyBatchCancelBindingMigrationComplete()) {
                 boolean saved = true;
-                if (cancel.matches(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_J))) {
+                var legacyKey = InputConstants.getKey("key.keyboard.j");
+                if (cancel.saveString().equals(legacyKey.getName())) {
                     cancel.setKey(cancel.getDefaultKey());
                     KeyMapping.resetMapping();
                     saved = ShortcutOptions.save(client, cancel);
                     if (!saved) {
-                        cancel.setKey(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_J));
+                        cancel.setKey(legacyKey);
                         KeyMapping.resetMapping();
                         notify.accept(Component.translatable("stashroute.config.key_migration_failed"));
                     }
@@ -183,7 +184,7 @@ final class BatchClassificationClient {
         // Consume even outside selection so a press in a menu cannot replay back in the world.
         boolean cancelPressed = consume(cancel);
         boolean reviewPressed = consume(review);
-        if (client.gui.screen() != null || transferActive.getAsBoolean() || !idleInventory()) return;
+        if (ClientUi.screen(client) != null || transferActive.getAsBoolean() || !idleInventory()) return;
         if (cancelPressed) {
             if (draft != null) {
                 suspendDraft();
@@ -197,7 +198,7 @@ final class BatchClassificationClient {
             }
             return;
         }
-        if (canUseDraft() && reviewPressed) client.gui.setScreen(new PreviewScreen(draft));
+        if (canUseDraft() && reviewPressed) ClientUi.setScreen(client, new PreviewScreen(draft));
     }
 
     private static boolean consume(KeyMapping key) {
@@ -207,7 +208,7 @@ final class BatchClassificationClient {
     }
 
     boolean selectWithSneakUse() {
-        if (!canUseDraft() || client.gui.screen() != null) return false;
+        if (!canUseDraft() || ClientUi.screen(client) != null) return false;
         if (selectHeld) return true;
         if (!client.options.keyShift.isDown()) return false;
         var pos = aimedBlock();
@@ -251,7 +252,7 @@ final class BatchClassificationClient {
     }
 
     private void hud(GuiGraphicsExtractor g) {
-        if (!canUseDraft() || client.gui.screen() != null || client.gui.hud.isHidden()) return;
+        if (!canUseDraft() || ClientUi.screen(client) != null || ClientUi.hudHidden(client)) return;
         var shift = client.options.keyShift.getTranslatedKeyMessage();
         var use = client.options.keyUse.getTranslatedKeyMessage();
         var reviewKey = review.getTranslatedKeyMessage();
@@ -348,7 +349,7 @@ final class BatchClassificationClient {
             undoBinding = draftBinding;
             undoBinding.bucket().requestFlush();
             suspendDraft();
-            client.gui.setScreen(null);
+            ClientUi.setScreen(client, null);
             notify.accept(text("applied", shown.changes(), cancel.getTranslatedKeyMessage()));
         }
 
@@ -356,7 +357,7 @@ final class BatchClassificationClient {
             if (batch != draft || !canUseDraft()) onClose();
         }
 
-        @Override public void onClose() { client.gui.setScreen(null); }
+        @Override public void onClose() { ClientUi.setScreen(client, null); }
         @Override public boolean isPauseScreen() { return false; }
 
         @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {

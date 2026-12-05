@@ -12,7 +12,6 @@ import net.minecraft.client.ClientRecipeBook;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
@@ -26,7 +25,6 @@ import net.minecraft.world.item.crafting.display.RecipeDisplayId;
 import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
 import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
 import net.minecraft.world.item.crafting.display.SlotDisplay;
-import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -109,7 +107,7 @@ class CraftRecipesTest {
         var entry = new net.minecraft.world.item.crafting.SelectableRecipe.SingleInputEntry<net.minecraft.world.item.crafting.StonecutterRecipe>(
                 Ingredient.of(Items.STONE), new net.minecraft.world.item.crafting.SelectableRecipe<>(result(2), Optional.empty()));
         var sync = new net.minecraft.world.item.crafting.SelectableRecipe.SingleInputSet<>(List.of(entry));
-        var recipes = CraftRecipes.captureStone(sync, new ContextMap.Builder().create(SlotDisplayContext.CONTEXT), FeatureFlags.VANILLA_SET);
+        var recipes = CraftRecipes.captureStone(sync, CraftDisplayFixture.emptyContext(), FeatureFlags.VANILLA_SET);
         assertEquals(1, recipes.size());
         var raw = dev.stashroute.panel.ItemIdentity.of(new ItemStack(Items.STONE));
         var plan = CraftPlan.plan(new ItemStack(Items.EMERALD), 4, java.util.Map.of(raw, 2L), java.util.Map.of(), recipes);
@@ -120,7 +118,7 @@ class CraftRecipesTest {
     }
 
     private static List<CraftPlan.Recipe> capture(ClientRecipeBook book) {
-        return CraftRecipes.capture(book, new ContextMap.Builder().create(SlotDisplayContext.CONTEXT),
+        return CraftRecipes.capture(book, CraftDisplayFixture.emptyContext(),
                 FeatureFlags.VANILLA_SET);
     }
 

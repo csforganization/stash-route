@@ -6,6 +6,7 @@ import java.util.Optional;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.BarrelBlock;
@@ -85,7 +86,7 @@ final class ContainerResolverTest {
     void recognizesBarrelAndColoredShulkerNotOtherVanillaMenus() {
         var states = Map.of(
                 WEST, Blocks.BARREL.defaultBlockState(),
-                EAST, Blocks.DYED_SHULKER_BOX.blue().defaultBlockState(),
+                EAST, BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("blue_shulker_box")).defaultBlockState(),
                 EAST.east(), Blocks.ENDER_CHEST.defaultBlockState(),
                 WEST.west(), Blocks.HOPPER.defaultBlockState());
         assertEquals(Optional.of(new ContainerKey(WEST, null, Identifier.withDefaultNamespace("barrel"))),

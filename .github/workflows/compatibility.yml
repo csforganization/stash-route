@@ -1,0 +1,84 @@
+name: Fabric 26.x compatibility
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  releases:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          result=$(python3 scripts/release/check-compatibility.py --ci)
+          echo "matrix=$result" >> "$GITHUB_OUTPUT"
+  verify:
+    needs: releases
+    runs-on: ubuntu-22.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.releases.outputs.matrix) }}
+    name: Minecraft ${{ matrix.game }}
+    env:
+      GAME: ${{ matrix.game }}
+      LOADER: ${{ matrix.loader }}
+      API: ${{ matrix.api }}
+      LOADER_RECENT: ${{ matrix.loaderRecent }}
+      API_RECENT: ${{ matrix.apiRecent }}
+      BARITONE: ${{ matrix.baritone }}
+      MENU: ${{ matrix.modmenu }}
+      MENU_RECENT: ${{ matrix.modmenuRecent }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install headless client tools
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap xvfb xauth libgl1-mesa-dri
+      - name: Build and verify the installation jar against the older endpoint
+        run: |
+          ./gradlew --console=plain -Pminecraft_version="$GAME" build
+          jars=(build/libs/stashroute-mc"$GAME"-*.jar)
+          for jar in "${jars[@]}"; do [[ "$jar" == *-sources.jar ]] || binary=$jar; done
+          python3 scripts/release/check-compatibility.py --inspect "$GAME" "$binary"
+          echo "SUBJECT=$binary" >> "$GITHUB_ENV"
+      - name: Verify prior and recent optional-mod interfaces against real release jars
+        run: python3 scripts/compat-bindings/check.py --game "$GAME"
+      - name: Test the same jar in a real client with and without optional integration
+        run: |
+          set -eu
+          curl -fLsS --retry 3 "https://github.com/cabaletta/baritone/releases/download/v$BARITONE/baritone-api-fabric-$BARITONE.jar" -o "$RUNNER_TEMP/baritone.jar"
+          smoke=(bash scripts/qa/release-smoke.sh --mc "$GAME" --jar "$SUBJECT" --baritone-jar "$RUNNER_TEMP/baritone.jar")
+          "${smoke[@]}" --loader "$LOADER" --fabric-api "$API"
+          for endpoint in floor recent; do
+            loader=$LOADER; api=$API; menu=$MENU
+            optional=()
+            if [[ $endpoint == recent ]]; then
+              loader=$LOADER_RECENT; api=$API_RECENT; menu=$MENU_RECENT
+              curl -fLsS --retry 3 'https://cdn.modrinth.com/data/I7k4B65h/versions/fTpybBSu/jecharacters-26.1.2-fabric-4.6.9.jar' -o "$RUNNER_TEMP/jecharacters.jar"
+              echo "b25ca068587107375c0f4494f72508d08a4b7d1ce30bf64939c96d2d08266b7b  $RUNNER_TEMP/jecharacters.jar" | sha256sum -c -
+              optional+=(--optional-mod "jecharacters=$RUNNER_TEMP/jecharacters.jar")
+            fi
+            curl -fLsS --retry 3 "https://api.modrinth.com/maven/maven/modrinth/modmenu/$menu/modmenu-$menu.jar" -o "$RUNNER_TEMP/modmenu.jar"
+            "${smoke[@]}" --loader "$loader" --fabric-api "$api" --optional-mod "modmenu=$RUNNER_TEMP/modmenu.jar" "${optional[@]}"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stashroute-mc${{ matrix.game }}
+          path: ${{ env.SUBJECT }}
+          if-no-files-found: error
+  compatibility:
+    name: All 26.x releases passed
+    needs: [releases, verify]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the full matrix (including release discovery)
+        env:
+          DISCOVERY: ${{ needs.releases.result }}
+          VERIFICATION: ${{ needs.verify.result }}
+        run: test "$DISCOVERY" = success && test "$VERIFICATION" = success

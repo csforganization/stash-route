@@ -1,6 +1,6 @@
 {
   "modmenu.nameTranslation.stashroute": "聚合仓储",
-  "modmenu.descriptionTranslation.stashroute": "Minecraft 26.2 客户端仓储管理模组，支持容器分类、库存浏览和经服务器确认的物品存取。",
+  "modmenu.descriptionTranslation.stashroute": "客户端仓储管理模组，支持容器分类、库存浏览和经服务器确认的物品存取。",
   "key.category.stashroute.shortcuts": "聚合仓储",
   "stashroute.scan.refused": "请使用有可扫描容器的仓库，并清空双手与光标。",
   "stashroute.scan.progress": "缓存扫描 %s/%s · 失败 %s",

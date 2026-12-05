@@ -1,5 +1,6 @@
 package dev.stashroute.client;
 
+import dev.stashroute.compat.ClientUi;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -7,7 +8,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /** Direct in-mod editor for every StashRoute key mapping. */
 final class StashRouteKeyBindingsScreen extends Screen {
@@ -65,7 +65,7 @@ final class StashRouteKeyBindingsScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         if (listening < 0) return super.keyPressed(event);
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (event.key() == InputConstants.KEY_ESCAPE) {
             listening = -1;
             notice = null;
             refreshRows();
@@ -78,11 +78,11 @@ final class StashRouteKeyBindingsScreen extends Screen {
             return true;
         }
         KeyMapping mapping = mappings[listening];
-        if (event.key() == GLFW.GLFW_KEY_BACKSPACE) {
+        if (event.key() == InputConstants.KEY_BACKSPACE) {
             if (!mayChangeBatchCancelBinding()) return true;
             mapping.setKey(InputConstants.UNKNOWN);
-        } else if (event.key() != GLFW.GLFW_KEY_UNKNOWN) {
-            InputConstants.Key key = InputConstants.Type.KEYSYM.getOrCreate(event.key());
+        } else if (event.key() != InputConstants.UNKNOWN.getValue()) {
+            InputConstants.Key key = InputConstants.getKey(event);
             if (conflictingMapping(mapping, event)) {
                 notice = Component.translatable("stashroute.config.shortcut_conflict", actionName(listening));
                 refreshRows();
@@ -129,6 +129,6 @@ final class StashRouteKeyBindingsScreen extends Screen {
         else if (notice != null) graphics.centeredText(font, notice, width / 2, top + 138, 0xFFFFA0A0);
     }
 
-    @Override public void onClose() { minecraft.gui.setScreen(parent); }
+    @Override public void onClose() { ClientUi.setScreen(minecraft, parent); }
     @Override public boolean isPauseScreen() { return false; }
 }

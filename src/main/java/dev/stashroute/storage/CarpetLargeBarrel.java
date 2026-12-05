@@ -2,6 +2,7 @@ package dev.stashroute.storage;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Optional;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -65,7 +66,7 @@ public final class CarpetLargeBarrel {
         try {
             var field = Class.forName("carpettisaddition.CarpetTISAdditionSettings", false, CarpetLargeBarrel.class.getClassLoader())
                     .getField(RULE);
-            return field.getType() == boolean.class ? field : null;
+            return Modifier.isStatic(field.getModifiers()) && field.getType() == boolean.class ? field : null;
         } catch (ReflectiveOperationException | LinkageError incompatible) {
             return null;
         }
@@ -76,7 +77,7 @@ public final class CarpetLargeBarrel {
         try {
             var method = Class.forName("carpet.network.CarpetClient$CarpetPayload", false, CarpetLargeBarrel.class.getClassLoader())
                     .getMethod("data");
-            return method.getReturnType() == CompoundTag.class ? method : null;
+            return !Modifier.isStatic(method.getModifiers()) && method.getReturnType() == CompoundTag.class ? method : null;
         } catch (ReflectiveOperationException | LinkageError incompatible) {
             return null;
         }

@@ -1,4 +1,22 @@
-# Isolated Minecraft 26.2 smoke tests (Linux)
+# Isolated Minecraft client gates (Linux)
+
+## Release JAR gate — all matrix targets
+
+Read the exact Minecraft, Fabric Loader, Fabric API, Baritone and Mod Menu versions from [the release matrix](../../gradle/compatibility.json). Run the **same finished game-specific binary** at the older endpoint without optional mods, at the older endpoint with Mod Menu, and at the recent endpoint with Mod Menu and JECharacters. For example:
+
+```sh
+jar=build/libs/stashroute-mc26.2-0.6.10.jar
+baritone=/path/to/baritone-api-fabric-1.19.0.jar
+probe=(bash scripts/qa/release-smoke.sh --mc 26.2 --jar "$jar" --baritone-jar "$baritone")
+"${probe[@]}" --loader 0.19.3 --fabric-api 0.160.0+26.2
+"${probe[@]}" --loader 0.19.3 --fabric-api 0.160.0+26.2 --optional-mod modmenu=/path/to/modmenu-20.0.0.jar
+"${probe[@]}" --loader 0.20.1 --fabric-api 0.161.1+26.2 --optional-mod modmenu=/path/to/modmenu-20.0.4.jar \
+  --optional-mod jecharacters=/path/to/jecharacters-26.1.2-fabric-4.6.9.jar
+```
+
+The release runner needs Python 3, Java 25 and the private-display/namespace tools below. Gradle may download missing dependencies/assets; use `--offline` with a warm cache. The **game** always runs offline, without access to your launcher profile. Fabric must discover the staged JARs from `mods/`, not production source outputs. The probe joins a real disposable singleplayer world, checks that Baritone's primary player/world match the client's, and opens the StashRoute warehouse from inventory. Without optional mods it classifies a barrel, withdraws and redeposits one iron ingot, and checks both inventories on the server. With Mod Menu it opens and closes the config via the registered factory. Every run checks literal search plus the presence or absence of real pinyin matches, as appropriate. Success requires the profile's expected markers including `STASHROUTE_RELEASE_SMOKE_PASS` in the client log, and a zero client exit. Hashes of the binaries and the marker are printed; the release runner removes its own stage (including the save) after printing failure diagnostics or passing. This smoke gate does not replace the detailed 26.2 regression suite below.
+
+## Detailed 26.2 regression suite
 
 Use an existing Java 25 toolchain and a **prewarmed Gradle/Loom cache** (Gradle wrapper, Minecraft 26.2, Fabric Loader 0.19.5, Fabric API 0.161.0+26.2, client assets). Requires `bwrap`, unprivileged user/network namespaces, and either Xvfb + `xvfb-run` + `xauth` with a working GL renderer, or gamescope + Xwayland. The runner never falls back to your desktop or the host network. It does not install packages or agree to any server EULA.
 
@@ -7,7 +25,7 @@ Use an existing Java 25 toolchain and a **prewarmed Gradle/Loom cache** (Gradle 
 bash scripts/qa/run-smoke.sh
 
 # Two actual Minecraft processes over private loopback TCP; only the guest loads StashRoute
-jar=build/libs/stashroute-0.6.1.jar
+jar=build/libs/stashroute-mc26.2-0.6.10.jar
 baritone=/path/to/baritone-api-fabric-1.19.0.jar
 bash scripts/qa/run-smoke.sh --loopback --jar "$jar" --baritone-jar "$baritone"
 

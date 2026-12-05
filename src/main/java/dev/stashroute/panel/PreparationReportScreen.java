@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.transfer.PreparationResult;
 import java.util.ArrayList;
 import java.util.List;
@@ -96,7 +97,7 @@ public final class PreparationReportScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { minecraft.gui.setScreen(parent); }
+    @Override public void onClose() { ClientUi.setScreen(minecraft, parent); }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
         g.fill(0, 0, width, height, WarehouseScreen.BACKDROP);

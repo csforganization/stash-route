@@ -1,5 +1,7 @@
 package dev.stashroute.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StoredContainer;
@@ -25,7 +27,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
 
 /** A client-only rule editor. It never writes to the open menu or the world. */
 final class ClassificationScreen extends Screen {
@@ -234,7 +235,7 @@ final class ClassificationScreen extends Screen {
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int slot = grid == null ? -1 : grid.slotAt(event.x(), event.y());
-        if (slot >= 0 && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (slot >= 0 && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             if (slot < painted.size() && canEdit()) {
                 Identifier id = painted.get(slot).id();
                 notice = null;
@@ -361,7 +362,7 @@ final class ClassificationScreen extends Screen {
     }
 
     private boolean canEdit() {
-        return minecraft.gui.screen() == this && isCurrent.getAsBoolean()
+        return ClientUi.screen(minecraft) == this && isCurrent.getAsBoolean()
                 && (!(parent instanceof AbstractContainerScreen<?> container) || container.getMenu().getCarried().isEmpty());
     }
 
@@ -400,12 +401,12 @@ final class ClassificationScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
 
     @Override public void onClose() {
-        if (minecraft.gui.screen() != this) return;
+        if (ClientUi.screen(minecraft) != this) return;
         if (confirmRemove && canEdit() && canRemove.getAsBoolean()) {
             cancelRemoval();
             return;
         }
-        minecraft.gui.setScreen(isCurrent.getAsBoolean() ? parent : null);
+        ClientUi.setScreen(minecraft, isCurrent.getAsBoolean() ? parent : null);
     }
 
     @Override public void tick() {
