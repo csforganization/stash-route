@@ -4,7 +4,8 @@
 
 ## 当前使用说明
 
-- [项目 README](../README.md)：当前 `main` 源码的功能、安装与安全边界。
+- [项目首页](../README.md)：项目介绍、安装、第一次存取和[洌泉服务器推荐](../README.md#服务器推荐)。
+- [玩家指南](player-guide.md)：仓库分区、批量分类、寻路、装盒、投影备货，以及遇到问题时的处理方法。
 - [0.6.10 的 26.x 兼容验收](aegis/work/2026-12-05-fabric-26x/90-evidence.md)：本地候选安装包、逐版本游戏测试、联动覆盖与未验证边界；不是公开发布声明。
 - [Minecraft 26.2 验收记录](acceptance-26.2.md)：按版本排列的历史实测；文末单独列出标签之后尚未发布的 `main` 改动。
 - [隔离烟测说明](../scripts/qa/README.md)：现有 QA 脚本的参数、覆盖范围、输出及清理要求。
@@ -21,6 +22,12 @@
 
 - [`superpowers/specs/`](superpowers/specs/) 保存历史设计/方案材料。它们记录当时决策，不等于当前实现；遇到分歧时以当前 README、代码和适用验收证据核对。
 - [`aegis/`](aegis/) 保存审查和开发过程记录。其 INDEX 仅索引仍存在的过程文件；旧计划和草稿若已清理，可从 Git 历史追溯，不作为当前文档入口。
+
+## 从源码构建（开发者）
+
+在仓库根目录使用 JDK 25，运行 `./gradlew -Pminecraft_version=26.1.2 build`，把 `26.1.2` 换成目标游戏版本；Windows 使用 `gradlew.bat`。省略版本时默认构建 26.2。首次构建需要联网下载依赖；缓存齐全后可加 `--offline`，本地已有对应 Baritone 包可用 `-PbaritoneJar=/绝对路径/对应版本.jar`。安装包在 `build/libs/`，`./gradlew sourceZip` 生成完整源码包。
+
+维护者入口：[正式版依赖矩阵](../gradle/compatibility.json) · [每次更新的兼容检查](../.github/workflows/compatibility.yml) · [选装模组接口检查](../scripts/compat-bindings/README.md)。发布前确认 `All 26.x releases passed` 通过。
 
 ## 更新约定
 
