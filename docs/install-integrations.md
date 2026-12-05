@@ -1,0 +1,49 @@
+# 按游戏版本安装聚合仓储的联动模组
+
+**只想让角色走到箱子旁存取物品？** 装好聚合仓储、Fabric API 和 Baritone 就够了。下面的地图、拼音搜索、潜影盒和锁格功能都是选装，不必把整张表都下载一遍。
+
+## 第一步：认准你玩的版本
+
+在启动器里选中平时玩的游戏实例，看清 **Minecraft 的完整版本号**（例如 `26.1.2`），并确认加载器是 **Fabric**、Java 是 **25**。不要把模组装到另一个整合包，也不要选 Forge 或 NeoForge 的文件。
+
+还没装聚合仓储？先看[基础安装说明](../README.md#安装)。**聚合仓储本身要精确匹配游戏版本**：玩 26.1.1，就选文件名以 `+mc26.1.1.jar` 结尾的包。下表里部分第三方模组把 26.1、26.1.1、26.1.2 做成了同一个下载，所以这三版共用一列；这不代表所有写着 26.1.2 的文件都通用。
+
+## 第二步：按功能下载
+
+竖着看**自己的游戏版本那一列**。每个链接都指向具体版本的下载页；Modrinth 点 **Download**，GitHub 展开 **Assets** 选 `.jar`。不要下载 `Source code`、`-sources.jar` 或 `-standalone-` 包。
+
+| 想用什么 | 26.1 / 26.1.1 / 26.1.2 | 26.2 | 26.3 |
+| --- | --- | --- | --- |
+| **仓库存取（必装这两个）** | [Fabric API 0.155.4](https://modrinth.com/mod/fabric-api/version/1Tj1Vv5F) + [Baritone 1.18.0](https://github.com/cabaletta/baritone/releases/tag/v1.18.0) | [Fabric API 0.161.1](https://modrinth.com/mod/fabric-api/version/cSTVVyPF) + [Baritone 1.19.0](https://github.com/cabaletta/baritone/releases/tag/v1.19.0) | [Fabric API 0.168.0](https://modrinth.com/mod/fabric-api/version/MkVuWdxf) + [Baritone 1.20.0](https://github.com/cabaletta/baritone/releases/tag/v1.20.0) |
+| 从模组菜单打开设置 | [Mod Menu 18.0.2](https://modrinth.com/mod/modmenu/version/ZJ6YTrMY) | [Mod Menu 20.0.4](https://modrinth.com/mod/modmenu/version/6Y7arWuG) | [Mod Menu 21.0.2](https://modrinth.com/mod/modmenu/version/Gu63yAGP) |
+| 在地图上圈仓库（同列三个都装） | [世界地图](https://modrinth.com/mod/xaeros-world-map/version/ZpUBkoFm) + [小地图](https://modrinth.com/mod/xaeros-minimap/version/DVSdniw4) + [XaeroPlus](https://modrinth.com/mod/xaeroplus/version/PakPJqDK) | [世界地图](https://modrinth.com/mod/xaeros-world-map/version/W8qSt5Gs) + [小地图](https://modrinth.com/mod/xaeros-minimap/version/kYWdcLLn) + [XaeroPlus](https://modrinth.com/mod/xaeroplus/version/GVT2mhmH) | [世界地图](https://modrinth.com/mod/xaeros-world-map/version/VM8lNSSM) + [小地图](https://modrinth.com/mod/xaeros-minimap/version/MfxfgXaO) + [XaeroPlus](https://modrinth.com/mod/xaeroplus/version/7BI7mCc7) |
+| 潜影盒装盒、拆盒和备货 | [Quick Shulker 3.1.0-26.1](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.1) | [Quick Shulker 3.1.0-26.2](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2) | [Quick Shulker 3.1.1-26.3](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.1-26.3) |
+| 搬运时避开锁定的背包格 | [Inventory Profiles Next](https://modrinth.com/mod/inventory-profiles-next/version/lOBWkkzv) + [libIPN](https://modrinth.com/mod/libipn/version/94nbGWNs) | [Inventory Profiles Next](https://modrinth.com/mod/inventory-profiles-next/version/oQFRysLk) + [libIPN](https://modrinth.com/mod/libipn/version/gCGiN7gp) | [Inventory Profiles Next](https://modrinth.com/mod/inventory-profiles-next/version/y8vT21Sb) + [libIPN](https://modrinth.com/mod/libipn/version/aKBFonyQ) |
+| Carpet 大木桶 | [Fabric Carpet](https://modrinth.com/mod/carpet/version/ygtmLbO3) + [TIS Addition](https://modrinth.com/mod/carpet-tis-addition/version/9r0SBdIE) | [Fabric Carpet](https://modrinth.com/mod/carpet/version/bGrLxJ8v) + [TIS Addition](https://modrinth.com/mod/carpet-tis-addition/version/eo0F9BTy) | [Fabric Carpet](https://modrinth.com/mod/carpet/version/yt9oDFOj) + [TIS Addition](https://modrinth.com/mod/carpet-tis-addition/version/eLuQcDxh) |
+
+**这几个地方最容易选错：**
+
+- **Baritone**：在 Assets 里找 `baritone-api-fabric-版本号.jar`。例如玩 26.2 选 `baritone-api-fabric-1.19.0.jar`。
+- **拼音搜索**：五个游戏版本都可用[通用拼音搜索（JECharacters）4.6.9](https://modrinth.com/mod/justenoughcharacters/version/fTpybBSu)。只装这一个就能用拼音找物品，**不需要 JEI**。
+- **锁格**：除表里的 IPN 和 libIPN 外，还需要 [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin/version/5gm6MHc3)。如果启动器已自动装好这三个，就不用再手动复制一次。
+- **Quick Shulker**：选表里 **MoRanpcy** 的版本。同名模组不一定支持聚合仓储的装盒功能。要从投影文件导入备货清单，**不要求安装 Litematica**。
+
+## 第三步：放进正确的文件夹
+
+1. 完全退出游戏。在启动器里对**刚才确认过版本的实例**选择「打开游戏目录」或「打开实例文件夹」，进入 `mods`。
+2. 将下载的 `.jar` **原样放进去，不用解压**。更新已有模组时，先把它的旧 JAR 移出 `mods`；同一个模组不要同时留两个版本。
+3. 从同一个 Fabric 实例启动。建议先只装必需模组，确认「背包 → 仓库」能打开，再按功能一次加一组。比如玩 **26.2**，只想在地图上圈仓库，就加表中 **26.2 列的三个 Xaero 包**；不用装 Quick Shulker 或 IPN。
+
+## 多人游戏：哪些需要服主配合？
+
+- **聚合仓储、Baritone、Mod Menu、JECharacters、Xaero 地图、IPN 锁格**：这些仓库功能装在你自己的客户端即可。使用自动寻路和存取前，先确认服务器允许。
+- **Quick Shulker**：单人装进自己的实例即可；多人要让服主安装与游戏版本匹配的 Quick Shulker，并允许便携开盒。只装客户端不能替服务器开启。服务器不支持时仍可用普通箱子存取。
+- **Carpet 大木桶**：单人安装 Fabric Carpet 和 TIS Addition，再开启 `largeBarrel`。多人由服主安装这两个模组并开启[大木桶规则](https://carpet.tis.world/zh-Hans/docs/rules#大木桶-largebarrel)；你自己的客户端装 Fabric Carpet 接收规则即可。普通木桶不用装它们。
+
+## 装好后怎么看？
+
+- **设置或拼音**：有 Mod Menu 时，从「模组 → 聚合仓储 → 配置」打开设置。要试拼音，切到中文，在有铁锭的仓库搜 `tieding` 或 `td`。
+- **地图或装盒**：打开当前世界的 Xaero 世界地图，找「划定仓库」；不装地图也可以按 **F9**。装了 Quick Shulker 则看仓库右侧的「模式」：没有按钮先查本机装的是不是表里的包，按钮变灰先问服主是否支持便携开盒。
+- **启动器提示缺少模组或版本不符**：先看提示点名的是哪个模组，再核对**游戏版本、Fabric 版、所需前置**三项。版本页没列出你的游戏版本时，不要靠改文件名或拿相邻大版本的 JAR 来凑。
+
+下一步：[用一个箱子试存取](../README.md#第一次存取) · [查看装盒、地图和备货的详细玩法](player-guide.md)。
