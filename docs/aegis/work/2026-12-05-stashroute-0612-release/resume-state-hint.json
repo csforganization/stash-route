@@ -2,9 +2,9 @@
   "schemaVersion": "aegis.schema.v0",
   "taskId": "stashroute-0612-release",
   "lastCheckpointRef": "docs/aegis/work/2026-12-05-stashroute-0612-release/todo-checkpoint-draft.json",
-  "resumeInstruction": "先读计划、待发布提交和该 SHA 的 GitHub run；只发布 GitHub，远端旧版 CI 不算本版通过",
+  "resumeInstruction": "核对 v0.6.12 指向冻结提交 130d0ee，发布资产与两平台清单一致",
   "knownPartialWork": [
-    "三份 0.6.12 JAR、社区材料及本地 26.2 两组真实玩法通过"
+    "构建与本地 26.2 实测、三条构建线五个精确正式版远端兼容门禁、GitHub 发布与公开下载 SHA 校验均完成"
   ],
   "mustReadBeforeContinuing": [
     "docs/aegis/work/2026-12-05-stashroute-0612-release/10-intent.md",
@@ -12,6 +12,6 @@
     "docs/aegis/work/2026-12-05-stashroute-0612-release/todo-checkpoint-draft.json"
   ],
   "unsafeToAssume": [
-    "不要动既有 docs/curseforge/metadata.json；不要上传 Modrinth/CurseForge"
+    "未在真实 CFS 服复验；Modrinth/CurseForge 不是已发布状态"
   ]
 }

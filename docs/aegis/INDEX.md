@@ -40,3 +40,6 @@ Entries are workspace records, not authoritative runtime decisions.
 | 2026-12-05 | artifact | docs/aegis/work/2026-12-05-stashroute-0612-release/todo-checkpoint-draft.json | StashRoute 0.6.12 发布 todo checkpoint draft |
 | 2026-12-05 | artifact | docs/aegis/work/2026-12-05-stashroute-0612-release/drift-check-draft.json | StashRoute 0.6.12 发布 drift check draft |
 | 2026-12-05 | artifact | docs/aegis/work/2026-12-05-stashroute-0612-release/resume-state-hint.json | 2026-12-05-stashroute-0612-release resume state hint |
+| 2026-12-05 | artifact | docs/aegis/work/2026-12-05-stashroute-0612-release/evidence-bundle-draft-release.json | 2026-12-05-stashroute-0612-release evidence release |
+| 2026-12-05 | artifact | docs/aegis/work/2026-12-05-stashroute-0612-release/gate-input-pack.json | 2026-12-05-stashroute-0612-release gate input pack |
+| 2026-12-05 | work | docs/aegis/work/2026-12-05-stashroute-0612-release/proof-bundle.md | 2026-12-05-stashroute-0612-release proof bundle |
