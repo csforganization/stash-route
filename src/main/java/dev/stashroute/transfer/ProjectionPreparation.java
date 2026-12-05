@@ -212,8 +212,9 @@ public final class ProjectionPreparation {
         if (left.isEmpty() && box < 0) { finishWithSurplus(Issue.COMPLETE, Reason.COMPLETED); return; }
         var stock = stock(at);
         if (box < 0) {
+            emptyBox = findEmptyBox(stock);
             if (!potential(left, stock)) { finishWithSurplus(stockIssue(left), Reason.NO_STOCK); return; }
-            takeBox(stock);
+            takeBox();
             return;
         }
         var contents = boxSlots(inventory.at(box));
@@ -256,14 +257,16 @@ public final class ProjectionPreparation {
         // may require a new box (especially in single-item mode).
         if (hasDirect(left, stock, held)) {
             if (!packing.isEmpty()) fill(packing);
-            else if (inBox.isEmpty()) finishWithSurplus(Issue.STOPPED, Reason.INVENTORY_FULL);
-            else returnBox();
+            else {
+                if (inBox.isEmpty()) terminal = new Terminal(Issue.STOPPED, Reason.INVENTORY_FULL);
+                returnBox();
+            }
             return;
         }
         boolean craftSpaceFailure = false;
         CraftStation missingStation = null;
         if (request.craft()) {
-            var raw = unreserved(stock, allNeeded);
+            var raw = craftStock(stock, allNeeded, null);
             var materials = usableHeld(inventory.counts(box), allNeeded);
             boolean fast = StashRouteConfig.get().fastCrafting();
             var heldTools = EnumSet.noneOf(CraftStation.class);
@@ -312,13 +315,13 @@ public final class ProjectionPreparation {
             fill(packing);
             return;
         }
-        if (inBox.isEmpty() && craftSpaceFailure) {
-            // Do not reborrow the same empty box. Return it first if closing out crafted surplus.
-            finishWithSurplus(Issue.STOPPED, Reason.INVENTORY_FULL);
-        } else if (missingStation != null && inBox.isEmpty()) {
-            terminal = new Terminal(Issue.STOPPED, missingStation.missing());
-            returnBox();
-        } else returnBox();
+        if (inBox.isEmpty()) {
+            // Returning an unchanged empty box makes no progress. Never let that return lead back to NEXT.
+            terminal = craftSpaceFailure ? new Terminal(Issue.STOPPED, Reason.INVENTORY_FULL)
+                    : missingStation != null ? new Terminal(Issue.STOPPED, missingStation.missing())
+                    : new Terminal(stockIssue(left), Reason.NO_STOCK);
+        }
+        returnBox();
     }
 
     /** Reserve capacity, not inventory: only the current executable step can take a tool. */
@@ -335,9 +338,11 @@ public final class ProjectionPreparation {
         return tools;
     }
 
-    private void takeBox(Map<ItemIdentity, Long> stock) {
-        emptyBox = stock.keySet().stream().filter(key -> ShulkerStacks.isEmptyBox(key.stack()))
-                .findFirst().orElse(null);
+    private static ItemIdentity findEmptyBox(Map<ItemIdentity, Long> stock) {
+        return stock.keySet().stream().filter(key -> ShulkerStacks.isEmptyBox(key.stack())).findFirst().orElse(null);
+    }
+
+    private void takeBox() {
         if (emptyBox == null) { finishWithSurplus(Issue.EMPTY_BOXES, Reason.NONE); return; }
         int candidate = inventory.newBoxSlot();
         if (candidate < 0 || inventory.work(candidate).isEmpty()) { finishWithSurplus(Issue.STOPPED, Reason.INVENTORY_FULL); return; }
@@ -636,7 +641,7 @@ public final class ProjectionPreparation {
         var held = inventory.counts(-1);
         if (hasDirect(left, stock, held)) return true;
         if (!request.craft()) return false;
-        var raw = unreserved(stock, left);
+        var raw = craftStock(stock, left, emptyBox);
         var materials = usableHeld(held, left);
         return left.keySet().stream().anyMatch(key -> packable(key) && CraftPlan.plan(key.stack(), 1, raw, materials, recipeSnapshot.recipes()).supplied() > 0);
     }
@@ -656,10 +661,12 @@ public final class ProjectionPreparation {
     }
     private static boolean packable(ItemIdentity key) { return key.itemType().canFitInsideContainerItems(); }
 
-    private static Map<ItemIdentity, Long> unreserved(Map<ItemIdentity, Long> stock, Map<ItemIdentity, Long> left) {
+    private static Map<ItemIdentity, Long> craftStock(Map<ItemIdentity, Long> stock, Map<ItemIdentity, Long> left,
+                                                       ItemIdentity packingBox) {
         var raw = new LinkedHashMap<>(stock);
         // Stock promised to other outstanding projection materials is not a recipe ingredient.
         left.forEach((key, count) -> raw.computeIfPresent(key, (ignored, available) -> Math.max(0, available - count)));
+        if (packingBox != null) raw.computeIfPresent(packingBox, (ignored, available) -> Math.max(0, available - 1));
         return raw;
     }
 
@@ -732,10 +739,11 @@ public final class ProjectionPreparation {
         if (!request.craft() || issue != Issue.STOCK && issue != Issue.NOT_PACKABLE) return Map.of();
         var left = left();
         left.keySet().removeIf(key -> !packable(key));
-        var held = inventory.counts(-1);
+        var held = inventory.counts(box);
         var current = scope.get();
         var currentStock = current == null ? Map.<ItemIdentity, Long>of() : stock(current);
-        var audit = CraftPlan.plan(left, unreserved(currentStock, left), usableHeld(held, left), recipeSnapshot.recipes());
+        var audit = CraftPlan.plan(left, craftStock(currentStock, left, box < 0 ? findEmptyBox(currentStock) : null),
+                usableHeld(held, left), recipeSnapshot.recipes());
         addSteps(audit, true);
         return audit.missing();
     }

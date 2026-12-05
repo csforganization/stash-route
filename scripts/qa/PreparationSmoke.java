@@ -21,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.game.ClientboundRecipeBookAddPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
@@ -29,6 +30,12 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeBookCategories;
+import net.minecraft.world.item.crafting.display.RecipeDisplayEntry;
+import net.minecraft.world.item.crafting.display.RecipeDisplayId;
+import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -91,6 +98,8 @@ final class PreparationSmoke {
         await(ctx, "compact-done");
         assertServer(server, guest, "exact 30 of 64", List.of(new ItemStack(Items.BRICKS, 34),
                 packed(Items.SHULKER_BOX, new ItemStack(Items.BRICKS, 30))), List.of(personal()));
+
+        shortageHost(ctx, server, guest);
 
         var split = splitStock();
         fixture(server, guest, false, split);
@@ -187,6 +196,67 @@ final class PreparationSmoke {
                 + " craftOffLogs=2 craftOnFences=3/6 failedReturnInGuest=4 cursor=empty");
     }
 
+    private static void shortageHost(ClientGameTestContext ctx, TestServerContext server, String guest) throws IOException {
+        var box = new ItemStack(Items.SHULKER_BOX);
+        fixture(server, guest, true, List.of(box));
+        // A server-provided recipe display intentionally names the only packing box as its ingredient.
+        // No craft is expected or executable on the host; only planning and box traffic are under test.
+        var ingredient = new SlotDisplay.ItemSlotDisplay(Items.SHULKER_BOX);
+        var recipe = new ShapelessCraftingRecipeDisplay(List.of(ingredient),
+                new SlotDisplay.ItemSlotDisplay(Items.CRYING_OBSIDIAN), new SlotDisplay.ItemSlotDisplay(Items.CRAFTING_TABLE));
+        var entry = new RecipeDisplayEntry(new RecipeDisplayId(100_000), recipe, java.util.OptionalInt.empty(),
+                RecipeBookCategories.CRAFTING_MISC, java.util.Optional.of(List.of(Ingredient.of(Items.SHULKER_BOX))));
+        server.runOnServer(s -> s.getPlayerList().getPlayerByName(guest).connection.send(
+                new ClientboundRecipeBookAddPacket(List.of(new ClientboundRecipeBookAddPacket.Entry(entry, false, false)), false)));
+        signal("box-ingredient-ready");
+        await(ctx, "box-ingredient-cached");
+        int before = opens(server, guest);
+        signal("box-ingredient-start");
+        LoopbackSmoke.until(ctx, () -> LoopbackSmoke.signalled("preparation-box-ingredient-done") || opens(server, guest) >= before + 4,
+                "missing ingredient did not stop the preparation job");
+        check(opens(server, guest) == before, "the only packing box was repeatedly borrowed for its own recipe (opened "
+                + (opens(server, guest) - before) + " times)");
+        assertServer(server, guest, "box also needed as ingredient", List.of(box), List.of(personal(), table()));
+
+        fixture(server, guest, false, List.of(box, bricks()));
+        signal("stale-material-ready");
+        await(ctx, "stale-material-cached");
+        server.waitFor(s -> {
+            var p = s.getPlayerList().getPlayerByName(guest);
+            return p.containerMenu == p.inventoryMenu;
+        }, 100);
+        server.runOnServer(s -> chest(s, VanillaSmoke.RIGHT).setItem(1, ItemStack.EMPTY));
+        int beforeStale = opens(server, guest);
+        signal("stale-material-start");
+        await(ctx, "stale-material-done");
+        assertServer(server, guest, "stale material with borrowed empty box", List.of(box), List.of(personal()));
+        check(opens(server, guest) == beforeStale + 2, "only the borrow and one return may open the chest");
+        System.out.println("STASHROUTE_QA_PREPARATION_SHORTAGE_SERVER_PASS predictedOpens=0 staleOpens=2 stockUnchanged=true");
+    }
+
+    private static void shortageGuest(ClientGameTestContext ctx) throws IOException {
+        var box = new ItemStack(Items.SHULKER_BOX);
+        await(ctx, "box-ingredient-ready");
+        refreshStock(ctx, List.of(box), true);
+        signal("box-ingredient-cached");
+        await(ctx, "box-ingredient-start");
+        var target = Map.of(Items.CRYING_OBSIDIAN, 1L);
+        var missing = run(ctx, "reserved box shortage", new Block[] {Blocks.CRYING_OBSIDIAN}, target, true, true, true);
+        assertResult(missing, "STOCK", "NO_STOCK", Map.of(), target, Map.of());
+        check(counts(missing, "missingRaw").equals(Map.of(Items.SHULKER_BOX, 1L)),
+                "the already reserved packing box cannot also fund the recipe");
+        signal("box-ingredient-done");
+
+        await(ctx, "stale-material-ready");
+        refreshStock(ctx, List.of(box, bricks()), false);
+        signal("stale-material-cached");
+        await(ctx, "stale-material-start");
+        var stale = run(ctx, "stale material", repeated(Blocks.BRICKS, 2), Map.of(Items.BRICKS, 2L), true, false, true);
+        assertResult(stale, "STOCK", "NO_STOCK", Map.of(), Map.of(Items.BRICKS, 2L), Map.of());
+        signal("stale-material-done");
+        System.out.println("STASHROUTE_QA_PREPARATION_SHORTAGE_CLIENT_PASS reservedIngredient=1 staleMaterial=2");
+    }
+
     private static List<ItemStack> stationStock(int scenario) {
         return switch (scenario) {
             case 0 -> List.of(new ItemStack(Items.SHULKER_BOX), new ItemStack(Items.STONE_BRICK_STAIRS, 2),
@@ -279,6 +349,8 @@ final class PreparationSmoke {
         assertResult(run(ctx, "exact 30", repeated(Blocks.BRICKS, 30), exact, false, false, false),
                 "COMPLETE", "COMPLETED", exact, Map.of(), Map.of());
         signal("compact-done");
+
+        shortageGuest(ctx);
 
         await(ctx, "split-ready");
         refreshStock(ctx, splitStock(), false);
