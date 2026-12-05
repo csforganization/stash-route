@@ -5,15 +5,26 @@ plugins {
 group = project.group
 version = project.version
 
-// One game ABI per artifact. Never infer compatibility from the next release's name.
+// Only explicitly listed releases share a package. Compile that package against its base game.
 def matrix = new groovy.json.JsonSlurper().parse(file('gradle/compatibility.json'))
-def target = matrix.games[minecraft_version]
-if (!target) throw new GradleException("Unknown Minecraft ${minecraft_version}; supported targets: ${matrix.games.keySet()}")
+def selected = matrix.games[minecraft_version]
+if (!selected) throw new GradleException("Unknown Minecraft ${minecraft_version}; supported targets: ${matrix.games.keySet()}")
+def line = selected.line
+def family = matrix.games.findAll { k, v -> v.line == line }.keySet().toList().sort()
+def release = matrix.games[line]
+if (release?.line != line) throw new GradleException("Missing build target for ${line}")
+def exact = providers.gradleProperty('exactRuntime').getOrElse('false').toBoolean()
+def compileGame = exact ? minecraft_version : line
+def target = matrix.games[compileGame]
 def loaderPin = providers.gradleProperty('loader_version').getOrElse(target.loader)
 def apiPin = providers.gradleProperty('fabric_api_version').getOrElse(target.api)
 base { archivesName = 'stashroute-fabric' }
 tasks.withType(Jar).configureEach {
-    archiveVersion = "${project.version}+mc${minecraft_version}"
+    archiveVersion = "${project.version}+mc${line}"
+    if (compileGame != line) {
+        // Exact-patch checks must never overwrite the canonical release with a patch-local jar.
+        doFirst { throw new GradleException("Use -Pminecraft_version=${line} to package; exactRuntime is for tests") }
+    }
 }
 
 // A version-specific implementation replaces only its matching shared source.
@@ -42,7 +53,7 @@ repositories {
 }
 
 dependencies {
-    minecraft "com.mojang:minecraft:${minecraft_version}"
+    minecraft "com.mojang:minecraft:${compileGame}"
     implementation "net.fabricmc:fabric-loader:${loaderPin}"
     implementation "net.fabricmc.fabric-api:fabric-api:${apiPin}"
     // The isolated probe adds mods to the guest only; its staged project has no production sources.
@@ -74,10 +85,15 @@ tasks.withType(AbstractArchiveTask).configureEach {
 }
 
 processResources {
-    def metadata = [version: project.version, game: minecraft_version, loader: target.loader,
-                    apiFloor: target.api.split('\\+')[0], baritone: target.baritone]
+    def metadata = [version: project.version, game: family.join(' / '), loader: release.loader,
+                    gamePredicate: groovy.json.JsonOutput.toJson(family.size() == 1 ? line : family),
+                    apiFloor: release.api.split('\\+')[0], baritone: release.baritone]
     inputs.properties metadata
-    filesMatching('fabric.mod.json') { expand metadata }
+    filesMatching('fabric.mod.json') {
+        // Keep the source valid JSON for Loom; replace the quoted slot with a JSON string OR array.
+        filter { String text -> text.replace('"${gamePredicate}"', metadata.gamePredicate) }
+        expand metadata
+    }
 }
 
 jar {

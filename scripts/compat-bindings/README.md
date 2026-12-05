@@ -6,7 +6,15 @@
 python3 scripts/compat-bindings/check.py --game "$GAME"
 ```
 
-`GAME` 支持 `26.1`、`26.1.1`、`26.1.2`、`26.2`、`26.3`。独立 Gradle init task 构建该游戏的生产 JAR，再导出其测试运行依赖；不修改根构建脚本，不使用其他版本的客户端。探针检查实际 Minecraft 版本、StashRoute 元数据以及每个外部 JAR 声明的 Minecraft 范围。
+`GAME` 支持 `26.1`、`26.1.1`、`26.1.2`、`26.2`、`26.3`。省略 `--jar` 时，先按游戏所属发行线构建安装包，再独立以 `-PexactRuntime=true` 导出指定游戏的测试运行依赖。例如 `--game 26.1.2` 会构建 `+mc26.1.jar`，在 **26.1.2** 的 Minecraft、Fabric API 和 Loader 类路径上检查，不会生成 26.1.2 专属安装包。
+
+要测试已经构建的候选包（CI 使用此模式，**不重新打包**）：
+
+```sh
+python3 scripts/compat-bindings/check.py --game 26.1.2 --jar build/libs/stashroute-fabric-0.6.10+mc26.1.jar
+```
+
+CI 每条发行线只构建一次；先保留只读 JAR 和 SHA-256，再为该线每个精确游戏版本分别运行 JUnit、绑定探针和客户端门禁。所有成员通过才上传该 JAR 一次。探针拒绝文件名或版本集合不符的包；沙箱从 `/subject.jar` 加载并核对实际桥接类的来源，同时检查 Minecraft 运行时版本和每个外部 JAR 声明的游戏范围。
 
 `fixtures.json` 固定两组实际发行物，不在 CI 中自动选 `latest`。清单键是 Modrinth 版本 ID 或 MoRanpcy/quickshulker 官方 GitHub Release tag。下载只允许这些官方分发域和 GitHub 的 HTTPS 资产重定向，验证提交的 SHA-256、Fabric mod ID 和版本；不会解压 JAR 提供的路径。更新清单时，应核对 Modrinth 版本文件 SHA-512（GitHub 取对应官方 Release），重新计算 SHA-256，按 XaeroPlus 发布文件指定的 World Map/Minimap 组合配套，不可仅因 mod ID 或游戏名相似便认定兼容。
 

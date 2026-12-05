@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.request
 from urllib.parse import urlsplit
@@ -65,13 +66,13 @@ def fetch(key, spec, temp):
     return key, (path, children)
 
 
-def probe(inputs, fetched, keys, game, expected):
+def probe(inputs, subject, fetched, keys, game, expected):
     # No inherited environment, user home, project checkout, display, network or writable host mount.
     cmd = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--proc", "/proc",
            "--dev", "/dev", "--tmpfs", "/tmp", "--chdir", "/tmp", "--setenv", "HOME", "/tmp",
            "--ro-bind", "/usr/lib", "/usr/lib", "--ro-bind", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
            "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache", "--ro-bind", inputs["java"], "/jdk",
-           "--ro-bind", inputs["jar"], "/subject.jar", "--ro-bind", str(HERE / "BindingProbe.java"), "/BindingProbe.java"]
+           "--ro-bind", str(subject), "/subject.jar", "--ro-bind", str(HERE / "BindingProbe.java"), "/BindingProbe.java"]
     cp = ["/subject.jar"]
     for i, path in enumerate(inputs["classpath"]):
         dest = f"/cp/{i}.jar"
@@ -95,14 +96,26 @@ def main():
     fixtures = json.loads((HERE / "fixtures.json").read_text())
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game", required=True, choices=fixtures["games"])
-    game = parser.parse_args().game
+    parser.add_argument("--jar", type=Path, help="test this finished family JAR; do not build another")
+    args = parser.parse_args()
+    game = args.game
     if not shutil.which("bwrap"):
         parser.error("bubblewrap is required; will not run third-party classes outside the sandbox")
     with tempfile.TemporaryDirectory(prefix="stashroute-compat-bindings-") as directory:
         temp = Path(directory)
         out = temp / "inputs.json"
-        subprocess.run(["bash", str(ROOT / "gradlew"), "--console=plain", "-I", str(HERE / "inputs.gradle"),
-                        f"-Pminecraft_version={game}", f"-PcompatBindingInputs={out}", "writeCompatBindingInputs"], cwd=ROOT, check=True)
+        gradle = ["bash", str(ROOT / "gradlew"), "--console=plain", "-I", str(HERE / "inputs.gradle"),
+                  f"-Pminecraft_version={game}"]
+        if args.jar is None:
+            location = temp / "subject.txt"
+            subprocess.run(gradle + [f"-PcompatBindingSubject={location}", "writeCompatBindingSubject"], cwd=ROOT, check=True)
+            subject = Path(location.read_text())
+        else:
+            subject = args.jar
+        subject = subject.resolve(strict=True)
+        subprocess.run([sys.executable, str(ROOT / "scripts/release/check-compatibility.py"), "--inspect", game, str(subject)], check=True)
+        print(f"{game} binding subject: {subject.name} sha256={hashlib.sha256(subject.read_bytes()).hexdigest()}", flush=True)
+        subprocess.run(gradle + ["-PexactRuntime=true", f"-PcompatBindingInputs={out}", "writeCompatBindingInputs"], cwd=ROOT, check=True)
         inputs = json.loads(out.read_text())
         profiles = dict(fixtures["profiles"][fixtures["games"][game]])
         neg = fixtures["negativeQuickShulker"].get(game)
@@ -113,7 +126,7 @@ def main():
             fetched = dict(pool.map(lambda k: fetch(k, fixtures["assets"][k], temp), keys))
         for profile, group in profiles.items():
             print(f"{game} {profile}: " + ", ".join(fixtures["assets"][k]["id"] + "=" + fixtures["assets"][k]["version"] for k in group), flush=True)
-            probe(inputs, fetched, group, game, "rejected" if neg in group else "bound")
+            probe(inputs, subject, fetched, group, game, "rejected" if neg in group else "bound")
 
 
 if __name__ == "__main__":

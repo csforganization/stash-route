@@ -7,7 +7,8 @@
 - [项目首页](../README.md)：项目介绍、安装、第一次存取和[洌泉服务器推荐](../README.md#服务器推荐)。
 - [联动模组安装指南](install-integrations.md)：选自己的游戏版本，按想要的功能下载；区分哪些只装客户端、哪些需要服主配合。
 - [玩家指南](player-guide.md)：仓库分区、批量分类、寻路、装盒、投影备货，以及遇到问题时的处理方法。
-- [0.6.10 的 26.x 兼容验收](aegis/work/2026-12-05-fabric-26x/90-evidence.md)：本地候选安装包、逐版本游戏测试、联动覆盖与未验证边界；不是公开发布声明。
+- [26.1 三版共用包验收](acceptance-26.1-family.md)：现行安装包哈希、同一 JAR 跨补丁的实机结果和依赖范围。
+- [0.6.10 的 26.x 兼容验收](aegis/work/2026-12-05-fabric-26x/90-evidence.md)：记录合并前五个独立候选包的本地测试，不是统一包的验收或公开发布声明。
 - [Minecraft 26.2 验收记录](acceptance-26.2.md)：按版本排列的历史实测；文末单独列出标签之后尚未发布的 `main` 改动。
 - [隔离烟测说明](../scripts/qa/README.md)：现有 QA 脚本的参数、覆盖范围、输出及清理要求。
 
@@ -26,7 +27,7 @@
 
 ## 从源码构建（开发者）
 
-在仓库根目录使用 JDK 25，运行 `./gradlew -Pminecraft_version=26.1.2 build`，把 `26.1.2` 换成目标游戏版本；Windows 使用 `gradlew.bat`。省略版本时默认构建 26.2。首次构建需要联网下载依赖；缓存齐全后可加 `--offline`，本地已有对应 Baritone 包可用 `-PbaritoneJar=/绝对路径/对应版本.jar`。安装包在 `build/libs/`，`./gradlew sourceZip` 生成完整源码包。
+在仓库根目录使用 JDK 25，运行 `./gradlew -Pminecraft_version=26.1.2 build`；Windows 使用 `gradlew.bat`。指定 26.1、26.1.1 或 26.1.2 时，默认都以 26.1 为构建目标，生成同一份 `+mc26.1.jar`，在三个正式版上分别验收。指定 26.2、26.3 时仍生成各自的包；省略版本时默认构建 26.2。首次构建需要联网下载依赖；缓存齐全后可加 `--offline`，本地已有对应 Baritone 包可用 `-PbaritoneJar=/绝对路径/对应版本.jar`。安装包在 `build/libs/`，`./gradlew sourceZip` 生成完整源码包。
 
 维护者入口：[正式版依赖矩阵](../gradle/compatibility.json) · [每次更新的兼容检查](../.github/workflows/compatibility.yml) · [选装模组接口检查](../scripts/compat-bindings/README.md)。发布前确认 `All 26.x releases passed` 通过。
 

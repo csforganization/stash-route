@@ -1,16 +1,28 @@
-// An explicitly applied init script, never part of the release build or shipped mod.
+// Explicit init script for the ABI probe. Packaging and exact runtime resolution
+// are separate invocations; collecting a patch runtime must not build a patch JAR.
 import groovy.json.JsonOutput
 
 gradle.projectsEvaluated {
     def p = gradle.rootProject
-    p.tasks.register('writeCompatBindingInputs') {
+    p.tasks.register('writeCompatBindingSubject') {
         dependsOn(p.tasks.named('jar'))
         doLast {
             def jar = p.tasks.named('jar').get().archiveFile.get().asFile
+            new File(p.property('compatBindingSubject') as String).text = jar.absolutePath
+        }
+    }
+    p.tasks.register('writeCompatBindingInputs') {
+        doLast {
+            if (p.findProperty('exactRuntime') != 'true') {
+                throw new GradleException('Binding probe requires the exact Minecraft runtime')
+            }
             def deps = p.configurations.testRuntimeClasspath.files
+            if (!deps.every { it.isFile() && it.name.endsWith('.jar') }) {
+                throw new GradleException('Expected dependency jars only, not loose project classes')
+            }
             def java = p.javaToolchains.launcherFor(p.java.toolchain).get().metadata.installationPath.asFile
             new File(p.property('compatBindingInputs') as String).text = JsonOutput.toJson([
-                jar: jar.absolutePath, classpath: deps.collect { it.absolutePath }, java: java.absolutePath
+                classpath: deps.collect { it.absolutePath }, java: java.absolutePath
             ])
         }
     }

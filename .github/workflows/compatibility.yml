@@ -11,25 +11,21 @@ jobs:
       - uses: actions/checkout@v4
       - id: list
         run: |
-          result=$(python3 scripts/release/check-compatibility.py --ci)
-          echo "matrix=$result" >> "$GITHUB_OUTPUT"
+          rows=$(python3 scripts/release/check-compatibility.py --ci)
+          # Group only for packaging. Retain every exact runtime row and its own dependency pins.
+          groups=$(jq -ce '{include: [.include | group_by(.line)[] | {line: .[0].line, members: .}]}' <<< "$rows")
+          echo "matrix=$groups" >> "$GITHUB_OUTPUT"
   verify:
     needs: releases
     runs-on: ubuntu-22.04
-    timeout-minutes: 55
+    timeout-minutes: 165
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.releases.outputs.matrix) }}
-    name: Minecraft ${{ matrix.game }}
+    name: Fabric package ${{ matrix.line }} (all declared game versions)
     env:
-      GAME: ${{ matrix.game }}
-      LOADER: ${{ matrix.loader }}
-      API: ${{ matrix.api }}
-      LOADER_RECENT: ${{ matrix.loaderRecent }}
-      API_RECENT: ${{ matrix.apiRecent }}
-      BARITONE: ${{ matrix.baritone }}
-      MENU: ${{ matrix.modmenu }}
-      MENU_RECENT: ${{ matrix.modmenuRecent }}
+      LINE: ${{ matrix.line }}
+      MEMBERS: ${{ toJSON(matrix.members) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -39,36 +35,59 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install headless client tools
         run: sudo apt-get update && sudo apt-get install -y bubblewrap xvfb xauth libgl1-mesa-dri
-      - name: Build and verify the installation jar against the older endpoint
+      - name: Build the canonical installation jar once
         run: |
-          ./gradlew --console=plain -Pminecraft_version="$GAME" build
+          ./gradlew --console=plain -Pminecraft_version="$LINE" jar
           shopt -s nullglob
-          jars=(build/libs/stashroute-fabric-*+mc"$GAME".jar)
-          [[ ${#jars[@]} == 1 ]] || { echo "Expected one installation jar for $GAME" >&2; exit 1; }
-          binary=${jars[0]}
+          jars=(build/libs/stashroute-fabric-*+mc"$LINE".jar)
+          [[ ${#jars[@]} == 1 ]] || { echo "Expected one installation jar for $LINE" >&2; exit 1; }
+          binary="$RUNNER_TEMP/$(basename "${jars[0]}")"
+          cp -- "${jars[0]}" "$binary"
+          chmod a-w -- "$binary"
+          python3 scripts/release/check-compatibility.py --inspect "$LINE" "$binary"
+          sha256sum -- "$binary" | tee "$RUNNER_TEMP/subject.sha256"
           echo "ASSET_NAME=$(basename "$binary" .jar)" >> "$GITHUB_ENV"
-          python3 scripts/release/check-compatibility.py --inspect "$GAME" "$binary"
           echo "SUBJECT=$binary" >> "$GITHUB_ENV"
-      - name: Verify prior and recent optional-mod interfaces against real release jars
-        run: python3 scripts/compat-bindings/check.py --game "$GAME"
-      - name: Test the same jar in a real client with and without optional integration
+      - name: Run JUnit and optional bindings on each exact game
         run: |
           set -eu
-          curl -fLsS --retry 3 "https://github.com/cabaletta/baritone/releases/download/v$BARITONE/baritone-api-fabric-$BARITONE.jar" -o "$RUNNER_TEMP/baritone.jar"
-          smoke=(bash scripts/qa/release-smoke.sh --mc "$GAME" --jar "$SUBJECT" --baritone-jar "$RUNNER_TEMP/baritone.jar")
-          "${smoke[@]}" --loader "$LOADER" --fabric-api "$API"
-          for endpoint in floor recent; do
-            loader=$LOADER; api=$API; menu=$MENU
-            optional=()
-            if [[ $endpoint == recent ]]; then
-              loader=$LOADER_RECENT; api=$API_RECENT; menu=$MENU_RECENT
-              curl -fLsS --retry 3 'https://cdn.modrinth.com/data/I7k4B65h/versions/fTpybBSu/jecharacters-26.1.2-fabric-4.6.9.jar' -o "$RUNNER_TEMP/jecharacters.jar"
-              echo "b25ca068587107375c0f4494f72508d08a4b7d1ce30bf64939c96d2d08266b7b  $RUNNER_TEMP/jecharacters.jar" | sha256sum -c -
-              optional+=(--optional-mod "jecharacters=$RUNNER_TEMP/jecharacters.jar")
+          games=$(jq -er '.[].game' <<< "$MEMBERS")
+          while IFS= read -r game; do
+            echo "::group::Minecraft $game: JUnit and optional bindings"
+            ./gradlew --console=plain -Pminecraft_version="$game" -PexactRuntime=true test --rerun
+            sha256sum --check "$RUNNER_TEMP/subject.sha256"
+            python3 scripts/compat-bindings/check.py --game "$game" --jar "$SUBJECT"
+            echo "::endgroup::"
+          done <<< "$games"
+      - name: Boot the same binary at each exact runtime's dependency endpoints
+        run: |
+          set -eu
+          curl -fLsS --retry 3 'https://cdn.modrinth.com/data/I7k4B65h/versions/fTpybBSu/jecharacters-26.1.2-fabric-4.6.9.jar' -o "$RUNNER_TEMP/jecharacters.jar"
+          echo "b25ca068587107375c0f4494f72508d08a4b7d1ce30bf64939c96d2d08266b7b  $RUNNER_TEMP/jecharacters.jar" | sha256sum -c -
+          canonical=$(jq -er --arg line "$LINE" '.[] | select(.game == $line) | [.loader,.api] | @tsv' <<< "$MEMBERS")
+          IFS=$'\t' read -r line_loader line_api <<< "$canonical"
+          rows=$(jq -er '.[] | [.game,.loader,.api,.loaderRecent,.apiRecent,.baritone,.modmenu,.modmenuRecent] | @tsv' <<< "$MEMBERS")
+          while IFS=$'\t' read -r game floor_loader floor_api recent_loader recent_api baritone floor_menu recent_menu; do
+            echo "::group::Minecraft $game: client smoke"
+            curl -fLsS --retry 3 "https://github.com/cabaletta/baritone/releases/download/v$baritone/baritone-api-fabric-$baritone.jar" -o "$RUNNER_TEMP/baritone.jar"
+            smoke=(bash scripts/qa/release-smoke.sh --mc "$game" --jar "$SUBJECT" --baritone-jar "$RUNNER_TEMP/baritone.jar")
+            sha256sum --check "$RUNNER_TEMP/subject.sha256"
+            if [[ $game != "$LINE" && ( $floor_loader != "$line_loader" || $floor_api != "$line_api" ) ]]; then
+              "${smoke[@]}" --loader "$line_loader" --fabric-api "$line_api"
             fi
-            curl -fLsS --retry 3 "https://api.modrinth.com/maven/maven/modrinth/modmenu/$menu/modmenu-$menu.jar" -o "$RUNNER_TEMP/modmenu.jar"
-            "${smoke[@]}" --loader "$loader" --fabric-api "$api" --optional-mod "modmenu=$RUNNER_TEMP/modmenu.jar" "${optional[@]}"
-          done
+            "${smoke[@]}" --loader "$floor_loader" --fabric-api "$floor_api"
+            for endpoint in floor recent; do
+              loader=$floor_loader; api=$floor_api; menu=$floor_menu; optional=()
+              if [[ $endpoint == recent ]]; then
+                loader=$recent_loader; api=$recent_api; menu=$recent_menu
+                optional+=(--optional-mod "jecharacters=$RUNNER_TEMP/jecharacters.jar")
+              fi
+              curl -fLsS --retry 3 "https://api.modrinth.com/maven/maven/modrinth/modmenu/$menu/modmenu-$menu.jar" -o "$RUNNER_TEMP/modmenu.jar"
+              "${smoke[@]}" --loader "$loader" --fabric-api "$api" --optional-mod "modmenu=$RUNNER_TEMP/modmenu.jar" "${optional[@]}"
+            done
+            echo "::endgroup::"
+          done <<< "$rows"
+          sha256sum --check "$RUNNER_TEMP/subject.sha256"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ASSET_NAME }}

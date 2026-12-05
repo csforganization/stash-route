@@ -21,14 +21,16 @@ def check_releases(manifest):
 
 
 def inspect(game, jar):
-    row = MATRIX['games'][game]
+    line = MATRIX['games'][game]['line']
+    row = MATRIX['games'][line]
+    members = sorted(k for k, v in MATRIX['games'].items() if v['line'] == line)
     with zipfile.ZipFile(jar) as archive:
         mod = json.loads(archive.read('fabric.mod.json'))
-        expected_name = f"stashroute-fabric-{mod['version']}+mc{game}.jar"
+        expected_name = f"stashroute-fabric-{mod['version']}+mc{line}.jar"
         if Path(jar).name != expected_name:
             raise SystemExit(f'{jar}: expected filename {expected_name}')
         deps = mod['depends']
-        wanted = {'minecraft': game, 'fabric-api': '>=' + row['api'].split('+')[0],
+        wanted = {'minecraft': members if len(members) > 1 else line, 'fabric-api': '>=' + row['api'].split('+')[0],
                   'baritone': '~' + row['baritone'], 'fabricloader': '>=' + row['loader'], 'java': '>=25'}
         if deps != wanted or mod['id'] != 'stashroute' or mod['environment'] != 'client':
             raise SystemExit(f'{jar}: unexpected installation metadata: {mod}')

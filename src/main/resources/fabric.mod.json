@@ -14,7 +14,7 @@
   "mixins": ["stashroute.client.mixins.json", "stashroute.baritone.mixins.json"],
   "depends": {
     "fabricloader": ">=${loader}",
-    "minecraft": "${game}",
+    "minecraft": "${gamePredicate}",
     "java": ">=25",
     "fabric-api": ">=${apiFloor}",
     "baritone": "~${baritone}"

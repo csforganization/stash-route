@@ -14,18 +14,20 @@
 
 ## 安装
 
-聚合仓储 **0.6.10** 对应 Minecraft Java 版 **26.1、26.1.1、26.1.2、26.2 和 26.3**，每个游戏版本有自己的 Fabric 安装包。
+聚合仓储 **0.6.10** 的 Fabric 安装包分三种：**26.1、26.1.1 和 26.1.2** 三个正式版共用 `+mc26.1.jar`；**26.2** 选 `+mc26.2.jar`，**26.3** 选 `+mc26.3.jar`。
 
-| 你的 Minecraft 版本 | Fabric Loader 至少 | Fabric API 至少 | Baritone 系列 |
+| 你的 Minecraft 版本 | Fabric Loader 至少 | Fabric API 推荐起点 | Baritone 系列 |
 | --- | --- | --- | --- |
 | 26.1 | 0.19.3 | 0.145.1 | 1.18.x |
 | 26.1.1 或 26.1.2 | 0.19.3 | 0.145.4 | 1.18.x |
 | 26.2 | 0.19.3 | 0.160.0 | 1.19.x |
 | 26.3 | 0.19.5 | 0.161.0 | 1.20.x |
 
+26.1 共用包要求 Fabric API **0.145.1 或更新**；上表列的是各游戏版本的推荐起点。三版想用同一个 Fabric API，可选 [0.155.4+26.1.2](https://modrinth.com/mod/fabric-api/version/1Tj1Vv5F)。
+
 1. 在启动器里选中你平时玩的实例，确认完整游戏版本，使用 **Java 25**，并安装 [Fabric Loader](https://fabricmc.net/use/installer/)。
 2. 下载与游戏版本匹配的 **Fabric API** 和负责寻路的 **Baritone**。[按版本选下载包](docs/install-integrations.md#第二步按功能下载)；Baritone 要选 `baritone-api-fabric` 开头的文件。只想管箱子的话，不用再装地图或潜影盒联动。
-3. 从 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 选聚合仓储安装包，把三个模组的 `.jar` 放进**这个实例**的 `mods` 文件夹，不用解压。玩 26.2 就找 `stashroute-fabric-0.6.10+mc26.2.jar`；玩 26.1.2 则找 `+mc26.1.2.jar` 结尾的包。不要选 `-sources.jar`。下载页没有对应版本时，不要拿其他版本代替；旧版 0.6.9 只支持 26.2。
+3. 从 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 选聚合仓储安装包，把三个模组的 `.jar` 放进**这个实例**的 `mods` 文件夹，不用解压。玩 26.1.2 就找 `stashroute-fabric-0.6.10+mc26.1.jar`，不需要单独的补丁版安装包。不要选 `-sources.jar`。下载页没有对应版本时，不要拿其他版本代替；旧版 0.6.9 只支持 26.2。
 
 ## 第一次存取
 

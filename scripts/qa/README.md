@@ -2,7 +2,7 @@
 
 ## Release JAR gate — all matrix targets
 
-Read the exact Minecraft, Fabric Loader, Fabric API, Baritone and Mod Menu versions from [the release matrix](../../gradle/compatibility.json). Run the **same finished game-specific binary** at the older endpoint without optional mods, at the older endpoint with Mod Menu, and at the recent endpoint with Mod Menu and JECharacters. For example:
+Read the exact Minecraft, Fabric Loader, Fabric API, Baritone and Mod Menu versions from [the release matrix](../../gradle/compatibility.json). The `+mc26.1.jar` built against 26.1 is one release binary for **26.1, 26.1.1 and 26.1.2**: keep its SHA-256 unchanged and run it on all three exact `--mc` targets with each target's own dependency endpoints. Do not substitute a binary recompiled against a patch release. The 26.2 and 26.3 targets still have their own JARs. For each target, run the older endpoint without optional mods, the older endpoint with Mod Menu, and the recent endpoint with Mod Menu and JECharacters. For example:
 
 ```sh
 jar=build/libs/stashroute-fabric-0.6.10+mc26.2.jar
