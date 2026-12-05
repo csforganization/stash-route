@@ -40,7 +40,7 @@ def inspect(game, jar):
                 archive.getinfo((config['package'] + '.' + mixin).replace('.', '/') + '.class')
         for classname in sum(mod['entrypoints'].values(), []):
             archive.getinfo(classname.replace('.', '/') + '.class')
-        if any(p.startswith(('dev/stashroute/qa/', 'dev/stashroute/smoke/', 'baritone/', 'com/terraformersmc/')) for p in archive.namelist()):
+        if any(p.startswith(('dev/stashroute/qa/', 'dev/stashroute/smoke/', 'baritone/', 'com/terraformersmc/', 'mezz/jei/')) for p in archive.namelist()):
             raise SystemExit(f'{jar}: bundled probe or third-party runtime')
 
 

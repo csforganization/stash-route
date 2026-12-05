@@ -3,7 +3,7 @@
 set -euo pipefail
 qa=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd -- "$qa/../.." && pwd -P)
-usage() { printf '%s\n' "Usage: bash $0 --mc VERSION --loader VERSION --fabric-api VERSION --jar JAR --baritone-jar JAR [--optional-mod ID=JAR ...] [--offline]"; }
+usage() { printf '%s\n' "Usage: bash $0 --mc VERSION --loader VERSION --fabric-api VERSION --jar JAR --baritone-jar JAR [--optional-mod ID=JAR ...] [--preparation-report [--screenshots DIR]] [--offline]"; }
 error() { printf '%s\n' "$*" >&2; exit 2; }
 binary() {
     local p
@@ -11,7 +11,7 @@ binary() {
     [[ -f $p && $p == *.jar && $p != *-sources.jar ]] || { printf 'Not a binary jar: %s\n' "$p" >&2; return 2; }
     printf '%s\n' "$p"
 }
-mc= loader= api= jar= baritone=
+mc= loader= api= jar= baritone= screenshots= report=false capture=false
 optional_ids=() optional_jars=() gradle_args=()
 while (($#)); do
     case $1 in
@@ -26,6 +26,8 @@ while (($#)); do
             case $id in stashroute|baritone|minecraft|fabric-api|fabricloader) error "Not optional: $id";; esac
             for seen in "${optional_ids[@]}"; do [[ $seen != "$id" ]] || error "Duplicate optional mod: $id"; done
             optional_ids+=("$id"); optional_jars+=("$(binary "${arg#*=}")"); shift 2;;
+        --preparation-report) report=true; shift;;
+        --screenshots) screenshots=$(realpath -e -- "${2:?expected an existing screenshot output directory}"); capture=true; shift 2;;
         --offline) gradle_args+=(--offline); shift;;
         --help|-h) usage; exit;;
         *) usage >&2; error "Unknown option: $1";;
@@ -40,6 +42,15 @@ if sys.argv[2] not in games:
     sys.exit(f"Unknown release-smoke target {sys.argv[2]!r}; choose one of {', '.join(games)}")
 PY
 [[ $loader && $api && $jar && $baritone ]] || { usage >&2; exit 2; }
+if $report; then
+    [[ " ${optional_ids[*]} " == *' quickshulker '* ]] || error '--preparation-report needs the matching --optional-mod quickshulker=...'
+fi
+if $capture; then
+    $report && [[ -d $screenshots ]] || error '--screenshots requires --preparation-report and an existing directory'
+    image=preparation-report-no-recipe.png
+    if [[ " ${optional_ids[*]} " == *' jei '* ]]; then image=preparation-report-success.png; fi
+    [[ ! -e $screenshots/$image && ! -L $screenshots/$image ]] || error "Refusing to overwrite $screenshots/$image"
+fi
 command -v bwrap >/dev/null || error 'Private game runtime requires bubblewrap and working user namespaces.'
 
 umask 077
@@ -72,11 +83,21 @@ for i in "${!optional_ids[@]}"; do cp -- "${optional_jars[i]}" "$mods/${optional
 ids=$(IFS=,; printf '%s' "${optional_ids[*]}")
 printf 'Release smoke inputs (SHA-256):\n'; sha256sum -- "$mods/"*.jar
 cd -- "$stage"
+if $capture; then
+    printf 'lang:zh_cn\nguiScale:2\n' > build/run/clientGameTest/options.txt
+fi
 if ! ./gradlew --no-daemon --console=plain "${gradle_args[@]}" "-Pminecraft_version=$mc" "-Ploader_version=$loader" \
-        "-Pfabric_api_version=$api" "-PsmokeOptional=$ids" runClientGameTest; then
+        "-Pfabric_api_version=$api" "-PsmokeOptional=$ids" "-PsmokeReport=$report" "-PsmokeScreenshot=$capture" runClientGameTest; then
     # Capture diagnostics in CI stdout before removing the fresh stage. Never copy the save or game profile.
     for log in build/run/clientGameTest/qa-compositor.log build/run/clientGameTest/logs/latest.log; do
         if [[ -f $log ]]; then printf '\nLast 100 lines of %s:\n' "$log" >&2; tail -n 100 -- "$log" >&2; fi
     done
     exit 1
+fi
+if $capture; then
+    # Export the verified bitmap only, never a save/profile or an existing destination.
+    src="build/run/clientGameTest/$image"
+    [[ -f $src && ! -L $src ]] || error "Missing screenshot $image"
+    ( set -o noclobber; cat -- "$src" > "$screenshots/$image" )
+    printf 'Screenshot: %s\n' "$screenshots/$image"
 fi

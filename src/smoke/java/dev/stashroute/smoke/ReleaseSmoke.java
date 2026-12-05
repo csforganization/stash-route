@@ -61,6 +61,10 @@ public final class ReleaseSmoke implements FabricClientGameTest {
             ctx.getInput().pressKey(opts -> opts.keyInventory);
             ctx.waitForScreen(null);
             ctx.runOnClient(client -> checkSearch(installed.contains("jecharacters")));
+            if (Boolean.getBoolean("stashroute.smoke.report")) {
+                require(installed.contains("quickshulker"), "report fixture requires real Quick Shulker");
+                PreparationReportSmoke.run(ctx, world.getServer(), installed.contains("jei"));
+            }
             if (installed.isEmpty()) WarehouseRoundTrip.run(ctx, world.getServer());
             if (installed.contains("modmenu")) {
                 ctx.setScreen(ReleaseSmoke::modMenuConfig);

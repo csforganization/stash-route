@@ -16,6 +16,7 @@
 | --- | --- | --- | --- |
 | **仓库存取（必装这两个）** | [Fabric API 0.155.4](https://modrinth.com/mod/fabric-api/version/1Tj1Vv5F) + [Baritone 1.18.0](https://github.com/cabaletta/baritone/releases/tag/v1.18.0) | [Fabric API 0.161.1](https://modrinth.com/mod/fabric-api/version/cSTVVyPF) + [Baritone 1.19.0](https://github.com/cabaletta/baritone/releases/tag/v1.19.0) | [Fabric API 0.168.0](https://modrinth.com/mod/fabric-api/version/MkVuWdxf) + [Baritone 1.20.0](https://github.com/cabaletta/baritone/releases/tag/v1.20.0) |
 | 拼音搜索（只装客户端，不需要 JEI） | [JECharacters 4.6.9](https://modrinth.com/mod/justenoughcharacters/version/fTpybBSu) | [JECharacters 4.6.9](https://modrinth.com/mod/justenoughcharacters/version/fTpybBSu) | [JECharacters 4.6.9](https://modrinth.com/mod/justenoughcharacters/version/fTpybBSu) |
+| 从 JEI 补充自动合成配方（选装） | 26.1 / 26.1.1：[JEI 29.37.0.100](https://modrinth.com/mod/jei/version/8jzi56L3)；26.1.2 可用 [JEI 29.54.0.123](https://modrinth.com/mod/jei/version/J55aCpsE) + [MezzConfig](https://modrinth.com/mod/mezzconfig/version/7DOlBizd) | [JEI 30.48.0.244](https://modrinth.com/mod/jei/version/j62WSkzi)（内置所需 MezzConfig） | [JEI 31.24.0.132](https://modrinth.com/mod/jei/version/s5IfQyC6) + [MezzConfig 0.7.1](https://modrinth.com/mod/mezzconfig/version/26GXFp06) |
 | 从模组菜单打开设置 | [Mod Menu 18.0.2](https://modrinth.com/mod/modmenu/version/ZJ6YTrMY) | [Mod Menu 20.0.4](https://modrinth.com/mod/modmenu/version/6Y7arWuG) | [Mod Menu 21.0.2](https://modrinth.com/mod/modmenu/version/Gu63yAGP) |
 | 在地图上圈仓库（同列三个都装） | [世界地图](https://modrinth.com/mod/xaeros-world-map/version/ZpUBkoFm) + [小地图](https://modrinth.com/mod/xaeros-minimap/version/DVSdniw4) + [XaeroPlus](https://modrinth.com/mod/xaeroplus/version/PakPJqDK) | [世界地图](https://modrinth.com/mod/xaeros-world-map/version/W8qSt5Gs) + [小地图](https://modrinth.com/mod/xaeros-minimap/version/kYWdcLLn) + [XaeroPlus](https://modrinth.com/mod/xaeroplus/version/GVT2mhmH) | [世界地图](https://modrinth.com/mod/xaeros-world-map/version/VM8lNSSM) + [小地图](https://modrinth.com/mod/xaeros-minimap/version/MfxfgXaO) + [XaeroPlus](https://modrinth.com/mod/xaeroplus/version/7BI7mCc7) |
 | 潜影盒装盒、拆盒和备货 | [Quick Shulker 3.1.0-26.1](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.1) | [Quick Shulker 3.1.0-26.2](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2) | [Quick Shulker 3.1.1-26.3](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.1-26.3) |
@@ -26,6 +27,7 @@
 
 - **Baritone**：在 Assets 里找 `baritone-api-fabric-版本号.jar`。例如玩 26.2 选 `baritone-api-fabric-1.19.0.jar`。
 - **拼音搜索**：表里三列指向同一个 Fabric 安装包，下载一次即可。把它放进当前实例的 `mods` 文件夹，重启后就能在仓库里用全拼或首字母搜索中文物品名。
+- **JEI 和拼音插件不是一回事。** JEI 用于查配方，勾选备货面板的「自动合成」才会使用；JECharacters 用于按拼音查物品。手动装 JEI 时，表里写有 MezzConfig 就一起装，启动器已经装过则不要放第二份。26.1 / 26.1.1 不要拿只支持 26.1.2 的 MezzConfig 来凑版本。
 - **锁格**：除表里的 IPN 和 libIPN 外，还需要 [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin/version/5gm6MHc3)。如果启动器已自动装好这三个，就不用再手动复制一次。
 - **Quick Shulker**：选表里 **MoRanpcy** 的版本。同名模组不一定支持聚合仓储的装盒功能。要从投影文件导入备货清单，**不要求安装 Litematica**。
 

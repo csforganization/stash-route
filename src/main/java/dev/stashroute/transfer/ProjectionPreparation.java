@@ -50,7 +50,7 @@ public final class ProjectionPreparation {
     private LocalPlayer player;
     private ClientPacketListener connection;
     private PreparationInventory inventory;
-    private List<CraftPlan.Recipe> recipes;
+    private ExtraCraftRecipes.Snapshot recipeSnapshot;
     private PreparationInventory.Load loading;
     private List<PortableShulker.Task> filling = List.of();
     private Crafting crafting;
@@ -97,7 +97,8 @@ public final class ProjectionPreparation {
         var inv = new PreparationInventory(p, InventoryProfilesSlots.locked());
         if (inv.work(-1).size() < 2) return Reason.INVENTORY_FULL;
         // This is the only recipe capture, and it is unreachable with automatic crafting disabled.
-        recipes = job.craft() ? CraftRecipes.capture(p, client.level) : List.of();
+        recipeSnapshot = job.craft() ? CraftRecipes.captureForJob(p, client.level, job.targets().keySet())
+                : new ExtraCraftRecipes.Snapshot(List.of(), null);
         request = job;
         initial = at;
         player = p;
@@ -170,7 +171,7 @@ public final class ProjectionPreparation {
         else if (at == null || at.bucket() != initial.bucket() || !at.identity().equals(initial.identity())) requestStop(Reason.SCOPE_CHANGED);
         else if (!client.isWindowActive()) requestStop(Reason.FOCUS_LOST);
         else if (!player.isAlive() || player.isSpectator() || player.getAbilities().instabuild) requestStop(Reason.UNSUPPORTED_MODE);
-        else if (!inventory.usable()) requestStop(Reason.SOURCE_CHANGED);
+        else if (!inventory.usable() || !recipeSnapshot.valid(player)) requestStop(Reason.SOURCE_CHANGED);
         if (warehouse.status().active() || portable.active() || craftMenu.active()) return;
         if (leg == Leg.CRAFT && craftMenu.result() != null) recordCraft(craftMenu.result());
         if (leg == Leg.SURPLUS) {
@@ -272,6 +273,7 @@ public final class ProjectionPreparation {
                 else stock.keySet().stream().filter(key -> key.itemType() == station.item())
                         .findFirst().ifPresent(key -> stockedTools.put(station, key));
             }
+            var recipes = recipeSnapshot.recipes();
             var available = recipes.stream().filter(r -> heldTools.contains(r.station()) || stockedTools.containsKey(r.station())).toList();
             var preferred = stockedTools.isEmpty() ? available : available.stream().filter(r -> heldTools.contains(r.station())).toList();
             for (var entry : left.entrySet()) {
@@ -636,7 +638,7 @@ public final class ProjectionPreparation {
         if (!request.craft()) return false;
         var raw = unreserved(stock, left);
         var materials = usableHeld(held, left);
-        return left.keySet().stream().anyMatch(key -> packable(key) && CraftPlan.plan(key.stack(), 1, raw, materials, recipes).supplied() > 0);
+        return left.keySet().stream().anyMatch(key -> packable(key) && CraftPlan.plan(key.stack(), 1, raw, materials, recipeSnapshot.recipes()).supplied() > 0);
     }
 
     private static boolean hasDirect(Map<ItemIdentity, Long> left, Map<ItemIdentity, Long> stock, Map<ItemIdentity, Long> held) {
@@ -733,7 +735,7 @@ public final class ProjectionPreparation {
         var held = inventory.counts(-1);
         var current = scope.get();
         var currentStock = current == null ? Map.<ItemIdentity, Long>of() : stock(current);
-        var audit = CraftPlan.plan(left, unreserved(currentStock, left), usableHeld(held, left), recipes);
+        var audit = CraftPlan.plan(left, unreserved(currentStock, left), usableHeld(held, left), recipeSnapshot.recipes());
         addSteps(audit, true);
         return audit.missing();
     }
@@ -757,7 +759,7 @@ public final class ProjectionPreparation {
         player = null;
         connection = null;
         inventory = null;
-        recipes = List.of();
+        recipeSnapshot = null;
         filling = List.of();
         loading = null;
         crafting = null;

@@ -1,6 +1,10 @@
 package dev.stashroute.client;
 
+import dev.stashroute.panel.ItemIdentity;
+import dev.stashroute.panel.PreparationMessages;
+import dev.stashroute.panel.ProjectionRequest;
 import dev.stashroute.panel.TransferOrder;
+import dev.stashroute.transfer.PreparationResult;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.VanillaTestBootstrap;
 import dev.stashroute.transfer.PackWorkflow.Summary;
@@ -100,6 +104,26 @@ class TaskFeedbackTest {
         assertTrue(hasKey(popups.getFirst(), "stashroute.pack.staged"));
         assertTrue(hasKey(popups.getFirst(), "stashroute.recovery_short"));
         assertTrue(hasKey(popups.getFirst(), "stashroute.reason.cancelled"));
+    }
+
+    @Test void preparationToastSharesReportSummaryAndPreservesDetailLogs() {
+        VanillaTestBootstrap.initialize();
+        var target = ItemIdentity.of(Items.DIAMOND.getDefaultInstance());
+        var raw = ItemIdentity.of(Items.STONE.getDefaultInstance());
+        var value = new PreparationResult(new ProjectionRequest("qa", java.util.Map.of(target, 5L), false, true), java.util.Map.of(),
+                java.util.Map.of(raw, 3L), List.of(new PreparationResult.Step(raw, 1, 3L, 0, PreparationResult.StepState.NO_RECIPE, List.of()),
+                new PreparationResult.Step(target, 5, 1L, 0, PreparationResult.StepState.BLOCKED_MATERIAL, List.of(0))),
+                java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Reason.NONE, false, PreparationResult.Issue.STOCK, Reason.NO_STOCK, false);
+        feedback.begin();
+        feedback.finishPreparation(value);
+        feedback.finishPreparation(value);
+        assertEquals(1, popups.size());
+        var message = popups.getFirst();
+        assertEquals(PreparationMessages.summary(value).getContents(), message.getContents());
+        assertTrue(hasKey(message, "stashroute.prepare.advice.material"));
+        assertTrue(hasKey(message, "stashroute.prepare.report_hint"));
+        assertTrue(diagnostics.stream().anyMatch(c -> hasKey(c, "stashroute.prepare.log_target")));
+        assertTrue(diagnostics.stream().anyMatch(c -> hasKey(c, "stashroute.prepare.log_raw")));
     }
 
     private static Status active(long confirmed) {

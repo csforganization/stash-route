@@ -3,6 +3,7 @@ package dev.stashroute.transfer;
 import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.ProjectionRequest;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,45 @@ public record PreparationResult(ProjectionRequest request, Map<ItemIdentity, Lon
             if (left > 0) counts.put(key, left);
         });
         return frozen(counts);
+    }
+
+    public enum StockProblem { DIRECT_SHORTAGE, TARGET_RECIPE, MATERIAL, UNRESOLVED }
+
+    /** Interpret only an ordinary stock outcome. A NO_RECIPE dependency means an ingredient
+     * cannot be synthesized, not that the requested finished item lacks a recipe. The final
+     * audit places dependency indices before their consumers and quantifies material leaves
+     * separately in missingRaw. Do not turn mixed or incomplete evidence into a single cause. */
+    public StockProblem stockProblem() {
+        var left = outstanding().keySet();
+        if (issue != Issue.STOCK || recovery || surplusUncertain || left.isEmpty()
+                || cause != TransferController.Reason.NONE && cause != TransferController.Reason.NO_STOCK) {
+            return StockProblem.UNRESOLVED;
+        }
+        if (!request.craft()) return StockProblem.DIRECT_SHORTAGE;
+        var dependencies = new HashSet<Integer>();
+        for (int i = 0; i < crafting.size(); i++) {
+            var step = crafting.get(i);
+            if (step.state() == StepState.CYCLE || step.state() == StepState.LIMIT) return StockProblem.UNRESOLVED;
+            for (int j : step.requires()) {
+                if (j < 0 || j >= i) return StockProblem.UNRESOLVED;
+                dependencies.add(j);
+            }
+        }
+        var noRecipeRoots = new HashSet<ItemIdentity>();
+        var blockedRoots = new HashSet<ItemIdentity>();
+        for (int i = 0; i < crafting.size(); i++) {
+            var step = crafting.get(i);
+            if (dependencies.contains(i) || !left.contains(step.output())) continue;
+            if (step.state() == StepState.NO_RECIPE) noRecipeRoots.add(step.output());
+            if (step.state() == StepState.BLOCKED_MATERIAL) blockedRoots.add(step.output());
+        }
+        if (missingRaw.isEmpty() && blockedRoots.isEmpty() && noRecipeRoots.containsAll(left)) {
+            return StockProblem.TARGET_RECIPE;
+        }
+        if (!missingRaw.isEmpty() && noRecipeRoots.isEmpty() && blockedRoots.containsAll(left)) {
+            return StockProblem.MATERIAL;
+        }
+        return StockProblem.UNRESOLVED;
     }
 
     private static <T> Map<T, Long> frozen(Map<T, Long> counts) {

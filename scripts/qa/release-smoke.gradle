@@ -36,6 +36,9 @@ tasks.named('runClientGameTest', JavaExec) {
     systemProperty 'stashroute.smoke.mc', minecraft_version
     systemProperty 'stashroute.smoke.loader', loader_version
     systemProperty 'stashroute.smoke.fabricApi', fabric_api_version
+    def report = providers.gradleProperty('smokeReport').getOrElse('false').toBoolean()
+    systemProperty 'stashroute.smoke.report', report
+    systemProperty 'stashroute.smoke.screenshot', providers.gradleProperty('smokeScreenshot').getOrElse('false')
     systemProperty 'stashroute.smoke.optional', providers.gradleProperty('smokeOptional').get()
     doFirst {
         environment 'QA_REAL_JAVA', java25.get().executablePath.asFile.absolutePath
@@ -48,8 +51,18 @@ tasks.named('runClientGameTest', JavaExec) {
         def optional = providers.gradleProperty('smokeOptional').get()
         def marker = "STASHROUTE_RELEASE_SMOKE_PASS mc=${minecraft_version} loader=${loader_version} optional=${optional ?: 'none'}"
         def required = [marker, "STASHROUTE_RELEASE_SEARCH_PASS pinyin=${optional.tokenize(',').contains('jecharacters')}"]
-        if (!optional) required << 'STASHROUTE_RELEASE_ROUND_TRIP_PASS withdrawn=1 deposited=1'
         def output = log.isFile() ? log.getText('UTF-8') : ''
+        if (report) {
+            boolean jei = optional.tokenize(',').contains('jei')
+            required << "STASHROUTE_PREP_REPORT_PASS jei=${jei} returned=${jei ? 5 : 0} lockedAtStart=true"
+            if (jei) required << 'STASHROUTE_PREP_LIMITED_PASS unchangedLogs=64 stored=0'
+            // Task feedback logs the same message sent to the toast. Check the real production line in this language.
+            def expected = (output =~ /STASHROUTE_PREP_TOAST_EXPECT=([^\r\n]+)/)
+            if (!expected.find() || !output.readLines().any { it.contains('(StashRoute/tasks)') && it.contains(expected.group(1)) }) {
+                throw new GradleException('Missing preparation failure diagnosis in the actual game log')
+            }
+        }
+        if (!optional) required << 'STASHROUTE_RELEASE_ROUND_TRIP_PASS withdrawn=1 deposited=1'
         if (output.contains('Client gametests failed') || !required.every { output.contains(it) }) {
             throw new GradleException("Missing successful client evidence: ${required}")
         }

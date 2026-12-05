@@ -1,7 +1,7 @@
 package dev.stashroute.client;
 
 import dev.stashroute.transfer.PackWorkflow.Summary;
-import dev.stashroute.panel.PreparationReportScreen;
+import dev.stashroute.panel.PreparationMessages;
 import dev.stashroute.transfer.PreparationResult;
 import dev.stashroute.transfer.TransferController.OrderResult;
 import dev.stashroute.transfer.TransferController.Phase;
@@ -104,7 +104,9 @@ final class TaskFeedback {
 
     void finishPreparation(PreparationResult value) {
         if (!consumeTask()) return;
-        var summary = PreparationReportScreen.summary(value).copy();
+        var summary = PreparationMessages.summary(value).copy();
+        var advice = PreparationMessages.advice(value);
+        if (advice != null) summary.append("\n").append(advice);
         if (value.cause() != Reason.NONE && value.cause() != Reason.NO_STOCK) {
             diagnostic.accept(text("prepare.detail", localized("reason", value.cause())));
         }

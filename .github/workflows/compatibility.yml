@@ -85,6 +85,7 @@ jobs:
               curl -fLsS --retry 3 "https://api.modrinth.com/maven/maven/modrinth/modmenu/$menu/modmenu-$menu.jar" -o "$RUNNER_TEMP/modmenu.jar"
               "${smoke[@]}" --loader "$loader" --fabric-api "$api" --optional-mod "modmenu=$RUNNER_TEMP/modmenu.jar" "${optional[@]}"
             done
+            python3 scripts/qa/report-gate.py --game "$game" --jar "$SUBJECT" --baritone-jar "$RUNNER_TEMP/baritone.jar"
             echo "::endgroup::"
           done <<< "$rows"
           sha256sum --check "$RUNNER_TEMP/subject.sha256"

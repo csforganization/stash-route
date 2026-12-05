@@ -42,7 +42,10 @@ repositories {
     mavenCentral()
     maven {
         url = uri('https://api.modrinth.com/maven')
-        content { includeModule('maven.modrinth', 'modmenu') }
+        content {
+            includeModule('maven.modrinth', 'modmenu')
+            includeModule('maven.modrinth', 'jei')
+        }
     }
     ivy {
         url = uri('https://github.com/cabaletta/baritone/releases/download')
@@ -65,6 +68,9 @@ dependencies {
         def modMenu = providers.gradleProperty('modMenuJar').orNull
         if (modMenu != null) compileOnly files(modMenu)
         else compileOnly("maven.modrinth:modmenu:${target.modmenu}") { transitive = false }
+        def jei = providers.gradleProperty('jeiJar').orNull
+        if (jei != null) compileOnly files(jei)
+        else compileOnly("maven.modrinth:jei:${target.jei}") { transitive = false }
     }
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'

@@ -12,6 +12,11 @@ import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
 import net.minecraft.world.item.crafting.display.RecipeDisplayEntry;
 import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
 import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
@@ -35,6 +40,11 @@ public final class CraftRecipes {
         var recipes = new ArrayList<>(captureStone(level.recipeAccess().stonecutterRecipes(), context, features));
         recipes.addAll(capture(player.getRecipeBook(), context, features));
         return List.copyOf(recipes);
+    }
+
+    static ExtraCraftRecipes.Snapshot captureForJob(LocalPlayer player, ClientLevel level, java.util.Collection<ItemIdentity> targets) {
+        var vanilla = capture(player, level);
+        return ExtraCraftRecipes.forJob(player, SlotDisplayContext.fromLevel(level), level.enabledFeatures(), vanilla, targets);
     }
 
     static List<CraftPlan.Recipe> capture(ClientRecipeBook book, ContextMap context, FeatureFlagSet features) {
@@ -73,9 +83,20 @@ public final class CraftRecipes {
 
     private static CraftPlan.Recipe captureEntry(RecipeDisplayEntry entry, ContextMap context, FeatureFlagSet features) {
         // 26.2 omits placement requirements from the recipe-book packet for special recipes.
-        var requirements = entry.craftingRequirements().orElse(List.of());
+        return captureDisplay(entry.display(), entry.craftingRequirements().orElse(List.of()), context, features);
+    }
+
+    /** JEI can also expose special/custom/preview-only recipes. Only standard fixed grids are executable. */
+    static CraftPlan.Recipe captureOrdinary(CraftingRecipe recipe, ContextMap context, FeatureFlagSet features) {
+        if (recipe == null || recipe.getClass() != ShapedRecipe.class && recipe.getClass() != ShapelessRecipe.class
+                || recipe.isSpecial() || recipe.placementInfo().isImpossibleToPlace()) return null;
+        var displays = recipe.display();
+        return displays.size() == 1 ? captureDisplay(displays.getFirst(), recipe.placementInfo().ingredients(), context, features) : null;
+    }
+
+    private static CraftPlan.Recipe captureDisplay(RecipeDisplay display, List<Ingredient> requirements,
+                                                    ContextMap context, FeatureFlagSet features) {
         if (requirements.isEmpty() || requirements.size() > 9) return null;
-        var display = entry.display();
         if (!(display.craftingStation() instanceof SlotDisplay.ItemSlotDisplay station)
                 || station.item().value() != Items.CRAFTING_TABLE
                 || !(display.result() instanceof SlotDisplay.ItemStackSlotDisplay
@@ -114,7 +135,7 @@ public final class CraftRecipes {
             var alternatives = stacks.stream().map(ItemIdentity::of).distinct().map(ItemIdentity::stack).toList();
             ingredients.add(new CraftPlan.Ingredient(3 * (i / width) + i % width, alternatives));
         }
-        List<ItemStack> results = entry.resultItems(context);
+        List<ItemStack> results = display.result().resolveForStacks(context);
         if (ingredients.size() != requirements.size() || results.size() != 1 || results.getFirst().isEmpty()) return null;
         return new CraftPlan.Recipe(results.getFirst(), ingredients);
     }

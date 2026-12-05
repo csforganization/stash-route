@@ -9,6 +9,7 @@
   "environment": "client",
   "entrypoints": {
     "client": ["dev.stashroute.client.StashRouteClient"],
+    "jei_mod_plugin": ["dev.stashroute.transfer.StashRouteJeiPlugin"],
     "modmenu": ["dev.stashroute.client.StashRouteModMenu"]
   },
   "mixins": ["stashroute.client.mixins.json", "stashroute.baritone.mixins.json"],
@@ -23,6 +24,7 @@
     "xaeroworldmap": "*",
     "xaerominimap": "*",
     "xaeroplus": "*",
+    "jei": "*",
     "jecharacters": "*",
     "inventoryprofilesnext": "*",
     "modmenu": "*"
