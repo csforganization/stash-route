@@ -42,8 +42,11 @@ jobs:
       - name: Build and verify the installation jar against the older endpoint
         run: |
           ./gradlew --console=plain -Pminecraft_version="$GAME" build
-          jars=(build/libs/stashroute-mc"$GAME"-*.jar)
-          for jar in "${jars[@]}"; do [[ "$jar" == *-sources.jar ]] || binary=$jar; done
+          shopt -s nullglob
+          jars=(build/libs/stashroute-fabric-*+mc"$GAME".jar)
+          [[ ${#jars[@]} == 1 ]] || { echo "Expected one installation jar for $GAME" >&2; exit 1; }
+          binary=${jars[0]}
+          echo "ASSET_NAME=$(basename "$binary" .jar)" >> "$GITHUB_ENV"
           python3 scripts/release/check-compatibility.py --inspect "$GAME" "$binary"
           echo "SUBJECT=$binary" >> "$GITHUB_ENV"
       - name: Verify prior and recent optional-mod interfaces against real release jars
@@ -68,7 +71,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: stashroute-mc${{ matrix.game }}
+          name: ${{ env.ASSET_NAME }}
           path: ${{ env.SUBJECT }}
           if-no-files-found: error
   compatibility:

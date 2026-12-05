@@ -26,7 +26,7 @@ Baritone 是游戏启动的必需模组；缺少时 Fabric 会阻止启动。Qui
 ## 安装
 
 1. 准备一个表中所列的 Fabric 实例，配置 Java 25，安装与该游戏匹配的 Fabric Loader、Fabric API 和 Baritone。[Fabric 安装器](https://fabricmc.net/use/installer/)
-2. 从 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 选择文件名含你**精确游戏版本**的安装 JAR，例如 `stashroute-mc26.1.2-0.6.10.jar`；发布页尚无对应资产时请按下一步构建，不要下载其他游戏版本的包。升级前先停用旧版 StashRoute，并备份旧 JAR、`config/stashroute.json` 与 `config/stashroute/`。配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。`*-sources.jar` 是源码包，请使用同次发布的安装 JAR。
+2. 从 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 选择文件名含你**精确游戏版本**的安装 JAR，例如 `stashroute-fabric-0.6.10+mc26.1.2.jar`；发布页尚无对应资产时请按下一步构建，不要下载其他游戏版本的包。升级前先停用旧版 StashRoute，并备份旧 JAR、`config/stashroute.json` 与 `config/stashroute/`。配置和缓存可由新版继续读取，但旧版不一定认识新版写入的规则。`*-sources.jar` 是源码包，请使用同次发布的安装 JAR。
 3. 从源码构建时，确认 `java -version` 为 25，在项目根目录运行：
 
    ```sh

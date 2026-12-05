@@ -24,6 +24,9 @@ def inspect(game, jar):
     row = MATRIX['games'][game]
     with zipfile.ZipFile(jar) as archive:
         mod = json.loads(archive.read('fabric.mod.json'))
+        expected_name = f"stashroute-fabric-{mod['version']}+mc{game}.jar"
+        if Path(jar).name != expected_name:
+            raise SystemExit(f'{jar}: expected filename {expected_name}')
         deps = mod['depends']
         wanted = {'minecraft': game, 'fabric-api': '>=' + row['api'].split('+')[0],
                   'baritone': '~' + row['baritone'], 'fabricloader': '>=' + row['loader'], 'java': '>=25'}

@@ -5,7 +5,7 @@
 Read the exact Minecraft, Fabric Loader, Fabric API, Baritone and Mod Menu versions from [the release matrix](../../gradle/compatibility.json). Run the **same finished game-specific binary** at the older endpoint without optional mods, at the older endpoint with Mod Menu, and at the recent endpoint with Mod Menu and JECharacters. For example:
 
 ```sh
-jar=build/libs/stashroute-mc26.2-0.6.10.jar
+jar=build/libs/stashroute-fabric-0.6.10+mc26.2.jar
 baritone=/path/to/baritone-api-fabric-1.19.0.jar
 probe=(bash scripts/qa/release-smoke.sh --mc 26.2 --jar "$jar" --baritone-jar "$baritone")
 "${probe[@]}" --loader 0.19.3 --fabric-api 0.160.0+26.2
@@ -25,7 +25,7 @@ Use an existing Java 25 toolchain and a **prewarmed Gradle/Loom cache** (Gradle 
 bash scripts/qa/run-smoke.sh
 
 # Two actual Minecraft processes over private loopback TCP; only the guest loads StashRoute
-jar=build/libs/stashroute-mc26.2-0.6.10.jar
+jar=build/libs/stashroute-fabric-0.6.10+mc26.2.jar
 baritone=/path/to/baritone-api-fabric-1.19.0.jar
 bash scripts/qa/run-smoke.sh --loopback --jar "$jar" --baritone-jar "$baritone"
 

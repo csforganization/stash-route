@@ -11,7 +11,10 @@ def target = matrix.games[minecraft_version]
 if (!target) throw new GradleException("Unknown Minecraft ${minecraft_version}; supported targets: ${matrix.games.keySet()}")
 def loaderPin = providers.gradleProperty('loader_version').getOrElse(target.loader)
 def apiPin = providers.gradleProperty('fabric_api_version').getOrElse(target.api)
-base { archivesName = "stashroute-mc${minecraft_version}" }
+base { archivesName = 'stashroute-fabric' }
+tasks.withType(Jar).configureEach {
+    archiveVersion = "${project.version}+mc${minecraft_version}"
+}
 
 // A version-specific implementation replaces only its matching shared source.
 ['main', 'test'].each { set ->
