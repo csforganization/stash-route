@@ -1,6 +1,8 @@
 # CurseForge 发布材料
 
-**v0.6.11**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.11.md) · [上传清单](publishing-checklist-0.6.11.md) · [版本元数据](metadata-0.6.11.json)。平台后台状态尚未核实。下表保留历史材料。
+**v0.6.12**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.12.md) · [上传清单](publishing-checklist-0.6.12.md) · [版本元数据](metadata-0.6.12.json)。本次仅准备 CurseForge 材料，不代上传。
+
+**历史快照**：[v0.6.11 更新日志](changelog-0.6.11.md) · [上传清单](publishing-checklist-0.6.11.md) · [版本元数据](metadata-0.6.11.json)。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -21,5 +23,5 @@
 
 - 版本号以 `gradle.properties` 的 `version` 为准，GitHub Release、CurseForge 文件名和更新日志必须一致。
 - 更新日志按版本单独放文件（`changelog-<version>.md`），不要覆盖旧版本的。
-- 只有 `stashroute-<version>.jar` 是可发布产物，`-sources.jar` 不上传。
-- 简介里的依赖说明（Baritone 1.19.0 硬依赖）不要删，缺了它会启动崩溃。
+- 只上传本版清单中的 `stashroute-fabric-<version>+mc<line>.jar`，不上传 `-sources.jar`。
+- 简介里的必需依赖说明不能删；Baritone Fabric API 的版本按游戏系列选择。

@@ -1,6 +1,8 @@
 # Modrinth 发布材料
 
-**v0.6.11**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.11.md) · [上传清单](publishing-checklist-0.6.11.md) · [版本元数据](metadata-0.6.11.json)。平台后台状态尚未核实。下表保留历史材料。
+**v0.6.12**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.12.md) · [上传清单](publishing-checklist-0.6.12.md) · [版本元数据](metadata-0.6.12.json)。本次仅准备 Modrinth 材料，不代上传。
+
+**历史快照**：[v0.6.11 更新日志](changelog-0.6.11.md) · [上传清单](publishing-checklist-0.6.11.md) · [版本元数据](metadata-0.6.11.json)。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -24,4 +26,4 @@
 
 - 版本号以 `gradle.properties` 的 `version` 为准，GitHub Release、Modrinth、CurseForge 三处必须一致。
 - 更新日志按版本单独放文件（`changelog-<version>.md`），不要覆盖旧版本。
-- 只上传 `stashroute-<version>.jar`。
+- 只上传本版清单中的 `stashroute-fabric-<version>+mc<line>.jar`，不上传 `-sources.jar`。

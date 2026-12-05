@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "taskId": "stashroute-0612-release",
+  "taskIntentRef": "docs/aegis/work/2026-12-05-stashroute-0612-release/task-intent-draft.json",
+  "baselineRefs": [
+    "AGENTS.md",
+    "gradle/compatibility.json",
+    ".github/workflows/compatibility.yml"
+  ],
+  "scopeStatus": "not-yet-verified",
+  "compatStatus": "not-yet-verified",
+  "retirementStatus": "not-yet-verified",
+  "newRiskSignals": [],
+  "decision": "needs-baseline-readback"
+}

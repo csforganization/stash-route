@@ -1,0 +1,134 @@
+{
+  "version": "0.6.12",
+  "platform": "modrinth",
+  "releaseType": "release",
+  "loader": "fabric",
+  "java": 25,
+  "environment": "client",
+  "githubRelease": "https://github.com/csforganization/stash-route/releases/tag/v0.6.12",
+  "compatibilityWorkflow": "https://github.com/csforganization/stash-route/actions/workflows/compatibility.yml",
+  "platformUploadStatus": "not_requested",
+  "assets": [
+    {
+      "file": "stashroute-fabric-0.6.12+mc26.1.jar",
+      "sha256": "8717ef4aa1dda7fd1dbb22a7534a8d790776ece35087db1bc2d0dc2872349b95",
+      "gameVersions": [
+        "26.1",
+        "26.1.1",
+        "26.1.2"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.12/stashroute-fabric-0.6.12%2Bmc26.1.jar",
+      "declaredFabricDependencies": {
+        "fabricloader": ">=0.19.3",
+        "minecraft": [
+          "26.1",
+          "26.1.1",
+          "26.1.2"
+        ],
+        "java": ">=25",
+        "fabric-api": ">=0.145.1",
+        "baritone": "~1.18.0"
+      },
+      "baritoneDownload": "https://github.com/cabaletta/baritone/releases/tag/v1.18.0"
+    },
+    {
+      "file": "stashroute-fabric-0.6.12+mc26.2.jar",
+      "sha256": "f8d6fdd380c634cfa5a3ad0b05dc69e2cb07e43fb12f222a99d87381f3eef41e",
+      "gameVersions": [
+        "26.2"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.12/stashroute-fabric-0.6.12%2Bmc26.2.jar",
+      "declaredFabricDependencies": {
+        "fabricloader": ">=0.19.3",
+        "minecraft": "26.2",
+        "java": ">=25",
+        "fabric-api": ">=0.160.0",
+        "baritone": "~1.19.0"
+      },
+      "baritoneDownload": "https://github.com/cabaletta/baritone/releases/tag/v1.19.0"
+    },
+    {
+      "file": "stashroute-fabric-0.6.12+mc26.3.jar",
+      "sha256": "1e10b30616db7bfe7d6e57167163e366f3d6bcc4122a97c6bcc1a0b7d415b522",
+      "gameVersions": [
+        "26.3"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.12/stashroute-fabric-0.6.12%2Bmc26.3.jar",
+      "declaredFabricDependencies": {
+        "fabricloader": ">=0.19.5",
+        "minecraft": "26.3",
+        "java": ">=25",
+        "fabric-api": ">=0.161.0",
+        "baritone": "~1.20.0"
+      },
+      "baritoneDownload": "https://github.com/cabaletta/baritone/releases/tag/v1.20.0"
+    }
+  ],
+  "requiredDependencies": [
+    "Fabric Loader",
+    "Fabric API",
+    "Baritone Fabric API"
+  ],
+  "optionalDependencies": [
+    "Quick Shulker (required only for portable shulker workflows)",
+    "Fabric Carpet (large-barrel rule sync)",
+    "JEI",
+    "Mod Menu",
+    "Just Enough Characters"
+  ],
+  "testedDependencyPins": {
+    "loaderRecent": "0.20.1",
+    "games": {
+      "26.1": {
+        "line": "26.1",
+        "jei": "8jzi56L3",
+        "loader": "0.19.3",
+        "api": "0.145.1+26.1",
+        "apiRecent": "0.155.4+26.1.2",
+        "baritone": "1.18.0",
+        "modmenu": "18.0.0",
+        "modmenuRecent": "18.0.2"
+      },
+      "26.1.1": {
+        "line": "26.1",
+        "jei": "8jzi56L3",
+        "loader": "0.19.3",
+        "api": "0.145.4+26.1.1",
+        "apiRecent": "0.155.4+26.1.2",
+        "baritone": "1.18.0",
+        "modmenu": "18.0.0",
+        "modmenuRecent": "18.0.2"
+      },
+      "26.1.2": {
+        "line": "26.1",
+        "jei": "8jzi56L3",
+        "loader": "0.19.3",
+        "api": "0.145.4+26.1.2",
+        "apiRecent": "0.155.4+26.1.2",
+        "baritone": "1.18.0",
+        "modmenu": "18.0.0",
+        "modmenuRecent": "18.0.2"
+      },
+      "26.2": {
+        "line": "26.2",
+        "jei": "j62WSkzi",
+        "loader": "0.19.3",
+        "api": "0.160.0+26.2",
+        "apiRecent": "0.161.1+26.2",
+        "baritone": "1.19.0",
+        "modmenu": "20.0.0",
+        "modmenuRecent": "20.0.4"
+      },
+      "26.3": {
+        "line": "26.3",
+        "jei": "s5IfQyC6",
+        "loader": "0.19.5",
+        "api": "0.161.0+26.3",
+        "apiRecent": "0.168.0+26.3",
+        "baritone": "1.20.0",
+        "modmenu": "21.0.0",
+        "modmenuRecent": "21.0.2"
+      }
+    }
+  }
+}
