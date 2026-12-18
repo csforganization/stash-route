@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "artifactKey": "fabric-264",
+  "type": "本地构建和客户端回归",
+  "source": "Gradle、release-smoke、report-gate、compat-bindings",
+  "summary": "7 个正式版各 279 项 JUnit；24 个基础和选装场景、13 个报告或不可用状态场景通过；26.4 和 26.4.1 共享 JAR 并实测远距离寻路及 F8。",
+  "verifier": "逐版核对 SHA-256、探针结果、客户端退出码和游戏断言",
+  "sliceId": "fabric-264",
+  "evidenceStatus": "evidence-finalized",
+  "updatedAt": "2026-12-18"
+}

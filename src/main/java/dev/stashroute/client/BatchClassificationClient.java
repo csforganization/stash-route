@@ -1,6 +1,7 @@
 package dev.stashroute.client;
 
 import dev.stashroute.compat.ClientUi;
+import dev.stashroute.compat.GuiCompat;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.ContainerResolver;
@@ -11,8 +12,6 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -56,8 +55,7 @@ final class BatchClassificationClient {
         this.session = session;
         this.transferActive = transferActive;
         this.notify = notify;
-        HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
-                Identifier.fromNamespaceAndPath("stashroute", "batch_selection"), (graphics, delta) -> hud(graphics));
+        GuiCompat.hud(Identifier.fromNamespaceAndPath("stashroute", "batch_selection"), this::hud);
     }
 
     private static KeyMapping key(String name, int key) {
@@ -304,7 +302,7 @@ final class BatchClassificationClient {
         return Component.translatable("stashroute.batch." + key, args);
     }
 
-    private final class PreviewScreen extends Screen {
+    private final class PreviewScreen extends GuiCompat.BaseScreen {
         private final BatchClassification batch;
         private BatchClassification.Preview shown, painted;
         private Button applyButton;

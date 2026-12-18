@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
 import dev.stashroute.storage.Region;
 import java.util.Comparator;
@@ -8,13 +9,12 @@ import java.util.function.Predicate;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import static dev.stashroute.panel.PanelText.text;
 
 /** A paged, keyboard-operable choice when multiple configured regions contain the player. */
-final class RegionPickerScreen extends Screen {
+final class RegionPickerScreen extends GuiCompat.BaseScreen {
     private final WarehouseScreen owner;
     private final List<Region> choices;
     private final Region selected;

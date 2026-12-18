@@ -37,7 +37,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bubblewrap xvfb xauth libgl1-mesa-dri
       - name: Build the canonical installation jar once
         run: |
-          ./gradlew --console=plain -Pminecraft_version="$LINE" jar
+          ./gradlew --console=plain -Pminecraft_version="$LINE" jar stageBaritone
           shopt -s nullglob
           jars=(build/libs/stashroute-fabric-*+mc"$LINE".jar)
           [[ ${#jars[@]} == 1 ]] || { echo "Expected one installation jar for $LINE" >&2; exit 1; }
@@ -66,11 +66,10 @@ jobs:
           echo "b25ca068587107375c0f4494f72508d08a4b7d1ce30bf64939c96d2d08266b7b  $RUNNER_TEMP/jecharacters.jar" | sha256sum -c -
           canonical=$(jq -er --arg line "$LINE" '.[] | select(.game == $line) | [.loader,.api] | @tsv' <<< "$MEMBERS")
           IFS=$'\t' read -r line_loader line_api <<< "$canonical"
-          rows=$(jq -er '.[] | [.game,.loader,.api,.loaderRecent,.apiRecent,.baritone,.modmenu,.modmenuRecent] | @tsv' <<< "$MEMBERS")
-          while IFS=$'\t' read -r game floor_loader floor_api recent_loader recent_api baritone floor_menu recent_menu; do
+          rows=$(jq -er '.[] | [.game,.loader,.api,.loaderRecent,.apiRecent,.modmenu,.modmenuRecent] | @tsv' <<< "$MEMBERS")
+          while IFS=$'\t' read -r game floor_loader floor_api recent_loader recent_api floor_menu recent_menu; do
             echo "::group::Minecraft $game: client smoke"
-            curl -fLsS --retry 3 "https://github.com/cabaletta/baritone/releases/download/v$baritone/baritone-api-fabric-$baritone.jar" -o "$RUNNER_TEMP/baritone.jar"
-            smoke=(bash scripts/qa/release-smoke.sh --mc "$game" --jar "$SUBJECT" --baritone-jar "$RUNNER_TEMP/baritone.jar")
+            smoke=(bash scripts/qa/release-smoke.sh --mc "$game" --jar "$SUBJECT" --baritone-jar build/qa/baritone.jar)
             sha256sum --check "$RUNNER_TEMP/subject.sha256"
             if [[ $game != "$LINE" && ( $floor_loader != "$line_loader" || $floor_api != "$line_api" ) ]]; then
               "${smoke[@]}" --loader "$line_loader" --fabric-api "$line_api"
@@ -85,7 +84,7 @@ jobs:
               curl -fLsS --retry 3 "https://api.modrinth.com/maven/maven/modrinth/modmenu/$menu/modmenu-$menu.jar" -o "$RUNNER_TEMP/modmenu.jar"
               "${smoke[@]}" --loader "$loader" --fabric-api "$api" --optional-mod "modmenu=$RUNNER_TEMP/modmenu.jar" "${optional[@]}"
             done
-            python3 scripts/qa/report-gate.py --game "$game" --jar "$SUBJECT" --baritone-jar "$RUNNER_TEMP/baritone.jar"
+            python3 scripts/qa/report-gate.py --check-available --game "$game" --jar "$SUBJECT" --baritone-jar build/qa/baritone.jar
             echo "::endgroup::"
           done <<< "$rows"
           sha256sum --check "$RUNNER_TEMP/subject.sha256"

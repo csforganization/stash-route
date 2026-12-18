@@ -23,7 +23,6 @@ import net.minecraft.world.entity.EntityEquipment;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -242,10 +241,10 @@ class TransferInventoryTest {
     void actualSlotConstraintWinsOverItemStackLimit() {
         var stone = new ItemStack(Items.STONE);
         var inventory = new SimpleContainer(1);
-        var limited = new Slot(inventory, 0, 0, 0) {
+        var limited = new TestContainerSlot(inventory, 0) {
             @Override public int getMaxStackSize() { return 7; }
         };
-        var rejected = new Slot(inventory, 0, 0, 0) {
+        var rejected = new TestContainerSlot(inventory, 0) {
             @Override public boolean mayPlace(ItemStack stack) { return false; }
         };
         assertEquals(7, TransferInventory.limit(limited, stone));

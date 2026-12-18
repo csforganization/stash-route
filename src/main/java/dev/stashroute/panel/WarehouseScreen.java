@@ -2,6 +2,7 @@ package dev.stashroute.panel;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.compat.ClientUi;
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.contract.PanelService;
 import dev.stashroute.panel.SelectionQueue.Target;
 import dev.stashroute.panel.TransferOrder.Direction;
@@ -38,7 +39,7 @@ import net.minecraft.world.item.ItemStack;
 import static dev.stashroute.panel.PanelText.text;
 
 /** Warehouse browser; transfer starts and region cache scans are dispatched to the client controller. */
-public final class WarehouseScreen extends Screen implements PanelService {
+public final class WarehouseScreen extends GuiCompat.BaseScreen implements PanelService {
     static final int INK = 0xFFF0F4FA;
     static final int MUTED = 0xFFB3C0D1;
     static final int AMBER = 0xFFFFCE82;
@@ -342,12 +343,12 @@ public final class WarehouseScreen extends Screen implements PanelService {
         stockNext.active = stockPage < stockPages() - 1;
         queuePrev.active = queuePage > 0;
         queueNext.active = queuePage < queuePages() - 1;
-        choose.visible = scope.choices().size() > 1;
-        choose.active = choose.visible;
+        choose.active = scope.choices().size() > 1;
+        GuiCompat.setVisible(choose, choose.active);
         scan.active = scope.active();
         scan.setTooltip(scan.active ? null : Tooltip.create(text("pick_first")));
         choose.setRectangle(86, 18, right - 90, top + 20);
-        transferMode.visible = portableInstalled.getAsBoolean();
+        GuiCompat.setVisible(transferMode, portableInstalled.getAsBoolean());
         transferMode.active = portableReady();
         if (portableSupported != transferMode.active) {
             portableSupported = transferMode.active;
@@ -463,9 +464,9 @@ public final class WarehouseScreen extends Screen implements PanelService {
         g.fill(left - 4, top - 4, left + body + 4, footerY + PanelLayout.FOOTER_HEIGHT, SURFACE);
         g.fill(right - 5, top + 39, right - 4, footerY - 3, 0xFF425064);
         label(g, title, left, top + 4, Math.max(0, body - 175), INK);
-        int scopeWidth = choose.visible && scan.visible ? right - 94 - left
-                : choose.visible || scan.visible ? right - left - 5 : body;
-        int cacheStatusWidth = choose.visible && scan.visible ? right - 94 - left : right - left - 5;
+        boolean showChoose = GuiCompat.visible(choose), showScan = GuiCompat.visible(scan);
+        int cacheStatusWidth = showChoose && showScan ? right - 94 - left : right - left - 5;
+        int scopeWidth = showChoose || showScan ? cacheStatusWidth : body;
         label(g, scopeLabel(), left, top + 17, scopeWidth, MUTED);
         label(g, text("catalog_status",
                 catalog.scanned(), catalog.unscanned()), left, top + 30, cacheStatusWidth, MUTED);

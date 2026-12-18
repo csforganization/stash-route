@@ -1,6 +1,7 @@
 package dev.stashroute.panel;
 
 import dev.stashroute.compat.ClientUi;
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.storage.PreparationDraftStore;
 import dev.stashroute.storage.Region;
 import dev.stashroute.client.ItemTileRenderer;
@@ -23,7 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /** Editable preparation draft, independent of whether portable server menus are currently available. */
-public final class PreparationScreen extends Screen {
+public final class PreparationScreen extends GuiCompat.BaseScreen {
     private static final int CELL = 19;
     public record ImportResult(ProjectionRequest materials, Component failure) {}
 
@@ -165,9 +166,10 @@ public final class PreparationScreen extends Screen {
         for (int i = 0; i < listRows.size(); i++) {
             var button = listRows.get(i);
             int index = queuePage * queueSize + i;
-            button.visible = index < rows.size();
-            button.active = button.visible && !draft.readOnly();
-            if (button.visible) {
+            boolean show = index < rows.size();
+            GuiCompat.setVisible(button, show);
+            button.active = show && !draft.readOnly();
+            if (show) {
                 var row = rows.get(index);
                 var title = row.getKey().stack().getHoverName().copy().append(" ×" + row.getValue());
                 button.icon = row.getKey().stack();
@@ -298,7 +300,7 @@ public final class PreparationScreen extends Screen {
         }
         if (current.targets().isEmpty()) g.text(font, PanelText.fit(font, label("empty_list"), side), right,
                 top + 54, WarehouseScreen.MUTED, false);
-        if (cells.stream().noneMatch(cell -> cell.visible)) g.text(font, PanelText.fit(font, label("no_matches"), gridWidth),
+        if (cells.stream().noneMatch(GuiCompat::visible)) g.text(font, PanelText.fit(font, label("no_matches"), gridWidth),
                 left + 7, top + 78, WarehouseScreen.MUTED, false);
         int sw = left + 6 + gridWidth / 2;
         g.centeredText(font, (stockPage + 1) + "/" + stockPageCount, sw, stockPrev.getY() + 5, WarehouseScreen.MUTED);
@@ -325,16 +327,16 @@ public final class PreparationScreen extends Screen {
     private static int pages(int size, int perPage) { return Math.max(1, (size + perPage - 1) / perPage); }
     static Component label(String key, Object... args) { return Component.translatable("stashroute.prepare." + key, args); }
 
-    private static class IconButton extends Button {
+    private static class IconButton extends GuiCompat.BaseButton {
         ItemStack icon;
         boolean selected;
         IconButton(int x, int y, int size, Component title, ItemStack icon, Runnable click) {
-            super(x, y, size, size, title, ignored -> click.run(), DEFAULT_NARRATION);
+            super(x, y, size, title, ignored -> click.run());
             this.icon = icon;
             setTooltip(Tooltip.create(title));
         }
-        @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-            int bg = isHoveredOrFocused() ? 0xff47627d : selected ? 0xff416473 : 0xff344151;
+        @Override protected void drawIcon(GuiGraphicsExtractor g) {
+            int bg = isHovered() || isFocused() ? 0xff47627d : selected ? 0xff416473 : 0xff344151;
             g.fill(getX(), getY(), getRight(), getBottom(), bg);
             g.fill(getX() + 1, getY() + 1, getRight() - 1, getBottom() - 1, 0xff283543);
             if (!icon.isEmpty()) g.item(icon, getX() + 1, getY() + 1);
@@ -353,9 +355,9 @@ public final class PreparationScreen extends Screen {
         }
         void show(ItemIdentity item) {
             identity = item;
-            visible = item != null;
-            active = visible && canEdit.getAsBoolean();
-            if (visible) {
+            GuiCompat.setVisible(this, item != null);
+            active = item != null && canEdit.getAsBoolean();
+            if (item != null) {
                 var stack = item.stack();
                 icon = stack;
                 quantity = draft.request().targets().getOrDefault(item, 0L);
@@ -363,8 +365,8 @@ public final class PreparationScreen extends Screen {
                 setTooltip(Tooltip.create(quantity > 0 ? getMessage().copy().append(" ×" + quantity) : getMessage()));
             }
         }
-        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
-            super.extractContents(g, mx, my, delta);
+        @Override protected void drawIcon(GuiGraphicsExtractor g) {
+            super.drawIcon(g);
             if (quantity > 0) ItemTileRenderer.amount(g, font, quantity, getRight(), getBottom(), 0xffffce82);
         }
         @Override public void onPress(net.minecraft.client.input.InputWithModifiers event) {
@@ -377,8 +379,8 @@ public final class PreparationScreen extends Screen {
         QueueButton(int x, int y, Runnable edit) {
             super(x, y, CELL - 1, Component.empty(), ItemStack.EMPTY, edit);
         }
-        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
-            super.extractContents(g, mx, my, delta);
+        @Override protected void drawIcon(GuiGraphicsExtractor g) {
+            super.drawIcon(g);
             ItemTileRenderer.amount(g, font, count, getRight(), getBottom(), 0xffffce82);
         }
     }

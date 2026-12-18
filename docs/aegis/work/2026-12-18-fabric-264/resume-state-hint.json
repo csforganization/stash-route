@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "taskId": "2026-12-18-fabric-264",
+  "lastCheckpointRef": "docs/aegis/work/2026-12-18-fabric-264/todo-checkpoint-draft.json",
+  "resumeInstruction": "按安装和 QA 指南核对依赖与相同安装包摘要。",
+  "knownPartialWork": [
+    "移植 GUI、Mixin、依赖与 QA；完成同包双版本实测及旧版回归"
+  ],
+  "mustReadBeforeContinuing": [
+    "docs/aegis/work/2026-12-18-fabric-264/10-intent.md",
+    "docs/aegis/work/2026-12-18-fabric-264/20-checkpoint.md",
+    "docs/aegis/work/2026-12-18-fabric-264/todo-checkpoint-draft.json"
+  ],
+  "unsafeToAssume": [
+    "社区移植不是上游正式版；26.4 系列未覆盖缺少 Quick Shulker 的自动备货。"
+  ]
+}

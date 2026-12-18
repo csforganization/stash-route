@@ -52,6 +52,9 @@ public final class ReleaseSmoke implements FabricClientGameTest {
             });
             ctx.getInput().pressKey(opts -> opts.keyInventory);
             ctx.waitForScreen(InventoryScreen.class);
+            if (!installed.contains("quickshulker")) {
+                PreparationReportSmoke.checkUnavailable(ctx, installed.contains("jei"));
+            }
             ctx.clickScreenButton("stashroute.open");
             // StashRoute opens this screen only after binding a real WarehouseStore bucket for the player's world.
             ctx.waitForScreen(WarehouseScreen.class);

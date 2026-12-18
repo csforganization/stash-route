@@ -1,10 +1,15 @@
 # StashRoute
 
-Search your storage from one screen, queue what you want to put away or take out, and let Baritone walk you to the right container. StashRoute is a **client-side warehouse manager for Minecraft Java Edition 26.1, 26.1.1, 26.1.2, 26.2, and 26.3 on Fabric**. Use it in single-player or on multiplayer servers that allow client-side automation.
+Search your storage from one screen, queue what you want to put away or take out, and let Baritone walk you to the right container. StashRoute is a **client-side warehouse manager for Minecraft Java Edition 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 on Fabric**. Use it in single-player or on multiplayer servers that allow client-side automation.
 
 ## Install
 
-Use **Java 25**, Fabric Loader, and Fabric API for your exact Minecraft version. Install StashRoute and the required Baritone Fabric API in the client’s `mods` folder. Use `+mc26.1.jar` and Baritone 1.18.0 for 26.1, 26.1.1, and 26.1.2; `+mc26.2.jar` and Baritone 1.19.0 for 26.2; or `+mc26.3.jar` and Baritone 1.20.0 for 26.3. Download the matching `baritone-api-fabric` jar from the official Baritone release maintained by cabaletta.
+Use **Java 25**, Fabric Loader and the matching Fabric API. Put StashRoute and the required `baritone-api-fabric` JAR in the client’s `mods` folder. Choose one pair:
+
+- **26.4 and 26.4.1:** `+mc26.4.jar` and [Baritone 1.21.0](https://github.com/MMZaini/baritone/releases/tag/v1.21.0), a **community port**, not an official upstream release. Use Fabric Loader 0.20.1 or later and [Fabric API 0.169.5+26.4.1](https://modrinth.com/mod/fabric-api/version/tqkeSlzt). Portable packing, unpacking and material preparation are unavailable on these versions because there is no matching Quick Shulker. Regular transfers do not need it.
+- **26.3:** `+mc26.3.jar` and [Baritone 1.20.0](https://github.com/cabaletta/baritone/releases/tag/v1.20.0).
+- **26.2:** `+mc26.2.jar` and [Baritone 1.19.0](https://github.com/cabaletta/baritone/releases/tag/v1.19.0).
+- **26.1, 26.1.1 and 26.1.2:** `+mc26.1.jar` and [Baritone 1.18.0](https://github.com/cabaletta/baritone/releases/tag/v1.18.0).
 
 ## Start with one chest
 
@@ -23,8 +28,8 @@ Use **Java 25**, Fabric Loader, and Fabric API for your exact Minecraft version.
 
 - **Just Enough Items (JEI)** can supplement automatic crafting when a compatible version is installed.
 
-- **Quick Shulker** enables packing, unpacking, and automatic material preparation when portable opening is supported. Build a list by hand or import material totals from `.litematic` or single-palette structure `.nbt` files. The HUD shows missing materials, and preparation can craft eligible recipes when enabled. The tested Quick Shulker version is 3.1.0-26.2.
-- **Xaero’s World Map, Xaero’s Minimap, and XaeroPlus** let you draw warehouse regions on the world map and see their outlines. The tested versions are 1.47.2, 26.6.2, and 2.37.2 respectively.
+- **Quick Shulker** enables packing, unpacking, and automatic material preparation when portable opening is supported. Build a list by hand or import material totals from `.litematic` or single-palette structure `.nbt` files. The HUD shows missing materials, and preparation can craft eligible recipes when enabled. For Minecraft 26.2, use Quick Shulker 3.1.0-26.2.
+- **Xaero’s World Map, Xaero’s Minimap, and XaeroPlus** let you draw warehouse regions on the world map and see their outlines. Choose builds for your exact game version.
 - **Carpet TIS Addition** supports paired 54-slot barrels when `largeBarrel` is enabled. In multiplayer, the server needs Fabric Carpet and Carpet TIS Addition, and the client needs Fabric Carpet for rule sync. Install both mods for single-player.
 - **Just Enough Characters** adds pinyin search. **Mod Menu** also provides settings for transfer and crafting batches.
 

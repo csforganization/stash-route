@@ -1,18 +1,18 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import static dev.stashroute.panel.PreparationScreen.label;
 
 /** Chooses an existing same-dimension warehouse by stable ID; never edits its definition. */
-final class PreparationWarehouseScreen extends Screen {
+final class PreparationWarehouseScreen extends GuiCompat.BaseScreen {
     record Choice(String id, Component name) {}
     private final PreparationScreen parent;
     private final List<Choice> choices;

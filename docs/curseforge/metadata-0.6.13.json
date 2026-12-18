@@ -1,0 +1,192 @@
+{
+  "version": "0.6.13",
+  "platform": "curseforge",
+  "releaseType": "release",
+  "loader": "fabric",
+  "java": 25,
+  "environment": "client",
+  "githubRelease": "https://github.com/csforganization/stash-route/releases/tag/v0.6.13",
+  "compatibilityWorkflow": "https://github.com/csforganization/stash-route/actions/workflows/compatibility.yml",
+  "platformUploadStatus": "not_requested",
+  "assets": [
+    {
+      "file": "stashroute-fabric-0.6.13+mc26.1.jar",
+      "sha256": "cc7a8d83f69fb5bd8fce26796ec329804722e2b238a0389d4948093ceeb96259",
+      "gameVersions": [
+        "26.1",
+        "26.1.1",
+        "26.1.2"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.13/stashroute-fabric-0.6.13%2Bmc26.1.jar",
+      "declaredFabricDependencies": {
+        "fabricloader": ">=0.19.3",
+        "minecraft": [
+          "26.1",
+          "26.1.1",
+          "26.1.2"
+        ],
+        "java": ">=25",
+        "fabric-api": ">=0.145.1",
+        "baritone": "~1.18.0"
+      },
+      "baritoneDownload": "https://github.com/cabaletta/baritone/releases/tag/v1.18.0"
+    },
+    {
+      "file": "stashroute-fabric-0.6.13+mc26.2.jar",
+      "sha256": "d2803a83335c56672ea5f7ff012642a616390296b65c2f7c99cfb3719debadec",
+      "gameVersions": [
+        "26.2"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.13/stashroute-fabric-0.6.13%2Bmc26.2.jar",
+      "declaredFabricDependencies": {
+        "fabricloader": ">=0.19.3",
+        "minecraft": "26.2",
+        "java": ">=25",
+        "fabric-api": ">=0.160.0",
+        "baritone": "~1.19.0"
+      },
+      "baritoneDownload": "https://github.com/cabaletta/baritone/releases/tag/v1.19.0"
+    },
+    {
+      "file": "stashroute-fabric-0.6.13+mc26.3.jar",
+      "sha256": "0fc7d7ee0cf53039c782912b87951191608dc9b7d2124da7d3dc17d3c0099acc",
+      "gameVersions": [
+        "26.3"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.13/stashroute-fabric-0.6.13%2Bmc26.3.jar",
+      "declaredFabricDependencies": {
+        "fabricloader": ">=0.19.5",
+        "minecraft": "26.3",
+        "java": ">=25",
+        "fabric-api": ">=0.161.0",
+        "baritone": "~1.20.0"
+      },
+      "baritoneDownload": "https://github.com/cabaletta/baritone/releases/tag/v1.20.0"
+    },
+    {
+      "file": "stashroute-fabric-0.6.13+mc26.4.jar",
+      "sha256": "7a9141e8878eccfe2797ccfb517f42331562352f0deb7661b4277caceddf597c",
+      "gameVersions": [
+        "26.4",
+        "26.4.1"
+      ],
+      "download": "https://github.com/csforganization/stash-route/releases/download/v0.6.13/stashroute-fabric-0.6.13%2Bmc26.4.jar",
+      "declaredFabricDependencies": {
+        "fabricloader": ">=0.20.1",
+        "minecraft": [
+          "26.4",
+          "26.4.1"
+        ],
+        "java": ">=25",
+        "fabric-api": ">=0.169.2",
+        "baritone": "~1.21.0"
+      },
+      "baritoneDownload": "https://github.com/MMZaini/baritone/releases/tag/v1.21.0",
+      "baritoneSource": "community port",
+      "baritoneSha256": "0fb5f7b415bf3a71fea822c0dfaf600152563f1605dc1ea596a7cd70512043c1"
+    }
+  ],
+  "requiredDependencies": [
+    "Fabric Loader",
+    "Fabric API",
+    "Baritone Fabric API"
+  ],
+  "optionalDependencies": [
+    "Quick Shulker (required only for portable shulker workflows)",
+    "Fabric Carpet (large-barrel rule sync)",
+    "JEI",
+    "Mod Menu",
+    "Just Enough Characters"
+  ],
+  "testedDependencyPins": {
+    "loaderRecent": "0.20.1",
+    "baritonePorts": {
+      "1.21.0": {
+        "repository": "MMZaini/baritone",
+        "sha256": "0fb5f7b415bf3a71fea822c0dfaf600152563f1605dc1ea596a7cd70512043c1"
+      }
+    },
+    "games": {
+      "26.1": {
+        "line": "26.1",
+        "jei": "8jzi56L3",
+        "loader": "0.19.3",
+        "api": "0.145.1+26.1",
+        "apiRecent": "0.155.4+26.1.2",
+        "baritone": "1.18.0",
+        "modmenu": "18.0.0",
+        "modmenuRecent": "18.0.2"
+      },
+      "26.1.1": {
+        "line": "26.1",
+        "jei": "8jzi56L3",
+        "loader": "0.19.3",
+        "api": "0.145.4+26.1.1",
+        "apiRecent": "0.155.4+26.1.2",
+        "baritone": "1.18.0",
+        "modmenu": "18.0.0",
+        "modmenuRecent": "18.0.2"
+      },
+      "26.1.2": {
+        "line": "26.1",
+        "jei": "8jzi56L3",
+        "loader": "0.19.3",
+        "api": "0.145.4+26.1.2",
+        "apiRecent": "0.155.4+26.1.2",
+        "baritone": "1.18.0",
+        "modmenu": "18.0.0",
+        "modmenuRecent": "18.0.2"
+      },
+      "26.2": {
+        "line": "26.2",
+        "jei": "j62WSkzi",
+        "loader": "0.19.3",
+        "api": "0.160.0+26.2",
+        "apiRecent": "0.161.1+26.2",
+        "baritone": "1.19.0",
+        "modmenu": "20.0.0",
+        "modmenuRecent": "20.0.4"
+      },
+      "26.3": {
+        "line": "26.3",
+        "jei": "s5IfQyC6",
+        "loader": "0.19.5",
+        "api": "0.161.0+26.3",
+        "apiRecent": "0.168.0+26.3",
+        "baritone": "1.20.0",
+        "modmenu": "21.0.0",
+        "modmenuRecent": "21.0.2"
+      },
+      "26.4": {
+        "line": "26.4",
+        "sources": "26.3",
+        "jei": "2ROg0J6d",
+        "loader": "0.20.1",
+        "api": "0.169.2+26.4",
+        "apiRecent": "0.169.5+26.4.1",
+        "baritone": "1.21.0",
+        "modmenu": "22.0.0-rc.1",
+        "modmenuRecent": "22.0.0-rc.2"
+      },
+      "26.4.1": {
+        "line": "26.4",
+        "jei": "2ROg0J6d",
+        "loader": "0.20.1",
+        "api": "0.169.5+26.4.1",
+        "apiRecent": "0.169.5+26.4.1",
+        "baritone": "1.21.0",
+        "modmenu": "22.0.0-rc.2",
+        "modmenuRecent": "22.0.0-rc.2"
+      }
+    }
+  },
+  "limitations": {
+    "26.4": [
+      "Quick Shulker unavailable; no portable packing or preparation"
+    ],
+    "26.4.1": [
+      "Quick Shulker unavailable; no portable packing or preparation",
+      "No compatible MezzConfig for the pinned JEI build"
+    ]
+  }
+}

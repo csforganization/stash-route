@@ -43,3 +43,28 @@ Entries are workspace records, not authoritative runtime decisions.
 | 2026-12-05 | artifact | docs/aegis/work/2026-12-05-stashroute-0612-release/evidence-bundle-draft-release.json | 2026-12-05-stashroute-0612-release evidence release |
 | 2026-12-05 | artifact | docs/aegis/work/2026-12-05-stashroute-0612-release/gate-input-pack.json | 2026-12-05-stashroute-0612-release gate input pack |
 | 2026-12-05 | work | docs/aegis/work/2026-12-05-stashroute-0612-release/proof-bundle.md | 2026-12-05-stashroute-0612-release proof bundle |
+| 2026-12-18 | work | docs/aegis/work/2026-12-18-fabric-264/10-intent.md | Fabric 26.4 / 26.4.1 移植 intent |
+| 2026-12-18 | work | docs/aegis/work/2026-12-18-fabric-264/20-checkpoint.md | Fabric 26.4 / 26.4.1 移植 checkpoint |
+| 2026-12-18 | work | docs/aegis/work/2026-12-18-fabric-264/90-evidence.md | Fabric 26.4 / 26.4.1 移植 evidence |
+| 2026-12-18 | work | docs/aegis/work/2026-12-18-fabric-264/99-reflection.md | Fabric 26.4 / 26.4.1 移植 reflection |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-fabric-264/task-intent-draft.json | Fabric 26.4 / 26.4.1 移植 task intent draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-fabric-264/baseline-read-set-hint.json | Fabric 26.4 / 26.4.1 移植 baseline read-set hint |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-fabric-264/baseline-usage-draft.json | Fabric 26.4 / 26.4.1 移植 baseline usage draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-fabric-264/impact-statement-draft.json | Fabric 26.4 / 26.4.1 移植 impact statement draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-fabric-264/todo-checkpoint-draft.json | Fabric 26.4 / 26.4.1 移植 todo checkpoint draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-fabric-264/drift-check-draft.json | Fabric 26.4 / 26.4.1 移植 drift check draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-fabric-264/resume-state-hint.json | 2026-12-18-fabric-264 resume state hint |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-fabric-264/evidence-bundle-draft-fabric-264.json | 2026-12-18-fabric-264 evidence fabric-264 |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-fabric-264/gate-input-pack.json | 2026-12-18-fabric-264 gate input pack |
+| 2026-12-18 | work | docs/aegis/work/2026-12-18-fabric-264/proof-bundle.md | 2026-12-18-fabric-264 proof bundle |
+| 2026-12-18 | work | docs/aegis/work/2026-12-18-stashroute-0613-release/10-intent.md | StashRoute 0.6.13 发布 intent |
+| 2026-12-18 | work | docs/aegis/work/2026-12-18-stashroute-0613-release/20-checkpoint.md | StashRoute 0.6.13 发布 checkpoint |
+| 2026-12-18 | work | docs/aegis/work/2026-12-18-stashroute-0613-release/90-evidence.md | StashRoute 0.6.13 发布 evidence |
+| 2026-12-18 | work | docs/aegis/work/2026-12-18-stashroute-0613-release/99-reflection.md | StashRoute 0.6.13 发布 reflection |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-stashroute-0613-release/task-intent-draft.json | StashRoute 0.6.13 发布 task intent draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-stashroute-0613-release/baseline-read-set-hint.json | StashRoute 0.6.13 发布 baseline read-set hint |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-stashroute-0613-release/baseline-usage-draft.json | StashRoute 0.6.13 发布 baseline usage draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-stashroute-0613-release/impact-statement-draft.json | StashRoute 0.6.13 发布 impact statement draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-stashroute-0613-release/todo-checkpoint-draft.json | StashRoute 0.6.13 发布 todo checkpoint draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-stashroute-0613-release/drift-check-draft.json | StashRoute 0.6.13 发布 drift check draft |
+| 2026-12-18 | artifact | docs/aegis/work/2026-12-18-stashroute-0613-release/resume-state-hint.json | 2026-12-18-stashroute-0613-release resume state hint |

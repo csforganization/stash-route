@@ -1,15 +1,15 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import static dev.stashroute.panel.PanelText.text;
 
 /** Keyboard-accessible sorting choices, returning to the same warehouse view. */
-final class StockSortScreen extends Screen {
+final class StockSortScreen extends GuiCompat.BaseScreen {
     private static final int MAX_ROW = 20;
     private final WarehouseScreen owner;
     private final StockSort current;

@@ -19,6 +19,7 @@ class RequiredBaritoneTest {
             case "26.1", "26.1.1", "26.1.2" -> "~1.18.0";
             case "26.2" -> "~1.19.0";
             case "26.3" -> "~1.20.0";
+            case "26.4", "26.4.1" -> "~1.21.0";
             default -> throw new AssertionError("No verified Baritone line for " + game);
         };
         var dependency = metadata("stashroute").getAsJsonObject("depends").get("baritone");

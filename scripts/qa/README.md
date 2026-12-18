@@ -2,7 +2,7 @@
 
 ## Release JAR gate — all matrix targets
 
-Read the exact Minecraft, Fabric Loader, Fabric API, Baritone and Mod Menu versions from [the release matrix](../../gradle/compatibility.json). The `+mc26.1.jar` built against 26.1 is one release binary for **26.1, 26.1.1 and 26.1.2**: keep its SHA-256 unchanged and run it on all three exact `--mc` targets with each target's own dependency endpoints. Do not substitute a binary recompiled against a patch release. The 26.2 and 26.3 targets still have their own JARs. For each target, run the older endpoint without optional mods, the older endpoint with Mod Menu, and the recent endpoint with Mod Menu and JECharacters. For example:
+Read the exact Minecraft, Fabric Loader, Fabric API, Baritone and Mod Menu versions from [the release matrix](../../gradle/compatibility.json). Build `+mc26.1.jar` against 26.1 for **26.1, 26.1.1 and 26.1.2** and `+mc26.4.jar` against 26.4 for **26.4 and 26.4.1**. Keep each SHA-256 unchanged across its exact `--mc` targets. Do not substitute a binary recompiled against a patch release. The 26.2 and 26.3 targets still have their own JARs. For each target, run the older endpoint without optional mods, the older endpoint with Mod Menu, and the recent endpoint with Mod Menu and JECharacters. For example:
 
 ```sh
 jar=build/libs/stashroute-fabric-0.6.11+mc26.2.jar
@@ -16,9 +16,13 @@ probe=(bash scripts/qa/release-smoke.sh --mc 26.2 --jar "$jar" --baritone-jar "$
 
 The release runner needs Python 3, Java 25 and the private-display/namespace tools below. Gradle may download missing dependencies/assets; use `--offline` with a warm cache. The **game** always runs offline, without access to your launcher profile. Fabric must discover the staged JARs from `mods/`, not production source outputs. The probe joins a real disposable singleplayer world, checks that Baritone's primary player/world match the client's, and opens the StashRoute warehouse from inventory. Without optional mods it classifies a barrel, withdraws and redeposits one iron ingot, and checks both inventories on the server. With Mod Menu it opens and closes the config via the registered factory. Every run checks literal search plus the presence or absence of real pinyin matches, as appropriate. Success requires the profile's expected markers including `STASHROUTE_RELEASE_SMOKE_PASS` in the client log, and a zero client exit. Hashes of the binaries and the marker are printed; the release runner removes its own stage (including the save) after printing failure diagnostics or passing. This smoke gate does not replace the detailed 26.2 regression suite below.
 
+For a community Baritone port the runner also verifies the supplied binary against the matrix SHA-256. In the no-optionals scenario the player starts outside interaction range, presses F8 during pathing, then retries the withdrawal. The server must see a stop out of reach with unchanged inventories, followed by a successful approach and transfer (`STASHROUTE_RELEASE_WALK_PASS cancelled=true reached=true`).
+
 ## Automatic crafting and report gate
 
 Run `python3 scripts/qa/report-gate.py --game GAME --jar SUBJECT --baritone-jar BARITONE`. It uses the matching Quick Shulker on the integrated server and client; one scenario omits JEI and one installs the pinned JEI build **with any required external MezzConfig**. On 26.2 the tested JEI JAR already includes its required library. The recipe-book state, enabled server rules, returned target, surplus and report UI are checked in the game, not inferred from method signatures. See [recipe-source fixtures](jei-fixtures.json) for exact inputs.
+
+The full report command rejects unavailable stacks. CI uses `--check-available` to exercise the supported scenarios and emit explicit warnings for missing dependencies. Without a matching Quick Shulker on 26.4 / 26.4.1, the probe checks the disabled preparation button and the ordinary warehouse round trip instead. On 26.4 it also checks that JEI registered its recipe source for the joined connection. The pinned MezzConfig excludes 26.4.1. These checks do **not** cover portable packing or auto-crafting on either new target.
 
 ## Detailed 26.2 regression suite
 

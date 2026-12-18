@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
 import java.io.IOException;
 import java.nio.file.DirectoryIteratorException;
@@ -21,13 +22,12 @@ import java.util.function.Supplier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import static dev.stashroute.panel.PreparationScreen.label;
 
 /** A read-only browser rooted at this instance's projection directory. */
-final class PreparationFileScreen extends Screen {
+final class PreparationFileScreen extends GuiCompat.BaseScreen {
     private static final int ROW_HEIGHT = 20, MAX_ENTRIES = 1024, MAX_SCANNED = 4096, MAX_DEPTH = 24;
     private static final LinkOption NOFOLLOW = LinkOption.NOFOLLOW_LINKS;
     private static final AtomicBoolean FILE_JOB = new AtomicBoolean();

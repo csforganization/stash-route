@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "taskId": "2026-12-18-stashroute-0613-release",
+  "requiredBaselineRefs": [
+    "AGENTS.md",
+    "gradle/compatibility.json",
+    ".github/workflows/compatibility.yml"
+  ],
+  "deliveredContextRefs": [
+    "AGENTS.md",
+    "gradle/compatibility.json",
+    ".github/workflows/compatibility.yml"
+  ],
+  "acknowledgedBeforePlanRefs": [
+    "AGENTS.md",
+    "gradle/compatibility.json",
+    ".github/workflows/compatibility.yml"
+  ],
+  "citedInPlanRefs": [
+    "AGENTS.md",
+    "gradle/compatibility.json",
+    ".github/workflows/compatibility.yml"
+  ],
+  "missingRefs": [],
+  "decision": "continue"
+}

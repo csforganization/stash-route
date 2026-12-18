@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "taskId": "2026-12-18-stashroute-0613-release",
+  "lastCheckpointRef": "docs/aegis/work/2026-12-18-stashroute-0613-release/todo-checkpoint-draft.json",
+  "resumeInstruction": "根据远端提交 SHA 核查工作流和标签状态，禁止重复发布。",
+  "knownPartialWork": [
+    "核对现有标签、构建四份安装包，按包内声明编制社区文档"
+  ],
+  "mustReadBeforeContinuing": [
+    "docs/aegis/work/2026-12-18-stashroute-0613-release/10-intent.md",
+    "docs/aegis/work/2026-12-18-stashroute-0613-release/20-checkpoint.md",
+    "docs/aegis/work/2026-12-18-stashroute-0613-release/todo-checkpoint-draft.json"
+  ],
+  "unsafeToAssume": [
+    "准备材料不表示第三方平台已上传。"
+  ]
+}

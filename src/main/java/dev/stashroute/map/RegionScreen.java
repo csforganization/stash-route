@@ -1,5 +1,6 @@
 package dev.stashroute.map;
 
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
 import dev.stashroute.storage.Region;
 import dev.stashroute.storage.WarehouseStore;
@@ -21,7 +22,7 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /** Shared region list and rectangle editor; it never chooses a storage scope itself. */
-public final class RegionScreen extends Screen {
+public final class RegionScreen extends GuiCompat.BaseScreen {
     private static final System.Logger LOGGER = System.getLogger("StashRoute/regions");
     private static final int TEXT = 0xFFE2E8F0;
     private static final int MUTED = 0xFFADB9CE;

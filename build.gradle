@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
@@ -16,6 +18,7 @@ if (release?.line != line) throw new GradleException("Missing build target for $
 def exact = providers.gradleProperty('exactRuntime').getOrElse('false').toBoolean()
 def compileGame = exact ? minecraft_version : line
 def target = matrix.games[compileGame]
+def port = matrix.baritonePorts[target.baritone]
 def loaderPin = providers.gradleProperty('loader_version').getOrElse(target.loader)
 def apiPin = providers.gradleProperty('fabric_api_version').getOrElse(target.api)
 base { archivesName = 'stashroute-fabric' }
@@ -30,11 +33,14 @@ tasks.withType(Jar).configureEach {
 // A version-specific implementation replaces only its matching shared source.
 ['main', 'test'].each { set ->
     def shared = file("src/${set}/java").toPath()
-    def variant = file("src/compat/${target.line}/${set == 'main' ? 'java' : 'test'}").toPath()
-    sourceSets[set].java.srcDir(variant.toFile())
+    // A line can reuse a disjoint set of adapters (26.4 uses the 26.3 packet API).
+    def variants = [line, release.sources].findAll().collect { version ->
+        file("src/compat/${version}/${set == 'main' ? 'java' : 'test'}").toPath()
+    }
+    variants.each { sourceSets[set].java.srcDir(it.toFile()) }
     sourceSets[set].java.exclude { entry ->
         def path = entry.file.toPath()
-        path.startsWith(shared) && variant.resolve(shared.relativize(path)).toFile().isFile()
+        path.startsWith(shared) && variants.any { it.resolve(shared.relativize(path)).toFile().isFile() }
     }
 }
 
@@ -48,11 +54,26 @@ repositories {
         }
     }
     ivy {
-        url = uri('https://github.com/cabaletta/baritone/releases/download')
+        url = uri("https://github.com/${port?.repository ?: 'cabaletta/baritone'}/releases/download")
         patternLayout { artifact('v[revision]/[artifact]-[revision].[ext]') }
         metadataSources { artifact() }
         content { includeModule('cabaletta', 'baritone-api-fabric') }
     }
+}
+
+// Resolve the 26.4 port separately so a changed fork asset cannot enter any classpath.
+def baritoneApi = configurations.create('baritoneApi') { canBeConsumed = false }
+def verifiedBaritone = files(providers.provider {
+    def binary = baritoneApi.singleFile
+    if (port && MessageDigest.getInstance('SHA-256').digest(binary.bytes).encodeHex().toString() != port.sha256) {
+        throw new GradleException("Unexpected Baritone port SHA-256: ${binary.name}")
+    }
+    binary
+})
+tasks.register('stageBaritone', Copy) {
+    from verifiedBaritone
+    into layout.buildDirectory.dir('qa')
+    rename { 'baritone.jar' }
 }
 
 dependencies {
@@ -63,8 +84,9 @@ dependencies {
     if (!file('isolated-client.gradle').isFile()) {
         def baritone = providers.gradleProperty('baritoneJar').orNull
         def dependency = baritone != null ? files(baritone) : "cabaletta:baritone-api-fabric:${target.baritone}"
-        compileOnly dependency
-        runtimeOnly dependency
+        add('baritoneApi', dependency)
+        compileOnly verifiedBaritone
+        runtimeOnly verifiedBaritone
         def modMenu = providers.gradleProperty('modMenuJar').orNull
         if (modMenu != null) compileOnly files(modMenu)
         else compileOnly("maven.modrinth:modmenu:${target.modmenu}") { transitive = false }

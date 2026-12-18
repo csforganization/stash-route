@@ -1,8 +1,8 @@
 # CurseForge 发布材料
 
-**v0.6.12**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.12.md) · [上传清单](publishing-checklist-0.6.12.md) · [版本元数据](metadata-0.6.12.json)。本次仅准备 CurseForge 材料，不代上传。
+**v0.6.13**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.13.md) · [上传清单](publishing-checklist-0.6.13.md) · [版本元数据](metadata-0.6.13.json)。本次仅准备 CurseForge 材料，不代上传。
 
-**历史快照**：[v0.6.11 更新日志](changelog-0.6.11.md) · [上传清单](publishing-checklist-0.6.11.md) · [版本元数据](metadata-0.6.11.json)。
+**历史快照**：[v0.6.12 更新日志](changelog-0.6.12.md) · [上传清单](publishing-checklist-0.6.12.md) · [版本元数据](metadata-0.6.12.json)。
 
 | 文件 | 用途 |
 | --- | --- |

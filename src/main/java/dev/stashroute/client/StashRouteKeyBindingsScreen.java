@@ -1,5 +1,6 @@
 package dev.stashroute.client;
 
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
@@ -10,7 +11,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /** Direct in-mod editor for every StashRoute key mapping. */
-final class StashRouteKeyBindingsScreen extends Screen {
+final class StashRouteKeyBindingsScreen extends GuiCompat.BaseScreen {
     private static final String[] ACTIONS = {
             "held_deposit", "held_withdraw", "held_find", "checklist", "cancel", "regions",
             "batch_review", "batch_cancel_undo"

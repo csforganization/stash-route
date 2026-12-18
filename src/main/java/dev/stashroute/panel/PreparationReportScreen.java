@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
 import dev.stashroute.transfer.PreparationResult;
 import java.util.ArrayList;
@@ -12,7 +13,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
 /** A read-only receipt. Opening it never retries the job or touches an inventory. */
-public final class PreparationReportScreen extends Screen {
+public final class PreparationReportScreen extends GuiCompat.BaseScreen {
     private static final int WELL = 0xff151d27, SECTION = 0xff304556, RED = 0xffffa39d, BLUE = 0xffaad9ff;
     private final Screen parent;
     private final PreparationResult result;

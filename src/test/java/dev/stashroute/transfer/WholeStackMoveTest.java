@@ -288,7 +288,7 @@ final class WholeStackMoveTest {
         assertNull(predict(fixture, binding, order, 8, IPN));
 
         // Even a slot vanilla would not touch can change the ordering contract if a mod replaces it.
-        var custom = new Slot(fixture.storage(), 12, 0, 0) {};
+        var custom = new TestContainerSlot(fixture.storage(), 12);
         custom.index = 12;
         fixture.menu().slots.set(12, custom);
         assertNull(predict(fixture, fixture.snapshot(), order, 8, IPN));

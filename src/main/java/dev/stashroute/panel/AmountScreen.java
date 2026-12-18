@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.GuiCompat;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.compat.ClientUi;
 import dev.stashroute.panel.SelectionQueue.Target;
@@ -18,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import static dev.stashroute.panel.PanelText.text;
 
 /** Edit a count without moving any items. The caller owns validation and persistence. */
-public final class AmountScreen extends Screen {
+public final class AmountScreen extends GuiCompat.BaseScreen {
     private static final int AMOUNT_TEXT_LIMIT = 19;
 
     static long parseAmountInput(String value, long maximum) {

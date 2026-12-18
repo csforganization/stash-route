@@ -3,6 +3,7 @@ package dev.stashroute.client;
 import dev.stashroute.compat.ClientUi;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.compat.GameDataAccess;
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.map.RegionScreen;
 import dev.stashroute.map.XaeroBridge;
 import dev.stashroute.marker.ClassifiedMarkers;
@@ -45,8 +46,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
@@ -150,10 +149,9 @@ public final class StashRouteClient implements ClientModInitializer {
         ClassifiedMarkers.register(() -> session.bucket, () -> session.level, transfer::activeTarget,
                 batch::selectedKeys, batch::selectionOutline);
         ContainerHud.register(() -> session.bucket, () -> session.level, this::containerHudRightBound);
-        HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
-                Identifier.fromNamespaceAndPath("stashroute", "task_progress"), (graphics, delta) -> {
-                    if (ClientUi.screen(client) == null) drawTaskHud(graphics, 0);
-                });
+        GuiCompat.hud(Identifier.fromNamespaceAndPath("stashroute", "task_progress"), graphics -> {
+            if (ClientUi.screen(client) == null) drawTaskHud(graphics, 0);
+        });
         cancelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.cancel", InputConstants.KEY_F8, KEY_CATEGORY));
         regionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.regions", InputConstants.KEY_F9, KEY_CATEGORY));
         checklistKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.stashroute.checklist", InputConstants.KEY_F7, KEY_CATEGORY));
@@ -188,7 +186,7 @@ public final class StashRouteClient implements ClientModInitializer {
                 || preparation.active() && (screen instanceof net.minecraft.client.gui.screens.inventory.CraftingScreen
                         || screen instanceof net.minecraft.client.gui.screens.inventory.StonecutterScreen)) {
             var vanilla = (AbstractContainerScreen<?>) screen;
-            ScreenEvents.afterExtract(screen).register((s, graphics, x, y, delta) -> drawTaskHud(graphics, vanillaPanelRight(vanilla)));
+            GuiCompat.afterExtract(screen, graphics -> drawTaskHud(graphics, vanillaPanelRight(vanilla)));
             ScreenKeyboardEvents.allowKeyPress(screen).register((s, e) -> {
                 var checklist = preparationTracker.view();
                 if (checklist == null || ClientUi.hudHidden(client) || !checklistKey.matches(e) || cancelKey.matches(e)) return true;
@@ -202,15 +200,17 @@ public final class StashRouteClient implements ClientModInitializer {
             Runnable update = () -> {
                 placeControl(vanilla, classify, w, h, 82);
                 placeControl(vanilla, cancel, w, h, 82);
-                cancel.visible = active();
-                classify.visible = !cancel.visible && session.menus.menuKey(vanilla.getMenu()).isPresent();
-                classify.active = classify.visible && vanilla.getMenu().getCarried().isEmpty();
+                boolean busy = active();
+                boolean showClassify = !busy && session.menus.menuKey(vanilla.getMenu()).isPresent();
+                GuiCompat.setVisible(cancel, busy);
+                GuiCompat.setVisible(classify, showClassify);
+                classify.active = showClassify && vanilla.getMenu().getCarried().isEmpty();
             };
             update.run();
             Screens.getWidgets(screen).add(classify);
             Screens.getWidgets(screen).add(cancel);
             ScreenEvents.afterTick(screen).register(s -> update.run());
-            ScreenEvents.beforeExtract(screen).register((s, g, x, y, delta) -> update.run());
+            GuiCompat.beforeExtract(screen, update);
             ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !active() || cancel.isMouseOver(e.x(), e.y()));
             ScreenMouseEvents.allowMouseDrag(screen).register((s, e, dx, dy) -> !active());
             ScreenMouseEvents.allowMouseRelease(screen).register((s, e) -> !active() || cancel.isMouseOver(e.x(), e.y()));
@@ -237,16 +237,17 @@ public final class StashRouteClient implements ClientModInitializer {
             var row = ContainerControlsLayout.inventory(w, h, panel.stashroute$left(), panel.stashroute$top(), panel.stashroute$width());
             place(open, row.warehouse());
             place(prepare, row.prepare());
-            open.visible = prepare.visible = !active() && (!recipes.stashroute$recipeBookCoversPanel()
-                    || !recipes.stashroute$recipeBook().isVisible());
-            open.active = open.visible && inventory.getMenu().getCarried().isEmpty();
+            boolean show = !active() && !GuiCompat.recipeBookCoversPanel(recipes);
+            GuiCompat.setVisible(open, show);
+            GuiCompat.setVisible(prepare, show);
+            open.active = show && inventory.getMenu().getCarried().isEmpty();
             prepare.active = open.active && prepareInstalled;
         };
         update.run();
         Screens.getWidgets(inventory).add(open);
         Screens.getWidgets(inventory).add(prepare);
         ScreenEvents.afterTick(inventory).register(s -> update.run());
-        ScreenEvents.beforeExtract(inventory).register((s, g, x, y, delta) -> update.run());
+        GuiCompat.beforeExtract(inventory, update);
     }
 
     private static void place(Button button, ContainerControlsLayout.Bounds bounds) {

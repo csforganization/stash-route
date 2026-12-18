@@ -4,7 +4,12 @@
     "26.1.1": "26.1",
     "26.1.2": "26.1",
     "26.2": "26.2",
-    "26.3": "26.3"
+    "26.3": "26.3",
+    "26.4": "26.4",
+    "26.4.1": "26.4"
+  },
+  "unavailable": {
+    "26.4": ["quickshulker"]
   },
   "profiles": {
     "26.1": {
@@ -65,6 +70,24 @@
         "aKBFonyQ",
         "5gm6MHc3",
         "3.1.1-26.3"
+      ]
+    },
+    "26.4": {
+      "previous": [
+        "sWIT96Fv",
+        "w99BTmsz",
+        "og1EOcA4",
+        "Nyufk2lE",
+        "wOBBq4h9",
+        "5gm6MHc3"
+      ],
+      "recent": [
+        "b2k8JmOb",
+        "RtnsXSIr",
+        "wgRyjqxy",
+        "Nyufk2lE",
+        "wOBBq4h9",
+        "5gm6MHc3"
       ]
     }
   },
@@ -174,11 +197,23 @@
       "sha256": "418f8b1481cfa133d366c2224ecddec79cc466152754febcb1b386137e2d5f71",
       "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/MfxfgXaO/xaerominimap-fabric-26.3-26.6.2.jar"
     },
+    "Nyufk2lE": {
+      "id": "inventoryprofilesnext",
+      "version": "2.3.9",
+      "sha256": "466b830e315e515a7dfa21d62d34a7499e81ffc66e696605e844ef23080e746d",
+      "url": "https://cdn.modrinth.com/data/O7RBXm3n/versions/Nyufk2lE/InventoryProfilesNext-fabric-26.4-2.3.9.jar"
+    },
     "PakPJqDK": {
       "id": "xaeroplus",
       "version": "2.37.2",
       "sha256": "583431ea49b81854d0ec4c1bf1facf7a47f7167d0994ce168b56cfb07155a1da",
       "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/PakPJqDK/XaeroPlus-2.37.2%2Bfabric-26.1.2-WM1.47.2-MM26.6.2.jar"
+    },
+    "RtnsXSIr": {
+      "id": "xaerominimap",
+      "version": "26.6.4",
+      "sha256": "8393dc6f49316a7c23c20240317a6300bbc862fa1810b1139aeecaa45710e585",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/RtnsXSIr/xaerominimap-fabric-26.4-26.6.4.jar"
     },
     "SKW1BTL3": {
       "id": "fabric-language-kotlin",
@@ -240,6 +275,12 @@
       "sha256": "60e7796afc4e9e5ba392e761f232100fb3a0fb506500f9c769107ee647a2cbfa",
       "url": "https://cdn.modrinth.com/data/onSQdWhM/versions/b04b1HuX/libIPN-fabric-26.1.2-6.8.3.jar"
     },
+    "b2k8JmOb": {
+      "id": "xaeroworldmap",
+      "version": "1.47.5",
+      "sha256": "770eaaa46d997c56e6d6d1d0372940a89e7edf9550abfa0f8571213b491e9e58",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/b2k8JmOb/xaeroworldmap-fabric-26.4-1.47.5.jar"
+    },
     "eUEhnw8G": {
       "id": "xaerominimap",
       "version": "26.6.1",
@@ -282,11 +323,41 @@
       "sha256": "142616bee5efefb89d1d6908d1c31aecff2da7f055da918573005ed84f027afb",
       "url": "https://cdn.modrinth.com/data/O7RBXm3n/versions/oQFRysLk/InventoryProfilesNext-fabric-26.2-2.3.8.jar"
     },
+    "og1EOcA4": {
+      "id": "xaeroplus",
+      "version": "2.37.3",
+      "sha256": "5d5b3c6093468ce4ee49479c85c4124236ecca20add04c3526e34c40277d3880",
+      "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/og1EOcA4/XaeroPlus-2.37.3%2Bfabric-26.4-WM1.47.4-MM26.6.3.jar"
+    },
+    "sWIT96Fv": {
+      "id": "xaeroworldmap",
+      "version": "1.47.4",
+      "sha256": "dcfc63da74e02d1a9eb6aae4e71c400a181a2e481983728c2d14b8b1d5c7f5da",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/sWIT96Fv/xaeroworldmap-fabric-26.4-1.47.4.jar"
+    },
     "vsdV56wb": {
       "id": "xaeroplus",
       "version": "2.37.1",
       "sha256": "41c985fc994e5916a95cff13fba17ae0b891c7e370ed62bb61a191996ae048c7",
       "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/vsdV56wb/XaeroPlus-2.37.1%2Bfabric-26.1.2-WM1.47.1-MM26.6.1.jar"
+    },
+    "w99BTmsz": {
+      "id": "xaerominimap",
+      "version": "26.6.3",
+      "sha256": "cfadd372d990bc30e5bdcb2b8b45982bcb99628d615bac20ffc1f50563a4a4e6",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/w99BTmsz/xaerominimap-fabric-26.4-26.6.3.jar"
+    },
+    "wOBBq4h9": {
+      "id": "libipn",
+      "version": "6.10.0",
+      "sha256": "bfa6a8d201c4f4454f27a4d18d87fede548841e13fd76a2fe226f7bea4fdebec",
+      "url": "https://cdn.modrinth.com/data/onSQdWhM/versions/wOBBq4h9/libIPN-fabric-26.4-6.10.0.jar"
+    },
+    "wgRyjqxy": {
+      "id": "xaeroplus",
+      "version": "2.37.4",
+      "sha256": "a9109dd509b7c349bd0705e7a45e8c68e2faae039f9c04cc5f877ab10104c936",
+      "url": "https://cdn.modrinth.com/data/EnPUzSTg/versions/wgRyjqxy/XaeroPlus-2.37.4%2Bfabric-26.4-WM1.47.5-MM26.6.4.jar"
     },
     "y8vT21Sb": {
       "id": "inventoryprofilesnext",

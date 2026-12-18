@@ -1,6 +1,7 @@
 package dev.stashroute.marker;
 
 import dev.stashroute.compat.ClientUi;
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.panel.WarehouseCatalog;
 import dev.stashroute.client.ItemTileRenderer;
 import dev.stashroute.storage.ContainerResolver;
@@ -13,8 +14,6 @@ import java.util.Locale;
 import java.util.function.IntBinaryOperator;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -46,9 +45,8 @@ public final class ContainerHud {
     public static void register(Supplier<WarehouseStore.Bucket> bucket, Supplier<ClientLevel> boundLevel,
                                 IntBinaryOperator previewRightBound) {
         var hud = new ContainerHud();
-        HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
-                Identifier.fromNamespaceAndPath("stashroute", "container_preview"),
-                (graphics, delta) -> hud.extract(graphics, bucket.get(), boundLevel.get(), previewRightBound.applyAsInt(graphics.guiWidth(), graphics.guiHeight())));
+        GuiCompat.hud(Identifier.fromNamespaceAndPath("stashroute", "container_preview"),
+                graphics -> hud.extract(graphics, bucket.get(), boundLevel.get(), previewRightBound.applyAsInt(graphics.guiWidth(), graphics.guiHeight())));
     }
 
     private void extract(GuiGraphicsExtractor g, WarehouseStore.Bucket bucket, ClientLevel level, int reservedRight) {

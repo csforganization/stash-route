@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "baselineRefs": [
+    "AGENTS.md"
+  ],
+  "impactStatement": "docs/aegis/work/2026-12-18-fabric-264/impact-statement-draft.json",
+  "compatPlan": "Compatibility boundary not yet refined.",
+  "retirementPlan": "旧版 GUI 仍由 26.1–26.3 使用；待上游 Baritone 正式支持并复测后替换社区版本。",
+  "evidenceBundle": [
+    "docs/aegis/work/2026-12-18-fabric-264/evidence-bundle-draft-fabric-264.json"
+  ]
+}

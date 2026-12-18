@@ -62,7 +62,11 @@ public class BindingProbe {
         ctor.newInstance();
         check(staticField("dev.stashroute.transfer.InventoryProfilesSlots$Api", "BINDING") != null, "Unbound IPN facade");
         boolean send = staticField("dev.stashroute.transfer.QuickOpen$Api", "OPEN") != null;
-        boolean expected = switch (args[1]) { case "bound" -> true; case "rejected" -> false; default -> throw new IllegalArgumentException(args[1]); };
+        boolean expected = switch (args[1]) {
+            case "bound" -> true;
+            case "absent", "rejected" -> false;
+            default -> throw new IllegalArgumentException(args[1]);
+        };
         check(send == expected, "Unexpected Quick Shulker binding: " + send);
         System.out.printf("PASS %s: Xaero and IPN bound, Quick Shulker %s (no packet sent)%n", game, args[1]);
     }

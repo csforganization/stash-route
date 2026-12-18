@@ -7,6 +7,7 @@
 - [项目首页](../README.md)：项目介绍、安装、第一次存取和[洌泉服务器推荐](../README.md#服务器推荐)。
 - [联动模组安装指南](install-integrations.md)：选自己的游戏版本，按想要的功能下载；区分哪些只装客户端、哪些需要服主配合。
 - [玩家指南](player-guide.md)：仓库分区、批量分类、寻路、装盒、投影备货，以及遇到问题时的处理方法。
+- [0.6.13 发布说明](release-0.6.13.md)：26.4 和 26.4.1 共用安装包、社区移植版 Baritone 及选装限制。
 - [0.6.12 发布说明](release-0.6.12.md)：大木桶绑定恢复、备货缺料停止，以及三种安装包的适用范围。
 - [0.6.11 备货与 JEI 验收](acceptance-0.6.11-preparation.md)：0.6.11 安装包哈希、真实前置模组与未解锁橡木台阶的正反例，以及后续本地热修复证据。
 - [0.6.10 的 26.1 三版共用包验收](acceptance-26.1-family.md)：上一版的同一 JAR 跨补丁实机结果和依赖范围。
@@ -30,6 +31,8 @@
 ## 从源码构建（开发者）
 
 在仓库根目录使用 JDK 25，运行 `./gradlew -Pminecraft_version=26.1.2 build`；Windows 使用 `gradlew.bat`。指定 26.1、26.1.1 或 26.1.2 时，默认都以 26.1 为构建目标，生成同一份 `+mc26.1.jar`，在三个正式版上分别验收。指定 26.2、26.3 时仍生成各自的包；省略版本时默认构建 26.2。首次构建需要联网下载依赖；缓存齐全后可加 `--offline`，本地已有对应 Baritone 包可用 `-PbaritoneJar=/绝对路径/对应版本.jar`。安装包在 `build/libs/`，`./gradlew sourceZip` 生成完整源码包。
+
+26.4 / 26.4.1 用 `./gradlew -Pminecraft_version=26.4 jar stageBaritone` 构建共享安装包和独立的测试依赖。Gradle 9.8.0 和 Loom 1.19.7 需用 JDK 25 启动。两版均使用矩阵锁定 SHA-256 的 Baritone 移植包，包括通过 `-PbaritoneJar` 指定的文件。`-Pminecraft_version=26.4.1 -PexactRuntime=true test` 只用于精确运行时回归，不打补丁专用包。
 
 维护者入口：[正式版依赖矩阵](../gradle/compatibility.json) · [每次更新的兼容检查](../.github/workflows/compatibility.yml) · [选装模组接口检查](../scripts/compat-bindings/README.md)。发布前确认 `All 26.x releases passed` 通过。
 

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "affectedLayers": [],
+  "owners": [],
+  "invariants": [
+    "保留旧版、Baritone 必需、共享包逐版测试"
+  ],
+  "compatBoundary": "Compatibility boundary not yet refined.",
+  "nonGoals": [
+    "不发布、不改存档"
+  ]
+}

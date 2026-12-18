@@ -1,5 +1,6 @@
 package dev.stashroute.panel;
 
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
 import java.util.ArrayList;
 import java.util.List;
@@ -7,11 +8,10 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** A keyboard-accessible child menu, bound to the warehouse view that opened it. */
-final class PanelActionScreen extends Screen {
+final class PanelActionScreen extends GuiCompat.BaseScreen {
     record Option(Supplier<Component> label, BooleanSupplier enabled, Runnable action) {}
 
     private final WarehouseScreen owner;

@@ -1,5 +1,6 @@
 package dev.stashroute.client;
 
+import dev.stashroute.compat.GuiCompat;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.compat.ClientUi;
 import dev.stashroute.storage.ContainerKey;
@@ -29,7 +30,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** A client-only rule editor. It never writes to the open menu or the world. */
-final class ClassificationScreen extends Screen {
+final class ClassificationScreen extends GuiCompat.BaseScreen {
     private final Screen parent;
     private final ContainerKey key;
     private final BooleanSupplier isCurrent;

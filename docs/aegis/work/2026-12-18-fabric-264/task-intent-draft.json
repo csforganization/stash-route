@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "requestedOutcome": "适配 StashRoute Fabric 26.4、26.4.1",
+  "goal": "适配 StashRoute Fabric 26.4、26.4.1",
+  "successEvidence": [
+    "矩阵对账、JAR 元数据、逐版测试及实机标记"
+  ],
+  "stopCondition": "缺依赖时明确未验证项，不宣称正式发布",
+  "nonGoals": [
+    "不发布、不改存档"
+  ],
+  "scope": "现有客户端、矩阵、回归脚本和安装说明；main 4a8c290，保留原有 CurseForge 元数据修改",
+  "changeKinds": [
+    "compatibility"
+  ],
+  "riskHints": []
+}

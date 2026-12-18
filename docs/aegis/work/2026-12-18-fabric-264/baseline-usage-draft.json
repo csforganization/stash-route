@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "taskId": "2026-12-18-fabric-264",
+  "requiredBaselineRefs": [
+    "AGENTS.md",
+    "gradle/compatibility.json",
+    "build.gradle",
+    "scripts/qa/README.md"
+  ],
+  "deliveredContextRefs": [],
+  "acknowledgedBeforePlanRefs": [
+    "AGENTS.md",
+    "gradle/compatibility.json",
+    "build.gradle",
+    "scripts/qa/README.md"
+  ],
+  "citedInPlanRefs": [
+    "AGENTS.md",
+    "gradle/compatibility.json",
+    "build.gradle",
+    "scripts/qa/README.md"
+  ],
+  "missingRefs": [],
+  "decision": "continue"
+}

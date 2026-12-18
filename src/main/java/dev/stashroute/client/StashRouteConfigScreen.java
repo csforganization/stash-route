@@ -1,5 +1,6 @@
 package dev.stashroute.client;
 
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -12,7 +13,7 @@ import net.minecraft.network.chat.Component;
 import java.util.function.Consumer;
 
 /** Vanilla preferences screen; changes take effect only after Save succeeds. */
-public final class StashRouteConfigScreen extends Screen {
+public final class StashRouteConfigScreen extends GuiCompat.BaseScreen {
     private final Screen parent;
     private boolean fastTransfers, fastCrafting, returnCraftSurplus;
     private int batchLimit;

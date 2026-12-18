@@ -1,6 +1,7 @@
 package dev.stashroute.map;
 
 import dev.stashroute.compat.ClientUi;
+import dev.stashroute.compat.GuiCompat;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.contract.MapService;
 import dev.stashroute.storage.Region;
@@ -77,7 +78,7 @@ public final class XaeroBridge implements MapService {
             View scope = view(client, screen, true);
             if (!selection.validIn(scope) || api.popup.get(screen) != null || api.hiddenUi.getBoolean(null)) return true;
             for (GuiEventListener child : screen.children()) {
-                if (child instanceof AbstractWidget widget && widget.visible && child.isMouseOver(x, y)) return true;
+                if (child instanceof AbstractWidget widget && GuiCompat.visible(widget) && child.isMouseOver(x, y)) return true;
             }
             var window = client.getWindow();
             var corner = MapProjection.pick(x, y, window.getGuiScaledWidth(), window.getGuiScaledHeight(),
@@ -148,7 +149,7 @@ public final class XaeroBridge implements MapService {
     private static int toolbarY(Screen screen, int left, int right, int height) {
         for (int y = 6; y + 20 <= Math.min(116, height - 8); y += 22) {
             final int row = y;
-            if (screen.children().stream().noneMatch(c -> c instanceof AbstractWidget w && w.visible
+            if (screen.children().stream().noneMatch(c -> c instanceof AbstractWidget w && GuiCompat.visible(w)
                     && w.getX() < right && left < w.getX() + w.getWidth()
                     && w.getY() < row + 20 && row < w.getY() + w.getHeight())) return y;
         }

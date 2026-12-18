@@ -117,7 +117,9 @@ def main():
         print(f"{game} binding subject: {subject.name} sha256={hashlib.sha256(subject.read_bytes()).hexdigest()}", flush=True)
         subprocess.run(gradle + ["-PexactRuntime=true", f"-PcompatBindingInputs={out}", "writeCompatBindingInputs"], cwd=ROOT, check=True)
         inputs = json.loads(out.read_text())
-        profiles = dict(fixtures["profiles"][fixtures["games"][game]])
+        family = fixtures["games"][game]
+        profiles = dict(fixtures["profiles"][family])
+        no_quick = 'quickshulker' in fixtures.get('unavailable', {}).get(family, [])
         neg = fixtures["negativeQuickShulker"].get(game)
         if neg:
             profiles["same-ID negative"] = [neg if fixtures["assets"][k]["id"] == "quickshulker" else k for k in profiles["recent"]]
@@ -126,7 +128,11 @@ def main():
             fetched = dict(pool.map(lambda k: fetch(k, fixtures["assets"][k], temp), keys))
         for profile, group in profiles.items():
             print(f"{game} {profile}: " + ", ".join(fixtures["assets"][k]["id"] + "=" + fixtures["assets"][k]["version"] for k in group), flush=True)
-            probe(inputs, subject, fetched, group, game, "rejected" if neg in group else "bound")
+            has_quick = any(fixtures['assets'][k]['id'] == 'quickshulker' for k in group)
+            if has_quick == no_quick:
+                raise ValueError(f'{game} {profile}: Quick Shulker availability disagrees with profile')
+            expected = 'absent' if no_quick else ('rejected' if neg in group else 'bound')
+            probe(inputs, subject, fetched, group, game, expected)
 
 
 if __name__ == "__main__":

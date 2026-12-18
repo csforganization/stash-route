@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "taskId": "2026-12-18-fabric-264",
+  "taskIntentRef": "docs/aegis/work/2026-12-18-fabric-264/task-intent-draft.json",
+  "baselineRefs": [
+    "AGENTS.md"
+  ],
+  "scopeStatus": "26.4 / 26.4.1 本地 Fabric 适配，不发布。",
+  "compatStatus": "7 个精确客户端完成回归；两版使用同一 26.4 JAR。区分缺少选装、接口绑定和完整玩法。",
+  "retirementStatus": "旧版 GUI 仍由 26.1–26.3 使用；待上游 Baritone 正式支持并复测后替换社区版本。",
+  "newRiskSignals": [],
+  "decision": "continue"
+}

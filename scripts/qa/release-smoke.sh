@@ -33,15 +33,23 @@ while (($#)); do
         *) usage >&2; error "Unknown option: $1";;
     esac
 done
-# The release matrix owns the list of exact targets; don't recreate a second allowlist here.
-python3 - "$root/gradle/compatibility.json" "$mc" <<'PY'
-import json, sys
+[[ $loader && $api && $jar && $baritone ]] || { usage >&2; exit 2; }
+# Pin fork builds even when the caller supplies a local file outside Gradle.
+port=$(python3 - "$root/gradle/compatibility.json" "$mc" "$baritone" <<'PY'
+import hashlib, json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
-    games = json.load(f)["games"]
+    matrix = json.load(f)
+games = matrix['games']
 if sys.argv[2] not in games:
     sys.exit(f"Unknown release-smoke target {sys.argv[2]!r}; choose one of {', '.join(games)}")
+port = matrix['baritonePorts'].get(games[sys.argv[2]]['baritone'])
+if port:
+    with open(sys.argv[3], 'rb') as binary:
+        if hashlib.sha256(binary.read()).hexdigest() != port['sha256']:
+            sys.exit('Unexpected Baritone port SHA-256')
+print('true' if port else 'false')
 PY
-[[ $loader && $api && $jar && $baritone ]] || { usage >&2; exit 2; }
+)
 if $report; then
     [[ " ${optional_ids[*]} " == *' quickshulker '* ]] || error '--preparation-report needs the matching --optional-mod quickshulker=...'
 fi
@@ -87,7 +95,7 @@ if $capture; then
     printf 'lang:zh_cn\nguiScale:2\n' > build/run/clientGameTest/options.txt
 fi
 if ! ./gradlew --no-daemon --console=plain "${gradle_args[@]}" "-Pminecraft_version=$mc" "-Ploader_version=$loader" \
-        "-Pfabric_api_version=$api" "-PsmokeOptional=$ids" "-PsmokeReport=$report" "-PsmokeScreenshot=$capture" runClientGameTest; then
+        "-Pfabric_api_version=$api" "-PsmokeOptional=$ids" "-PsmokeReport=$report" "-PsmokePort=$port" "-PsmokeScreenshot=$capture" runClientGameTest; then
     # Capture diagnostics in CI stdout before removing the fresh stage. Never copy the save or game profile.
     for log in build/run/clientGameTest/qa-compositor.log build/run/clientGameTest/logs/latest.log; do
         if [[ -f $log ]]; then printf '\nLast 100 lines of %s:\n' "$log" >&2; tail -n 100 -- "$log" >&2; fi

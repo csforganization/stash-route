@@ -10,6 +10,21 @@
 
 ## 第二步：按功能下载
 
+<a id="26-4"></a>
+### 26.4 和 26.4.1
+
+使用 Java 25、Fabric Loader 0.20.1 或更新版本。把下面三个文件放进客户端 `mods` 目录：
+
+1. [stashroute-fabric-0.6.13+mc26.4.jar](https://github.com/csforganization/stash-route/releases/download/v0.6.13/stashroute-fabric-0.6.13%2Bmc26.4.jar)（两版通用）。
+2. [Fabric API 0.169.5+26.4.1](https://modrinth.com/mod/fabric-api/version/tqkeSlzt)（同时支持两版）。
+3. [Baritone 社区移植版](https://github.com/MMZaini/baritone/releases/tag/v1.21.0) 的 `baritone-api-fabric-1.21.0.jar`。这是 [上游 PR #5199](https://github.com/cabaletta/baritone/pull/5199) 作者的构建，非上游正式发行物。测试用文件 SHA-256：`0fb5f7b415bf3a71fea822c0dfaf600152563f1605dc1ea596a7cd70512043c1`。不要与旧版或 standalone 包混装。
+
+选装设置入口可用 [Mod Menu 22.0.0-rc.2](https://modrinth.com/mod/modmenu/version/zztVUZrE)。[JECharacters 4.6.9](https://modrinth.com/mod/justenoughcharacters/version/fTpybBSu) 的发布页只列到 26.3，但同一文件在两版均已实测全拼和首字母搜索。地图和锁格的两套接口检查版本见[选装清单](../scripts/compat-bindings/fixtures.json)，接口通过不代表全部地图和锁格操作已实测。
+
+这两版目前没有对应的 MoRanpcy Quick Shulker，便携装拆盒和备货不可用，不影响普通容器存取。26.4.1 不要安装限定 26.4 的 MezzConfig；JEI 不是普通仓库或拼音搜索的前置。
+
+### 26.1 至 26.3
+
 竖着看**自己的游戏版本那一列**。每个链接都指向具体版本的下载页；Modrinth 点 **Download**，GitHub 展开 **Assets** 选 `.jar`。不要下载 `Source code`、`-sources.jar` 或 `-standalone-` 包。
 
 | 想用什么 | 26.1 / 26.1.1 / 26.1.2 | 26.2 | 26.3 |

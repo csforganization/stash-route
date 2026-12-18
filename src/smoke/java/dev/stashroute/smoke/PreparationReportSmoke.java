@@ -2,6 +2,7 @@ package dev.stashroute.smoke;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.compat.ClientUi;
+import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.panel.AmountScreen;
 import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.PreparationReportScreen;
@@ -38,6 +39,21 @@ final class PreparationReportSmoke {
     private static final String PREFIX = "stashroute.prepare.";
 
     private PreparationReportSmoke() {}
+
+    static void checkUnavailable(ClientGameTestContext ctx, boolean jei) {
+        require(!buttonActive(ctx, "stashroute.prepare.open"), "preparation enabled without Quick Shulker");
+        if (jei) {
+            // Loading JEI alone is not proof that it invoked our recipe entrypoint.
+            try {
+                var current = Class.forName("dev.stashroute.transfer.ExtraCraftRecipes").getDeclaredField("current");
+                current.setAccessible(true);
+                var source = current.get(null);
+                require(source != null && ctx.computeOnClient(c -> value(source, "connection") == c.getConnection()),
+                        "JEI lookup not bound to the joined connection");
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        }
+        LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_DISABLED_PASS jei={}", jei);
+    }
 
     static void run(ClientGameTestContext ctx, TestServerContext server, boolean jei) {
         // No recipe give, no emulated plugin, no injected stock or simulated menu. Only world fixture commands.
@@ -183,13 +199,13 @@ final class PreparationReportSmoke {
             catch (IOException e) { throw new AssertionError("Could not export game screenshot " + screenshot, e); }
         }
         String nextKey = PREFIX + "next", prevKey = PREFIX + "prev";
-        require(!canPage(ctx, prevKey), "Previous enabled on the first report page");
-        if (canPage(ctx, nextKey)) {
+        require(!buttonActive(ctx, prevKey), "Previous enabled on the first report page");
+        if (buttonActive(ctx, nextKey)) {
             ctx.clickScreenButton(nextKey);
-            require(ctx.computeOnClient(c -> (int) value(ClientUi.screen(c), "page")) == 1 && canPage(ctx, prevKey),
+            require(ctx.computeOnClient(c -> (int) value(ClientUi.screen(c), "page")) == 1 && buttonActive(ctx, prevKey),
                     "Next did not open the second report page");
             ctx.clickScreenButton(prevKey);
-            require(ctx.computeOnClient(c -> (int) value(ClientUi.screen(c), "page")) == 0 && !canPage(ctx, prevKey),
+            require(ctx.computeOnClient(c -> (int) value(ClientUi.screen(c), "page")) == 0 && !buttonActive(ctx, prevKey),
                     "Previous did not restore the first page");
         } else {
             // A compact no-recipe report may fit on a single page. The successful craft has surplus and two steps.
@@ -203,9 +219,9 @@ final class PreparationReportSmoke {
         ctx.waitForScreen(null);
     }
 
-    private static boolean canPage(ClientGameTestContext ctx, String key) {
+    private static boolean buttonActive(ClientGameTestContext ctx, String key) {
         return ctx.computeOnClient(c -> ClientUi.screen(c).children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-                .filter(b -> b.visible && b.getMessage().getString().equals(Component.translatable(key).getString()))
+                .filter(b -> GuiCompat.visible(b) && b.getMessage().getString().equals(Component.translatable(key).getString()))
                 .findFirst().orElseThrow().active);
     }
 

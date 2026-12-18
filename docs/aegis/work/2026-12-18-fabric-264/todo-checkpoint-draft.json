@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "taskId": "2026-12-18-fabric-264",
+  "currentTodo": "本地适配验证结束",
+  "completedTodos": [
+    "移植 GUI、Mixin、依赖与 QA；完成同包双版本实测及旧版回归"
+  ],
+  "activeSlice": "收尾",
+  "evidenceRefs": [
+    "90-evidence.md"
+  ],
+  "blockedOn": null,
+  "nextStep": "正式发布前确认远端工作流并复核选装依赖",
+  "updatedAt": "2026-12-18"
+}

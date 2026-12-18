@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "aegis.schema.v0",
+  "candidateDocs": [
+    "AGENTS.md",
+    "gradle/compatibility.json",
+    "build.gradle",
+    "scripts/qa/README.md"
+  ],
+  "whyRelevant": "Mojang 新增两版，现有矩阵仅至 26.3；必须以实际依赖验证。",
+  "missingAuthority": []
+}
