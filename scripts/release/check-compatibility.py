@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """CI matrix and finished-jar checks. No Gradle cache or launcher profile required."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import urllib.request
@@ -18,6 +19,48 @@ def check_releases(manifest):
     if not expected or expected != configured:
         raise SystemExit(f'26.x release matrix mismatch: missing={sorted(expected-configured)}, '
                          f'not official={sorted(configured-expected)}; port and smoke-test before release')
+
+
+def dependency_pins():
+    """The family build uses a compile-only JEI jar. Exact clients use report-gate's fixtures."""
+    fixtures = json.loads((ROOT / 'scripts/qa/jei-fixtures.json').read_text())
+    if fixtures['games'].keys() != MATRIX['games'].keys():
+        raise SystemExit('JEI fixtures do not cover exactly the configured releases')
+    build = {game: row['jei'] for game, row in MATRIX['games'].items() if row['line'] == game}
+    tested = {}
+    for game, row in MATRIX['games'].items():
+        keys = fixtures['games'][game]
+        stack = {fixtures['assets'][key]['id']: key for key in keys}
+        missing = 'jei' in fixtures.get('unavailable', {}).get(game, [])
+        if len(keys) != len(stack) or (bool(keys) if missing else 'jei' not in stack):
+            raise SystemExit(f'{game}: inconsistent JEI client fixtures')
+        tested[game] = {**row, 'jei': None, **stack}
+    return {'compileOnlyJeiByLine': build, 'testedDependencyPins': {**MATRIX, 'games': tested}}
+
+
+def check_metadata(version, directory):
+    pins = dependency_pins()
+    for platform in ('modrinth', 'curseforge'):
+        path = ROOT / 'docs' / platform / f'metadata-{version}.json'
+        data = json.loads(path.read_text())
+        if data['platform'] != platform or data['version'] != version or any(data.get(k) != v for k, v in pins.items()):
+            raise SystemExit(f'{path}: incorrect platform, version or dependency pins (see --pins)')
+        covered = []
+        for asset in data['assets']:
+            game = asset['gameVersions'][0]
+            line = MATRIX['games'][game]['line']
+            name = f'stashroute-fabric-{version}+mc{line}.jar'
+            jar = Path(directory) / name
+            inspect(game, jar)
+            with zipfile.ZipFile(jar) as archive:
+                deps = json.loads(archive.read('fabric.mod.json'))['depends']
+            versions = deps['minecraft'] if isinstance(deps['minecraft'], list) else [deps['minecraft']]
+            if (asset['file'] != name or asset['declaredFabricDependencies'] != deps or asset['gameVersions'] != versions
+                    or hashlib.sha256(jar.read_bytes()).hexdigest() != asset['sha256']):
+                raise SystemExit(f'{path}: asset metadata differs from {jar}')
+            covered.extend(versions)
+        if sorted(covered) != sorted(MATRIX['games']):
+            raise SystemExit(f'{path}: each exact release must appear once')
 
 
 def inspect(game, jar):
@@ -49,9 +92,16 @@ if __name__ == '__main__':
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--ci', action='store_true', help='compare Mojang releases and print GitHub Actions matrix')
     group.add_argument('--inspect', nargs=2, metavar=('GAME', 'JAR'))
+    group.add_argument('--pins', action='store_true', help='print build and client dependency fields for release metadata')
+    group.add_argument('--check-metadata', nargs=2, metavar=('VERSION', 'JAR_DIR'),
+                       help='compare both platform checklists to the current matrix, fixtures and finished jars')
     args = parser.parse_args()
     if args.inspect:
         inspect(*args.inspect)
+    elif args.pins:
+        print(json.dumps(dependency_pins(), indent=2))
+    elif args.check_metadata:
+        check_metadata(*args.check_metadata)
     else:
         with urllib.request.urlopen(MANIFEST, timeout=30) as stream:
             check_releases(json.load(stream))

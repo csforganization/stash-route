@@ -98,6 +98,12 @@
     "Mod Menu",
     "Just Enough Characters"
   ],
+  "compileOnlyJeiByLine": {
+    "26.1": "8jzi56L3",
+    "26.2": "j62WSkzi",
+    "26.3": "s5IfQyC6",
+    "26.4": "2ROg0J6d"
+  },
   "testedDependencyPins": {
     "loaderRecent": "0.20.1",
     "baritonePorts": {
@@ -129,13 +135,14 @@
       },
       "26.1.2": {
         "line": "26.1",
-        "jei": "8jzi56L3",
+        "jei": "J55aCpsE",
         "loader": "0.19.3",
         "api": "0.145.4+26.1.2",
         "apiRecent": "0.155.4+26.1.2",
         "baritone": "1.18.0",
         "modmenu": "18.0.0",
-        "modmenuRecent": "18.0.2"
+        "modmenuRecent": "18.0.2",
+        "mezz_config": "7DOlBizd"
       },
       "26.2": {
         "line": "26.2",
@@ -155,7 +162,8 @@
         "apiRecent": "0.168.0+26.3",
         "baritone": "1.20.0",
         "modmenu": "21.0.0",
-        "modmenuRecent": "21.0.2"
+        "modmenuRecent": "21.0.2",
+        "mezz_config": "26GXFp06"
       },
       "26.4": {
         "line": "26.4",
@@ -166,11 +174,12 @@
         "apiRecent": "0.169.5+26.4.1",
         "baritone": "1.21.0",
         "modmenu": "22.0.0-rc.1",
-        "modmenuRecent": "22.0.0-rc.2"
+        "modmenuRecent": "22.0.0-rc.2",
+        "mezz_config": "rwxkWbVa"
       },
       "26.4.1": {
         "line": "26.4",
-        "jei": "2ROg0J6d",
+        "jei": null,
         "loader": "0.20.1",
         "api": "0.169.5+26.4.1",
         "apiRecent": "0.169.5+26.4.1",
