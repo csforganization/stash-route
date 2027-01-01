@@ -1,7 +1,9 @@
 package dev.stashroute.transfer;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import dev.stashroute.compat.GameDataAccess;
 import java.io.IOException;
@@ -14,6 +16,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditions;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,7 +28,7 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 
 /**
  * A remote server can allow manual crafting but send no Fabric grids. Index only the game's
- * built-in data and installed mods' unconditional standard JSON, never a save or a server pack.
+ * built-in data and installed mods' standard JSON, never a save or a server pack.
  * File IO runs once off-thread. Resolve tags and components against the current connection.
  */
 final class BundledCraftRecipes {
@@ -48,6 +52,7 @@ final class BundledCraftRecipes {
             var matches = new ArrayList<CraftPlan.Recipe>();
             for (var json : index.getOrDefault(id, List.of())) {
                 try {
+                    if (!enabled(json, ops, registries)) continue;
                     // A missing tag, component or registry entry invalidates just this variant.
                     var parsed = GameDataAccess.recipeCodec().parse(ops, json).result().orElse(null);
                     if (parsed instanceof CraftingRecipe recipe && synced.needs(recipe)) {
@@ -60,6 +65,14 @@ final class BundledCraftRecipes {
             }
             return matches;
         };
+    }
+
+    // Only evaluate recognized conditions for a requested candidate on the game thread.
+    // A disabled or unrecognized condition must never turn into an unconditional recipe.
+    static boolean enabled(JsonObject json, DynamicOps<JsonElement> ops, HolderLookup.Provider registries) {
+        var conditions = json.get(ResourceConditions.CONDITIONS_KEY);
+        return conditions == null || ResourceCondition.CONDITION_CODEC.parse(ops, conditions).result()
+                .filter(condition -> GameDataAccess.testCondition(condition, registries)).isPresent();
     }
 
     private static Map<Identifier, List<JsonObject>> load() {
@@ -103,7 +116,7 @@ final class BundledCraftRecipes {
             var bytes = stream.readNBytes(MAX_BYTES + 1);
             if (bytes.length > MAX_BYTES) return;
             var json = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-            if (!json.has("type") || !json.has("result") || json.has("fabric:load_conditions")
+            if (!json.has("type") || !json.has("result")
                     || json.has("neoforge:conditions") || json.has("conditions")) return;
             var type = Identifier.tryParse(json.get("type").getAsString());
             if (type == null || !type.getNamespace().equals("minecraft")

@@ -1,5 +1,7 @@
 package dev.stashroute.transfer;
 
+import com.google.gson.JsonObject;
+import com.mojang.serialization.JsonOps;
 import dev.stashroute.panel.ItemIdentity;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -10,6 +12,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditions;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
@@ -28,6 +33,7 @@ public final class RecipeCoverageProbe {
     public static void check(ClientGameTestContext ctx, TestServerContext server, boolean jei) {
         var expected = server.computeOnServer(s -> {
             var grids = new HashMap<Grid, String>();
+            var context = SlotDisplayContext.fromLevel(s.overworld());
             for (var holder : s.getRecipeManager().getRecipes()) {
                 if (!(holder.value() instanceof CraftingRecipe r)
                         || r.getClass() != ShapedRecipe.class && r.getClass() != ShapelessRecipe.class
@@ -43,6 +49,11 @@ public final class RecipeCoverageProbe {
                     for (var item : ingredient.items().toList()) {
                         var stack = new ItemStack(item.value());
                         if (ingredient.test(stack)) options.add(ItemIdentity.of(stack));
+                    }
+                    // Component-constrained choices such as a water bottle need a concrete stack.
+                    // Keep independent item enumeration too, so a broken display cannot hide a tag.
+                    for (var stack : ingredient.display().resolveForStacks(context)) {
+                        if (!stack.isEmpty() && ingredient.test(stack)) options.add(ItemIdentity.of(stack));
                     }
                     cells.put(i / width * 3 + i % width, options);
                 }
@@ -73,6 +84,7 @@ public final class RecipeCoverageProbe {
                 if (visible < 500) throw new AssertionError("Incomplete JEI crafting catalogue: " + visible);
             } else {
                 // Test the no-sync path on each release, independent of the integrated server.
+                checkConditions(c.getConnection().registryAccess());
                 var lookup = BundledCraftRecipes.lookup(c.getConnection().registryAccess(),
                         new ExtraCraftRecipes.SyncedGrids(false, false));
                 var bundled = new ArrayList<CraftPlan.Recipe>();
@@ -83,6 +95,23 @@ public final class RecipeCoverageProbe {
                     "STASHROUTE_CATALOGUE_PASS jei={} outputs={} grids={} missing=0 bundled={} visibleJei={}",
                     jei, targets.size(), expected.size(), !jei, visible);
         });
+    }
+
+    private static void checkConditions(HolderLookup.Provider registries) {
+        var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        var json = new JsonObject();
+        for (boolean expected : new boolean[]{true, false}) {
+            var condition = ResourceConditions.allModsLoaded(expected ? "stashroute" : "stashroute_missing_fixture");
+            json.add(ResourceConditions.CONDITIONS_KEY, ResourceCondition.LIST_CODEC.encodeStart(ops,
+                    List.of(ResourceConditions.alwaysTrue(), condition)).getOrThrow());
+            if (BundledCraftRecipes.enabled(json, ops, registries) != expected) {
+                throw new AssertionError("Incorrect Fabric recipe condition: " + json);
+            }
+        }
+        var invalid = new JsonObject();
+        invalid.addProperty("condition", "stashroute:missing_condition");
+        json.add(ResourceConditions.CONDITIONS_KEY, invalid);
+        if (BundledCraftRecipes.enabled(json, ops, registries)) throw new AssertionError("Unknown condition was accepted");
     }
 
     private static void verify(String source, List<CraftPlan.Recipe> recipes, Map<Grid, String> expected) {

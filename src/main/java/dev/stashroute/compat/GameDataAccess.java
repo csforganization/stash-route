@@ -1,10 +1,16 @@
 package dev.stashroute.compat;
 
 import com.mojang.serialization.Codec;
+import java.util.Optional;
 import java.util.stream.Stream;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Registry;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.Recipe;
@@ -15,6 +21,15 @@ public final class GameDataAccess {
     private GameDataAccess() {}
 
     public static Codec<Recipe<?>> recipeCodec() { return Recipe.CODEC; }
+
+    public static boolean testCondition(ResourceCondition condition, HolderLookup.Provider registries) {
+        return condition.test(new RegistryOps.RegistryInfoLookup() {
+            @Override public <T> Optional<RegistryOps.RegistryInfo<T>> lookup(ResourceKey<? extends Registry<? extends T>> key) {
+                return registries.lookup(key).map(RegistryOps.RegistryInfo::fromRegistryLookup);
+            }
+        });
+    }
+
     public static int chunkX(ClientboundLevelChunkWithLightPacket packet) { return packet.getX(); }
     public static int chunkZ(ClientboundLevelChunkWithLightPacket packet) { return packet.getZ(); }
     public static BlockHitResult hit(ServerboundUseItemOnPacket packet) { return packet.getHitResult(); }

@@ -97,7 +97,7 @@ final class PreparationReportSmoke {
         server.runCommand("gamerule minecraft:limited_crafting true");
         ctx.waitFor(c -> c.player.getDoLimitedCrafting());
         var denied = runJob(ctx);
-        assertLimited(denied);
+        ctx.runOnClient(c -> assertLimited(denied));
         assertStock(ctx, server, false);
         if (!jei) inspectReport(ctx, false);
         LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_LIMITED_PASS unchangedLogs=64 stored=0");

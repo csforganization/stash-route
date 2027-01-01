@@ -134,6 +134,22 @@ class PortableCraftingTest {
     }
 
     @Test
+    void aReturnedBottleMayShowANewPreviewButOnlyTheOriginalResultCanBeCarried() {
+        var inputs = List.of(new Input(0, new ItemStack(Items.HONEY_BOTTLE)));
+        var sugar = new ItemStack(Items.SUGAR, 3);
+        var bottle = new ItemStack(Items.GLASS_BOTTLE);
+        var other = new ItemStack(Items.DIAMOND);
+        for (var cursor : List.of(sugar, other)) {
+            var take = Evidence.take(4, inputs, sugar);
+            assertTrue(take.slot(5, 0, ItemStack.EMPTY));
+            assertTrue(take.slot(6, 0, other));
+            assertTrue(take.slot(7, 1, bottle));
+            assertEquals(cursor == sugar, take.cursor(cursor));
+            assertEquals(cursor == sugar, take.complete());
+        }
+    }
+
+    @Test
     void takeRejectsRemainderAndOutOfSequencePackets() {
         var inputs = List.of(new Input(8, new ItemStack(Items.STONE)));
         var batch = new ItemStack(Items.EMERALD);

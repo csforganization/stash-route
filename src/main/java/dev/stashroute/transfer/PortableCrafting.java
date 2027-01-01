@@ -411,8 +411,12 @@ public final class PortableCrafting {
     }
 
     private boolean collectible(int remaining) {
-        return exactGrid(remaining) && same(bound.items[resultSlot()], remaining > 0 ? output : ItemStack.EMPTY)
-                && (remaining == 0 || bound.slots[resultSlot()].isActive() && bound.slots[resultSlot()].mayPickup(player));
+        if (!exactGrid(remaining)) return false;
+        // A returned container may itself have a crafting recipe. This phase only deposits
+        // the confirmed cursor stack and removes the containers. Never take their preview.
+        if (remaining == 0) return !repetition.returns.isEmpty() || bound.items[resultSlot()].isEmpty();
+        return same(bound.items[resultSlot()], output) && bound.slots[resultSlot()].isActive()
+                && bound.slots[resultSlot()].mayPickup(player);
     }
 
     private void sendTake(CraftBatch.Take take, int offset, int beforeRuns) {
@@ -887,10 +891,17 @@ public final class PortableCrafting {
             var deltas = new ArrayList<Delta>();
             // ResultSlot.onTake updates the preview on each ingredient change, then vanilla
             // broadcasts the final grid and carried stack. A seed leaves every cell populated.
+            boolean hasContainer = false;
             for (int i = 0; i < inputs.size(); i++) {
                 // Replacing a consumed ingredient with a container triggers a second preview.
-                if (!inputs.get(i).remainder().isEmpty()) deltas.add(new Delta(RESULT, null));
-                deltas.add(new Delta(RESULT, beforeRuns > 1 ? actual : i == inputs.size() - 1 ? ItemStack.EMPTY : null));
+                if (!inputs.get(i).remainder().isEmpty()) {
+                    hasContainer = true;
+                    deltas.add(new Delta(RESULT, null));
+                }
+                // An empty grid must clear the preview. If containers remain, their recipe
+                // is irrelevant to this take. Verify each cell and the cursor below.
+                boolean empty = !hasContainer && i == inputs.size() - 1;
+                deltas.add(new Delta(RESULT, beforeRuns > 1 ? actual : empty ? ItemStack.EMPTY : null));
             }
             for (var input : inputs) {
                 deltas.add(new Delta(input.cell + FIRST_CELL,

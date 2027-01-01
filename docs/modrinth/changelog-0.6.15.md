@@ -3,11 +3,11 @@
 **Auto-craft before unlocking recipes.** Open Material Preparation, add your items and enable Auto crafting. Standard shaped and shapeless crafting table recipes work without a recipe book entry when the server allows manual crafting. JEI is optional.
 
 - Preparation checks alternative recipes for every requested item and its intermediates, even on long lists. It can use a different recipe if your known one needs materials you lack.
-- When the server does not sync a recipe family, StashRoute can read unconditional recipes of that type bundled with the game and installed mods. JEI can contribute additional public crafting table recipes.
-- Recipes such as cake and honey blocks now return empty buckets and glass bottles to the staging slots. The surplus setting controls whether those containers go back into storage.
+- When the server does not sync a recipe family, StashRoute can read standard recipes of that type bundled with the game and installed mods. It checks Fabric load conditions against the current client. JEI can contribute additional public crafting table recipes.
+- Recipes such as cake and honey blocks now return empty buckets and glass bottles to the staging slots. The surplus setting controls whether those containers go back into storage. A new recipe preview for an empty bottle no longer interrupts collection.
 - In a Minecraft 26.2 multiplayer test, a single list returned a billiards cue, a billiards table, a book and five oak slabs. All four recipes were locked at the start. The guest returned all eight items both with and without JEI.
 
-Servers can enforce limited crafting or change recipes with data packs. The report now identifies the limited crafting rule. StashRoute checks the actual server result before collecting it. Furnaces, machines and special recipes with dynamic outputs are outside the crafting table workflow.
+Servers can enforce limited crafting or change recipes with data packs. The report now identifies the limited crafting rule. If two recipes use identical inputs for different outputs, the server decides which item can be crafted. StashRoute checks the actual result before collecting it. Furnaces, machines and special recipes with dynamic outputs are outside the crafting table workflow.
 
 ### Installation
 

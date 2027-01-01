@@ -19,7 +19,7 @@
 
 ## SHA-256
 
-- `stashroute-fabric-0.6.15+mc26.1.jar`  `ba3bdfb5f2718231724a884ec39bf9cc79e9bb74506eb66e7722a753befa0558`
-- `stashroute-fabric-0.6.15+mc26.2.jar`  `629c4f7871b43ba4f3539c1cd04f59f56165184f40940d524712650ecb0c44ad`
-- `stashroute-fabric-0.6.15+mc26.3.jar`  `793cb1212cb736c2de7a751dc0a90d6439e09016fd55bfbd249d93b4a1b0513a`
-- `stashroute-fabric-0.6.15+mc26.4.jar`  `93b44828f06abc459c030198f7dd5523e08f9640b1cba5a08866b0cc1ed1be72`
+- `stashroute-fabric-0.6.15+mc26.1.jar`  `2fdcbbba197335fc6dd050d6644c9b9d8bb9548d78bbca6e8635df4b5e3e657a`
+- `stashroute-fabric-0.6.15+mc26.2.jar`  `ac2bd19d389c4a70819ab289047058d655e2c7b49de2dea7bdf9446f78fcd751`
+- `stashroute-fabric-0.6.15+mc26.3.jar`  `57b1da732a4c4dab153ee99a18031ef436c695b98a5c1cb33e457d19bf7118d2`
+- `stashroute-fabric-0.6.15+mc26.4.jar`  `320db341901f284598b113aaaec95d15dcb872510c3177d45a8dd3901a17923a`
