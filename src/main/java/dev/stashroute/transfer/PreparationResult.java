@@ -15,7 +15,7 @@ public record PreparationResult(ProjectionRequest request, Map<ItemIdentity, Lon
                                 Map<ItemIdentity, Long> surplusCarried, TransferController.Reason surplusCause,
                                 boolean surplusUncertain, Issue issue, TransferController.Reason cause, boolean recovery) {
     public enum Issue { COMPLETE, STOCK, EMPTY_BOXES, RETURN_FAILED, NOT_PACKABLE, STOPPED }
-    public enum StepState { DONE, PARTIAL, NOT_RUN, BLOCKED_MATERIAL, NO_RECIPE, CYCLE, LIMIT }
+    public enum StepState { DONE, PARTIAL, NOT_RUN, BLOCKED_MATERIAL, NO_RECIPE, RESTRICTED, CYCLE, LIMIT }
     public record Step(ItemIdentity output, int yield, long runs, long confirmed, StepState state, List<Integer> requires) {
         public Step { requires = List.copyOf(requires); }
     }
@@ -38,7 +38,7 @@ public record PreparationResult(ProjectionRequest request, Map<ItemIdentity, Lon
         return frozen(counts);
     }
 
-    public enum StockProblem { DIRECT_SHORTAGE, TARGET_RECIPE, MATERIAL, PLAN_LIMIT, UNRESOLVED }
+    public enum StockProblem { DIRECT_SHORTAGE, TARGET_RECIPE, LIMITED_CRAFTING, MATERIAL, PLAN_LIMIT, UNRESOLVED }
 
     /** Interpret only an ordinary stock outcome. A NO_RECIPE dependency means an ingredient
      * cannot be synthesized, not that the requested finished item lacks a recipe. The final
@@ -64,12 +64,17 @@ public record PreparationResult(ProjectionRequest request, Map<ItemIdentity, Lon
         }
         if (limited) return StockProblem.PLAN_LIMIT;
         var noRecipeRoots = new HashSet<ItemIdentity>();
+        var restrictedRoots = new HashSet<ItemIdentity>();
         var blockedRoots = new HashSet<ItemIdentity>();
         for (int i = 0; i < crafting.size(); i++) {
             var step = crafting.get(i);
             if (dependencies.contains(i) || !left.contains(step.output())) continue;
+            if (step.state() == StepState.RESTRICTED) restrictedRoots.add(step.output());
             if (step.state() == StepState.NO_RECIPE) noRecipeRoots.add(step.output());
             if (step.state() == StepState.BLOCKED_MATERIAL) blockedRoots.add(step.output());
+        }
+        if (missingRaw.isEmpty() && blockedRoots.isEmpty() && restrictedRoots.containsAll(left)) {
+            return StockProblem.LIMITED_CRAFTING;
         }
         if (missingRaw.isEmpty() && blockedRoots.isEmpty() && noRecipeRoots.containsAll(left)) {
             return StockProblem.TARGET_RECIPE;

@@ -11,6 +11,7 @@ scenario=
 baritone=
 mods=()
 preparation_ipn=()
+unlocked_guest_jei=
 modmenu=
 preparation_modmenu=
 add_mods() {
@@ -68,10 +69,18 @@ while (($#)); do
             preparation_ipn=("${2:?expected Inventory Profiles Next jar}" "${3:?expected libIPN jar}" "${4:?expected Fabric Language Kotlin jar}")
             shift 4 ;;
         --preparation-absent) set_scenario preparation-absent; shift ;;
+        --unlocked-crafting)
+            set_scenario unlocked-crafting "${2:?expected Quick Shulker jar}" "${3:?expected Rhythm of the Racket jar}"
+            shift 3 ;;
+        --guest-jei)
+            [[ $scenario == unlocked-crafting ]] || { printf '%s requires --unlocked-crafting.\n' --guest-jei >&2; exit 2; }
+            [[ -z $unlocked_guest_jei ]] || { printf 'Specify --guest-jei only once.\n' >&2; exit 2; }
+            unlocked_guest_jei=$(realpath -e -- "${2:?expected Fabric JEI jar}")
+            shift 2 ;;
         --preparation-modmenu) preparation_modmenu=${2:?expected Mod Menu jar}; shift 2 ;;
         --cookery) set_scenario cookery "${2:?expected Fabric Cookery jar}"; shift 2 ;;
         --category) set_scenario category "${2:?expected Farmers Delight jar}" "${3:?expected Ubes Delight jar}"; shift 3 ;;
-        *) printf 'Usage: bash %s [--jar finished.jar --baritone-jar baritone.jar] [--loopback] [--xaero world-map.jar minimap.jar xaeroplus.jar | --baritone baritone.jar | --jei jei.jar | --jecharacters jecharacters.jar | --held-actions | --held-actions-restart | --markers | --batch-resume | --pack quickshulker.jar | --preparation quickshulker.jar [--preparation-ipn ipn.jar libipn.jar kotlin.jar] | --preparation-absent | --cookery cookery.jar | --category farmers-delight.jar ubes-delight.jar] [--prepare-only]\n' "$0" >&2; exit 2 ;;
+        *) printf 'Usage: bash %s [--jar finished.jar --baritone-jar baritone.jar] [--loopback] [--xaero world-map.jar minimap.jar xaeroplus.jar | --baritone baritone.jar | --jei jei.jar | --jecharacters jecharacters.jar | --held-actions | --held-actions-restart | --markers | --batch-resume | --pack quickshulker.jar | --preparation quickshulker.jar [--preparation-ipn ipn.jar libipn.jar kotlin.jar] | --preparation-absent | --unlocked-crafting quickshulker.jar rhythm-of-the-racket.jar [--guest-jei jei.jar] | --cookery cookery.jar | --category farmers-delight.jar ubes-delight.jar] [--prepare-only]\n' "$0" >&2; exit 2 ;;
     esac
 done
 if ((${#preparation_ipn[@]})); then
@@ -97,6 +106,10 @@ if [[ -n $baritone ]]; then
         printf 'Expected a binary Baritone JAR: %s\n' "$baritone" >&2; exit 2
     fi
 fi
+if [[ -n $unlocked_guest_jei && ( ! -f $unlocked_guest_jei || $unlocked_guest_jei != *.jar || $unlocked_guest_jei == *-sources.jar ) ]]; then
+    printf 'Expected a binary JEI jar: %s\n' "$unlocked_guest_jei" >&2
+    exit 2
+fi
 if [[ -n $scenario ]]; then
     if [[ -z $jar ]]; then
         printf '%s requires --jar; it uses a separate TCP guest.\n' "$scenario" >&2; exit 2
@@ -115,7 +128,7 @@ cp -- "$root/gradle/compatibility.json" "$stage/gradle/"
 # Keep the historical complex probe on its tested environment, regardless of the new release floors.
 printf '\nminecraft_version=26.2\nloader_version=0.19.5\nfabric_api_version=0.161.0+26.2\n' >> "$stage/gradle.properties"
 cp -- "$qa_dir/isolated-client.gradle" "$qa_dir/headless-java.sh" "$qa_dir/launch-clients.sh" "$stage/"
-cp -- "$qa_dir/"{VanillaSmoke,LoopbackSmoke,HeldActionsSmoke,TransferSmoke,TravelSmoke,XaeroSmoke,BaritoneSmoke,JeiSmoke,CategorySmoke,MarkerSmoke,CookerySmoke,PackSmoke,PreparationSmoke,PreparationFileFixture,IpnTransferSmoke,TransferClickProbe}.java \
+cp -- "$qa_dir/"{VanillaSmoke,LoopbackSmoke,HeldActionsSmoke,TransferSmoke,TravelSmoke,XaeroSmoke,BaritoneSmoke,JeiSmoke,CategorySmoke,MarkerSmoke,CookerySmoke,PackSmoke,PreparationSmoke,UnlockedCraftingSmoke,PreparationFileFixture,IpnTransferSmoke,TransferClickProbe}.java \
     "$stage/src/gametest/java/dev/stashroute/qa/"
 cp -- "$qa_dir/"{TransferClickMixin,LargeBarrelRecoveryMixin}.java "$stage/src/gametest/java/dev/stashroute/qa/mixin/"
 cp -- "$qa_dir/fabric.mod.json" "$qa_dir/stashroute-qa.mixins.json" "$stage/src/gametest/resources/"
@@ -140,6 +153,9 @@ if [[ -n $scenario ]]; then
     for i in "${!mods[@]}"; do
         cp -- "${mods[i]}" "$stage/integration/dependency-$i.jar"
     done
+fi
+if [[ -n $unlocked_guest_jei ]]; then
+    cp -- "$unlocked_guest_jei" "$stage/integration/guest-jei.jar"
 fi
 if [[ -n $preparation_modmenu ]]; then
     cp -- "$preparation_modmenu" "$stage/integration/modmenu.jar"

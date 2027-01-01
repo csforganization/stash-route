@@ -5,7 +5,7 @@
 Read the exact Minecraft, Fabric Loader, Fabric API, Baritone and Mod Menu versions from [the release matrix](../../gradle/compatibility.json). Build `+mc26.1.jar` against 26.1 for **26.1, 26.1.1 and 26.1.2** and `+mc26.4.jar` against 26.4 for **26.4 and 26.4.1**. Keep each SHA-256 unchanged across its exact `--mc` targets. Do not substitute a binary recompiled against a patch release. The 26.2 and 26.3 targets still have their own JARs. For each target, run the older endpoint without optional mods, the older endpoint with Mod Menu, and the recent endpoint with Mod Menu and JECharacters. For example:
 
 ```sh
-jar=build/libs/stashroute-fabric-0.6.14+mc26.2.jar
+jar=build/libs/stashroute-fabric-0.6.15+mc26.2.jar
 baritone=/path/to/baritone-api-fabric-1.19.0.jar
 probe=(bash scripts/qa/release-smoke.sh --mc 26.2 --jar "$jar" --baritone-jar "$baritone")
 "${probe[@]}" --loader 0.19.3 --fabric-api 0.160.0+26.2
@@ -22,6 +22,8 @@ For a community Baritone port the runner also verifies the supplied binary again
 
 Run `python3 scripts/qa/report-gate.py --game GAME --jar SUBJECT --baritone-jar BARITONE`. It uses the matching Quick Shulker on the integrated server and client; one scenario omits JEI and one installs the pinned JEI build **with any required external MezzConfig**. On 26.2 the tested JEI JAR already includes its required library. The recipe-book state, enabled server rules, returned target, surplus and report UI are checked in the game, not inferred from method signatures. See [recipe-source fixtures](jei-fixtures.json) for exact inputs.
 
+With both JEI configurations, the same locked oak slab request first leaves 64 logs untouched under limited crafting, then returns five slabs when the rule is disabled. The fixture compares the entire standard shaped and shapeless server catalogue with one multi-target client lookup, including counts, components and every ingredient alternative. Without JEI it also verifies the bundled data independently and prepares cake and a honey block with fixed container returns. With JEI it checks the live public catalogue and, on 26.2, three lecterns. Matching a grid does not mean every grid was physically crafted.
+
 The full report command rejects unavailable stacks. CI uses `--check-available` to exercise the supported scenarios and emit explicit warnings for missing dependencies. For both 26.4 and 26.4.1, test Quick Shulker 3.1.1-26.4 alone and with JEI 32.5.0.18 plus MezzConfig 0.7.6. The bare-client run still checks that preparation is disabled without Quick Shulker. The compilation target uses a separate compile-only JEI pin.
 
 ## Detailed 26.2 regression suite
@@ -33,9 +35,15 @@ Use an existing Java 25 toolchain and a **prewarmed Gradle/Loom cache** (Gradle 
 bash scripts/qa/run-smoke.sh
 
 # Two actual Minecraft processes over private loopback TCP; only the guest loads StashRoute
-jar=build/libs/stashroute-fabric-0.6.14+mc26.2.jar
+jar=build/libs/stashroute-fabric-0.6.15+mc26.2.jar
 baritone=/path/to/baritone-api-fabric-1.19.0.jar
 bash scripts/qa/run-smoke.sh --loopback --jar "$jar" --baritone-jar "$baritone"
+
+# Optional TCP crafting case with a real 26.2 content mod. Only the guest has StashRoute.
+quick=/path/to/quickshulker-3.1.0-26.2.jar
+sports=/path/to/Rhythm-of-the-Racket.jar
+bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --unlocked-crafting "$quick" "$sports"
+bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --unlocked-crafting "$quick" "$sports" --guest-jei /path/to/jei-26.2-fabric-30.48.0.244.jar
 
 # Run integration scenarios independently with the exact 26.2 Fabric dependencies
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --markers
@@ -107,6 +115,7 @@ When the DSH command provider itself fails before Bash starts with `ENOSPC`, ass
 - At the end of a loopback run with Baritone 1.19.0, the isolated guest disconnects normally, returns to the title screen, stops that version's executor and verifies that its workers terminate. Without this test teardown, Baritone-only controls have reproduced JVM exit 248 because its cache workers remain alive after main. The teardown is compiled only into the QA fixture and cannot verify shutdown in an ordinary client. A nonzero guest JVM exit still fails the Gradle task.
 - With caller-supplied `--xaero` binaries, the two-process TCP fixture loads the three exact versions only in the guest. The guest uses the actual World Map buttons to pick two corners, saves and deletes the region, and checks the overlay registration. The host separately checks that the map operations did not change stock. This check does not measure minimap pixels. It does not download or extract dependencies from a launcher profile.
 - `--pack` also fills all 54 chest slots, then requests 10 iron from a portable shulker. A read-only visit must leave all 10 in the box with zero slot clicks. The host then frees five spaces without updating the guest cache. The next request must recheck, store five and leave five in the box with an empty cursor and no loose iron.
+- `--unlocked-crafting` uses Quick Shulker and Rhythm of the Racket on both ends. The guest requests a cue, a billiards table, a book and five oak slabs in one draft, with all four recipes absent from the recipe book. The host checks the packed box, the two surplus units and the untouched personal slots. The optional `--guest-jei` flag loads JEI on the guest only.
 - The 26.2 bare release gate shift-clicks the only ingot before first classification. It checks the warehouse board for stale inventory, then returns the ingot and runs the minecart and automatic transfer scenarios. The 26.2 JEI gate chooses between two identically named regions by bounds and blacklists the first empty box (red). The server must find three lecterns in the returned blue box and the red box in its original slot.
 
 ## Evidence and boundaries

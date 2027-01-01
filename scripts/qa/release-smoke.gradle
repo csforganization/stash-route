@@ -59,8 +59,10 @@ tasks.named('runClientGameTest', JavaExec) {
         }
         if (report) {
             boolean jei = optional.tokenize(',').contains('jei')
-            required << "STASHROUTE_PREP_REPORT_PASS jei=${jei} returned=${jei ? 5 : 0} lockedAtStart=true"
-            if (jei) required << 'STASHROUTE_PREP_LIMITED_PASS unchangedLogs=64 stored=0'
+            required << "STASHROUTE_PREP_REPORT_PASS jei=${jei} returned=5 lockedAtStart=true"
+            required << "STASHROUTE_CATALOGUE_PASS jei=${jei}"
+            if (!jei) required << 'STASHROUTE_CONTAINERS_PASS cake=1 honeyBlock=1 bottles=5 buckets=3 sugar=1'
+            required << 'STASHROUTE_PREP_LIMITED_PASS unchangedLogs=64 stored=0'
             if (jei && minecraft_version == '26.2') {
                 required << 'STASHROUTE_WAREHOUSE_PICK_PASS duplicates=2'
                 required << 'STASHROUTE_LECTERN_PASS stored=3 spruceLogs=6 books=9 returned=blue retained=red'
@@ -82,6 +84,7 @@ tasks.named('runClientGameTest', JavaExec) {
         if (output.contains('Client gametests failed') || !required.every { output.contains(it) }) {
             throw new GradleException("Missing successful client evidence: ${required}")
         }
+        if (report) logger.lifecycle(output.readLines().find { it.contains('STASHROUTE_CATALOGUE_PASS') })
         required.each { logger.lifecycle(it.toString()) }
     }
 }

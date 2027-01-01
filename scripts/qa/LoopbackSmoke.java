@@ -112,6 +112,8 @@ final class LoopbackSmoke {
                 PreparationSmoke.host(context, server, GUEST);
             } else if (signalled("preparation-absent")) {
                 PreparationSmoke.hostAbsent(context, server, GUEST, moved);
+            } else if (signalled("unlocked-crafting")) {
+                UnlockedCraftingSmoke.host(context, server, GUEST);
             } else if (signalled("pack")) {
                 PackSmoke.host(context, server, GUEST, 42 - moved);
             } else if (signalled("cookery")) {
@@ -221,6 +223,8 @@ final class LoopbackSmoke {
                 PreparationSmoke.guest(context);
             } else if (signalled("preparation-absent")) {
                 PreparationSmoke.guestAbsent(context, moved);
+            } else if (signalled("unlocked-crafting")) {
+                UnlockedCraftingSmoke.guest(context);
             } else if (signalled("pack")) {
                 PackSmoke.guest(context);
             } else if (signalled("cookery")) {

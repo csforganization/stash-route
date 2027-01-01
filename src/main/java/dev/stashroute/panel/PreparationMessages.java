@@ -24,6 +24,8 @@ public final class PreparationMessages {
             return label("result.stopped_reason", stored, requested, reason(result.cause()));
         }
         return switch (result.stockProblem()) {
+            case LIMITED_CRAFTING -> label("result.limited_crafting", stored, requested,
+                    result.outstanding().keySet().iterator().next().stack().getHoverName());
             case TARGET_RECIPE -> label("result.no_recipe", stored, requested,
                     result.outstanding().keySet().iterator().next().stack().getHoverName());
             case MATERIAL -> {
@@ -45,6 +47,7 @@ public final class PreparationMessages {
         return switch (result.issue()) {
             case STOCK -> label(switch (result.stockProblem()) {
                 case TARGET_RECIPE -> "advice.recipe";
+                case LIMITED_CRAFTING -> "advice.limited_crafting";
                 case MATERIAL -> "advice.material";
                 case DIRECT_SHORTAGE -> "advice.direct";
                 case PLAN_LIMIT -> "advice.plan_limit";

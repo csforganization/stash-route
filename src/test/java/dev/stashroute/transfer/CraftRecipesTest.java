@@ -72,6 +72,20 @@ class CraftRecipesTest {
     }
 
     @Test
+    void wideDisplayKeepsTheSupportedAlternativeEvenWhenOtherChoicesAreInvalid() {
+        var book = new ClientRecipeBook();
+        var many = new java.util.ArrayList<SlotDisplay>(java.util.Collections.nCopies(180, new SlotDisplay.ItemSlotDisplay(Items.STONE)));
+        many.add(new SlotDisplay.ItemSlotDisplay(Items.ENDER_PEARL));
+        book.add(entry(1, new ShapelessCraftingRecipeDisplay(List.of(new SlotDisplay.Composite(many)), result(1), table()),
+                List.of(Ingredient.of(Items.ENDER_PEARL))));
+        book.rebuildCollections();
+        var recipes = capture(book);
+        assertEquals(1, recipes.size());
+        assertEquals(List.of(Items.ENDER_PEARL), recipes.getFirst().ingredients().getFirst().alternatives().stream()
+                .map(ItemStack::getItem).toList());
+    }
+
+    @Test
     void rejectsMissingMetadataNonCraftingAndAmbiguousOrUnsupportedDisplays() {
         var book = new ClientRecipeBook();
         var stone = new SlotDisplay.ItemSlotDisplay(Items.STONE);

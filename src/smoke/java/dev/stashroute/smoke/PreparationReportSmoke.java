@@ -28,6 +28,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
@@ -92,37 +93,113 @@ final class PreparationReportSmoke {
             if (!craft.selected()) craft.onPress(new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
             require(craft.selected(), "auto-crafting was not enabled");
         });
-        if (jei) {
-            // The synchronized server rule must win over JEI, even in a singleplayer fixture.
-            server.runCommand("gamerule minecraft:limited_crafting true");
-            ctx.waitFor(c -> c.player.getDoLimitedCrafting());
-            var denied = runJob(ctx);
-            assertMissingRecipe(denied);
-            assertStock(ctx, server, false);
-            LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_LIMITED_PASS unchangedLogs=64 stored=0");
-            server.runCommand("gamerule minecraft:limited_crafting false");
-            ctx.waitFor(c -> !c.player.getDoLimitedCrafting());
-            openPreparation(ctx); // the draft and craft checkbox persist; don't re-grant recipes.
-        }
+        // Test both rule states on the same unopened inventory, with and without JEI.
+        server.runCommand("gamerule minecraft:limited_crafting true");
+        ctx.waitFor(c -> c.player.getDoLimitedCrafting());
+        var denied = runJob(ctx);
+        assertLimited(denied);
+        assertStock(ctx, server, false);
+        if (!jei) inspectReport(ctx, false);
+        LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_LIMITED_PASS unchangedLogs=64 stored=0");
+        server.runCommand("gamerule minecraft:limited_crafting false");
+        ctx.waitFor(c -> !c.player.getDoLimitedCrafting());
+        dev.stashroute.transfer.RecipeCoverageProbe.check(ctx, server, jei);
+        openPreparation(ctx);
         var r = runJob(ctx);
         require(r.request().craft() && r.request().targets().equals(Map.of(item(Items.OAK_SLAB), 5L)), "wrong job: " + r);
-        if (jei) {
-            require(r.issue() == PreparationResult.Issue.COMPLETE && r.stored().equals(Map.of(item(Items.OAK_SLAB), 5L))
-                    && r.outstanding().isEmpty() && !r.recovery()
-                    && r.surplusStored().equals(Map.of(item(Items.OAK_PLANKS), 1L, item(Items.OAK_SLAB), 1L)),
-                    "JEI recipe did not produce/return 5 oak slabs with correct surplus: " + r);
-            require(r.crafting().stream().anyMatch(s -> s.output().itemType() == Items.OAK_PLANKS && s.confirmed() == 1 && s.yield() == 4)
-                    && r.crafting().stream().anyMatch(s -> s.output().itemType() == Items.OAK_SLAB && s.confirmed() == 1 && s.yield() == 6),
-                    "missing confirmed oak crafting steps: " + r);
-        } else {
-            assertMissingRecipe(r);
-        }
-        assertStock(ctx, server, jei);
-        inspectReport(ctx, jei);
-        // Reopening, paging and closing the report must not mutate stock or restart the job.
-        assertStock(ctx, server, jei);
+        require(r.issue() == PreparationResult.Issue.COMPLETE && r.stored().equals(Map.of(item(Items.OAK_SLAB), 5L))
+                && r.outstanding().isEmpty() && !r.recovery()
+                && r.surplusStored().equals(Map.of(item(Items.OAK_PLANKS), 1L, item(Items.OAK_SLAB), 1L)),
+                "Could not return 5 oak slabs with correct surplus: " + r);
+        require(r.crafting().stream().anyMatch(s -> s.output().itemType() == Items.OAK_PLANKS && s.confirmed() == 1 && s.yield() == 4)
+                && r.crafting().stream().anyMatch(s -> s.output().itemType() == Items.OAK_SLAB && s.confirmed() == 1 && s.yield() == 6),
+                "missing confirmed oak crafting steps: " + r);
+        assertStock(ctx, server, true);
+        if (jei) inspectReport(ctx, true);
+        assertStock(ctx, server, true);
         if (jei && "26.2".equals(System.getProperty("stashroute.smoke.mc"))) checkLecterns(ctx, server);
-        LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_REPORT_PASS jei={} returned={} lockedAtStart=true", jei, jei ? 5 : 0);
+        if (!jei) checkContainers(ctx, server);
+        LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_REPORT_PASS jei={} returned={} lockedAtStart=true", jei, 5);
+    }
+
+    /** Two locked targets plus a shapeless intermediate, including all vanilla fixed container returns. */
+    private static void checkContainers(ClientGameTestContext ctx, TestServerContext server) {
+        server.runOnServer(s -> {
+            var barrel = (Container) s.overworld().getBlockEntity(BARREL);
+            barrel.clearContent();
+            barrel.setItem(0, new ItemStack(Items.SHULKER_BOX));
+            barrel.setItem(1, new ItemStack(Items.HONEY_BOTTLE, 5));
+            for (int i = 2; i <= 4; i++) barrel.setItem(i, new ItemStack(Items.MILK_BUCKET));
+            barrel.setItem(5, new ItemStack(Items.WHEAT, 3));
+            barrel.setItem(6, new ItemStack(Items.EGG));
+            barrel.setChanged();
+        });
+        ctx.waitFor(c -> c.hitResult instanceof BlockHitResult hit && BARREL.equals(hit.getBlockPos()));
+        ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+        ctx.waitFor(c -> c.player.containerMenu instanceof ChestMenu menu && menu.getSlot(1).getItem().is(Items.HONEY_BOTTLE)
+                && menu.getSlot(6).getItem().is(Items.EGG));
+        ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        ctx.waitForScreen(null);
+        openPreparation(ctx);
+        ctx.clickScreenButton(PREFIX + "clear");
+        ctx.waitForScreen(net.minecraft.client.gui.screens.ConfirmScreen.class);
+        ctx.clickScreenButton(PREFIX + "clear");
+        ctx.waitForScreen(PreparationScreen.class);
+        for (var target : List.of(Items.CAKE, Items.HONEY_BLOCK)) {
+            var id = BuiltInRegistries.ITEM.getKey(target);
+            ctx.runOnClient(c -> edit(ClientUi.screen(c), PREFIX + "search").setValue(id.toString()));
+            ctx.waitTick();
+            ctx.clickScreenButton(target.getDescriptionId());
+            ctx.waitForScreen(AmountScreen.class);
+            ctx.runOnClient(c -> edit(ClientUi.screen(c), "stashroute.panel.amount").setValue("1"));
+            ctx.clickScreenButton("stashroute.panel.apply");
+            ctx.waitForScreen(PreparationScreen.class);
+        }
+        var previous = ctx.computeOnClient(c -> lastReport());
+        ctx.waitTick();
+        ctx.runOnClient(c -> {
+            var context = SlotDisplayContext.fromLevel(c.level);
+            require(c.player.getRecipeBook().getCollections().stream().flatMap(col -> col.getRecipes().stream())
+                    .flatMap(rec -> rec.resultItems(context).stream())
+                    .noneMatch(s -> s.is(Items.CAKE) || s.is(Items.HONEY_BLOCK) || s.is(Items.SUGAR)),
+                    "the fixture already knew a container recipe");
+        });
+        ctx.clickScreenButton(PREFIX + "start");
+        ctx.waitForScreen(null);
+        ctx.waitFor(c -> lastReport() != null && lastReport() != previous, 1200);
+        var report = ctx.computeOnClient(c -> lastReport());
+        require(report.issue() == PreparationResult.Issue.COMPLETE && !report.recovery()
+                && report.stored().equals(Map.of(item(Items.CAKE), 1L, item(Items.HONEY_BLOCK), 1L))
+                && report.surplusStored().equals(Map.of(item(Items.GLASS_BOTTLE), 5L, item(Items.BUCKET), 3L, item(Items.SUGAR), 1L)),
+                "container crafting failed: " + report);
+        for (int tick = 0; tick < 100; tick++) {
+            if (server.computeOnServer(PreparationReportSmoke::containersReturned)) {
+                LoggerFactory.getLogger("stashroute-release-smoke").info(
+                        "STASHROUTE_CONTAINERS_PASS cake=1 honeyBlock=1 bottles=5 buckets=3 sugar=1");
+                return;
+            }
+            ctx.waitTick();
+        }
+        throw new AssertionError("The server did not confirm packed products, surplus and untouched player slots");
+    }
+
+    private static boolean containersReturned(MinecraftServer s) {
+        var barrel = (Container) s.overworld().getBlockEntity(BARREL);
+        var p = s.getPlayerList().getPlayers().getFirst();
+        if (p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()
+                || p.getInventory().countItem(Items.CRAFTING_TABLE) != 1
+                || p.getInventory().getNonEquipmentItems().stream().anyMatch(stack -> !stack.isEmpty() && !stack.is(Items.CRAFTING_TABLE))
+                || barrel.countItem(Items.GLASS_BOTTLE) != 5 || barrel.countItem(Items.BUCKET) != 3
+                || barrel.countItem(Items.SUGAR) != 1 || barrel.countItem(Items.SHULKER_BOX) != 1) return false;
+        for (int i = 0; i < barrel.getContainerSize(); i++) {
+            var box = barrel.getItem(i);
+            if (!box.is(Items.SHULKER_BOX)) continue;
+            var contents = box.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream().toList();
+            return contents.size() == 2 && contents.stream().allMatch(stack -> stack.getCount() == 1)
+                    && contents.stream().anyMatch(stack -> stack.is(Items.CAKE))
+                    && contents.stream().anyMatch(stack -> stack.is(Items.HONEY_BLOCK));
+        }
+        return false;
     }
 
     /** Only the second empty box can be returned. The lectern chain has only spruce logs in stock. */
@@ -260,14 +337,14 @@ final class PreparationReportSmoke {
         return ctx.computeOnClient(c -> lastReport());
     }
 
-    private static void assertMissingRecipe(PreparationResult r) {
+    private static void assertLimited(PreparationResult r) {
         require(r.stored().isEmpty() && r.outstanding().equals(Map.of(item(Items.OAK_SLAB), 5L)) && r.missingRaw().isEmpty()
-                && r.crafting().stream().anyMatch(s -> s.output().itemType() == Items.OAK_SLAB && s.state() == PreparationResult.StepState.NO_RECIPE),
-                "expected missing slab recipe, not missing raw logs: " + r);
+                && r.crafting().stream().anyMatch(s -> s.output().itemType() == Items.OAK_SLAB && s.state() == PreparationResult.StepState.RESTRICTED),
+                "expected server restriction: " + r);
         String actual = PreparationReportScreen.summary(r).getString();
         require(actual.contains(Items.OAK_SLAB.getDefaultInstance().getHoverName().getString())
-                && actual.equals(Component.translatable(PREFIX + "result.no_recipe", 0, 5,
-                Items.OAK_SLAB.getDefaultInstance().getHoverName()).getString()), "failure feedback did not explain no recipe");
+                && actual.equals(Component.translatable(PREFIX + "result.limited_crafting", 0, 5,
+                Items.OAK_SLAB.getDefaultInstance().getHoverName()).getString()), "failure feedback did not explain server restriction");
         LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_TOAST_EXPECT={}", actual);
     }
 
@@ -307,7 +384,7 @@ final class PreparationReportSmoke {
             })) return;
             ctx.waitTick();
         }
-        throw new AssertionError("Incorrect actual barrel/player/packed-box stock for jei=" + done);
+        throw new AssertionError("Incorrect actual barrel/player/packed-box stock for completed=" + done);
     }
 
     private static void inspectReport(ClientGameTestContext ctx, boolean done) {
@@ -316,7 +393,7 @@ final class PreparationReportSmoke {
         ctx.waitForScreen(PreparationReportScreen.class);
         ctx.runOnClient(c -> ClientUi.toastManager(c).clear());
         ctx.waitTicks(3);
-        String name = done ? "preparation-report-success" : "preparation-report-no-recipe";
+        String name = done ? "preparation-report-success" : "preparation-report-limited";
         if (Boolean.getBoolean("stashroute.smoke.screenshot")) {
             Path screenshot = ctx.takeScreenshot(name);
             try { Files.copy(screenshot, Path.of(name + ".png")); }
@@ -332,7 +409,7 @@ final class PreparationReportSmoke {
             require(ctx.computeOnClient(c -> (int) value(ClientUi.screen(c), "page")) == 0 && !buttonActive(ctx, prevKey),
                     "Previous did not restore the first page");
         } else {
-            // A compact no-recipe report may fit on a single page. The successful craft has surplus and two steps.
+            // A compact restricted report may fit on a single page. The successful craft has surplus and two steps.
             require(!done, "expected a pageable success report with crafting and surplus details");
         }
         ctx.clickScreenButton("gui.back");

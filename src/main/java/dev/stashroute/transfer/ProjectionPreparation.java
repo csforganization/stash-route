@@ -99,9 +99,7 @@ public final class ProjectionPreparation {
         if (!p.getMainHandItem().isEmpty() || !p.getOffhandItem().isEmpty()) return Reason.SCAN_EMPTY_HANDS;
         var inv = new PreparationInventory(p, InventoryProfilesSlots.locked());
         if (inv.work(-1).size() < 2) return Reason.INVENTORY_FULL;
-        // This is the only recipe capture, and it is unreachable with automatic crafting disabled.
-        recipeSnapshot = job.craft() ? CraftRecipes.captureForJob(p, client.level, job.targets().keySet())
-                : new ExtraCraftRecipes.Snapshot(List.of(), null);
+        recipeSnapshot = ExtraCraftRecipes.Snapshot.disabled();
         request = job;
         initial = at;
         player = p;
@@ -196,6 +194,12 @@ public final class ProjectionPreparation {
             finish(leg == Leg.STORE ? Issue.RETURN_FAILED : Issue.STOPPED, activeReason());
             return;
         }
+        // Wait for bundled data without blocking rendering or touching the inventory. Take exactly
+        // one live snapshot after the editor closes and before the first warehouse interaction.
+        if (request.craft() && recipeSnapshot.access() == null) {
+            if (!ExtraCraftRecipes.ready(player)) return;
+            recipeSnapshot = CraftRecipes.captureForJob(player, level, request.targets().keySet());
+        }
         switch (leg) {
             case NEXT -> next(at);
             case TAKE_BOX -> boxTaken();
@@ -282,18 +286,22 @@ public final class ProjectionPreparation {
             var recipes = recipeSnapshot.recipes();
             var available = recipes.stream().filter(r -> heldTools.contains(r.station()) || stockedTools.containsKey(r.station())).toList();
             var preferred = stockedTools.isEmpty() ? available : available.stream().filter(r -> heldTools.contains(r.station())).toList();
+            var heldForecast = new CraftPlan.Forecast(raw, materials, preferred);
+            CraftPlan.Forecast availableForecast = null, allForecast = null;
             for (var entry : left.entrySet()) {
                 var key = entry.getKey();
                 long amount = Math.min(entry.getValue(), room(key, contents));
                 if (amount <= 0) continue;
                 for (long chunk = fast ? amount : Math.min(64, amount); chunk > 0; chunk /= 2) {
-                    var plan = CraftPlan.plan(key.stack(), chunk, raw, materials, preferred);
+                    var plan = heldForecast.trial(key, chunk);
                     if (plan.supplied() <= 0 && preferred != available) {
-                        plan = CraftPlan.plan(key.stack(), chunk, raw, materials, available);
+                        if (availableForecast == null) availableForecast = new CraftPlan.Forecast(raw, materials, available);
+                        plan = availableForecast.trial(key, chunk);
                     }
                     if (plan.supplied() <= 0) {
                         if (missingStation == null && available.size() != recipes.size()) {
-                            var possible = CraftPlan.plan(key.stack(), 1, raw, materials, recipes);
+                            if (allForecast == null) allForecast = new CraftPlan.Forecast(raw, materials, recipes);
+                            var possible = allForecast.trial(key, 1);
                             missingStation = possible.steps().stream().filter(s -> s.state() == CraftPlan.State.READY)
                                     .map(CraftPlan.Step::station).filter(s -> !heldTools.contains(s) && !stockedTools.containsKey(s))
                                     .findFirst().orElse(null);
@@ -694,7 +702,8 @@ public final class ProjectionPreparation {
         if (!request.craft()) return false;
         var raw = craftStock(stock, left, emptyBox);
         var materials = usableHeld(held, left);
-        return left.keySet().stream().anyMatch(key -> packable(key) && CraftPlan.plan(key.stack(), 1, raw, materials, recipeSnapshot.recipes()).supplied() > 0);
+        var forecast = new CraftPlan.Forecast(raw, materials, recipeSnapshot.recipes());
+        return left.keySet().stream().anyMatch(key -> packable(key) && forecast.trial(key, 1).supplied() > 0);
     }
 
     private static boolean hasDirect(Map<ItemIdentity, Long> left, Map<ItemIdentity, Long> stock, Map<ItemIdentity, Long> held) {
@@ -762,6 +771,8 @@ public final class ProjectionPreparation {
             // Keep the executed plan and final shortage audit, not duplicate speculation from each batch.
             if (!diagnostic && step.state() != CraftPlan.State.READY) break;
             var state = step.state() == CraftPlan.State.READY ? StepState.NOT_RUN : StepState.valueOf(step.state().name());
+            if (diagnostic && recipeSnapshot.limited() && state == StepState.NO_RECIPE
+                    && request.targets().containsKey(ItemIdentity.of(step.output()))) state = StepState.RESTRICTED;
             history.add(new PreparationResult.Step(ItemIdentity.of(step.output()), step.output().getCount(), step.runs(), 0,
                     state, step.requires().stream().map(id -> id + offset).toList()));
         }

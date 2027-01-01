@@ -18,6 +18,10 @@ final class CraftedSurplus {
         // If crafted and uncrafted stacks share a component-exact identity, count inputs against
         // crafted units first. This lower bound can't reclassify unused warehouse stock as output.
         for (var input : step.inputs()) remove(ItemIdentity.of(input.item()), runs);
+        if (step.station() == CraftStation.TABLE) for (var input : step.inputs()) {
+            var remainder = input.remainder();
+            if (!remainder.isEmpty()) held.merge(ItemIdentity.of(remainder), (long) runs * remainder.getCount(), Long::sum);
+        }
         var output = step.output();
         held.merge(ItemIdentity.of(output), (long) output.getCount() * runs, Long::sum);
     }

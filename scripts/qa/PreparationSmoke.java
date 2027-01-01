@@ -243,8 +243,15 @@ final class PreparationSmoke {
         var target = Map.of(Items.CRYING_OBSIDIAN, 1L);
         var missing = run(ctx, "reserved box shortage", new Block[] {Blocks.CRYING_OBSIDIAN}, target, true, true, true);
         assertResult(missing, "STOCK", "NO_STOCK", Map.of(), target, Map.of());
-        check(counts(missing, "missingRaw").equals(Map.of(Items.SHULKER_BOX, 1L)),
-                "the already reserved packing box cannot also fund the recipe");
+        // The ordinary box and chest recipes are available even before either is unlocked.
+        // The packing box remains reserved, so the report must price an entire second box.
+        var raw = counts(missing, "missingRaw");
+        check(raw.size() == 2 && raw.getOrDefault(Items.SHULKER_SHELL, 0L) == 2
+                        && raw.entrySet().stream().anyMatch(e -> e.getValue() == 2 && OAK_INPUTS.contains(e.getKey()))
+                        && ((List<?>) call(missing, "crafting")).stream().anyMatch(step ->
+                                identityItem(call(step, "output")) == Items.SHULKER_BOX
+                                        && call(step, "state").toString().equals("BLOCKED_MATERIAL")),
+                "the already reserved packing box cannot also fund the recipe: " + missing);
         signal("box-ingredient-done");
 
         await(ctx, "stale-material-ready");
@@ -642,7 +649,7 @@ final class PreparationSmoke {
         });
     }
 
-    private static void refreshStock(ClientGameTestContext ctx, List<ItemStack> stock, boolean craft) {
+    static void refreshStock(ClientGameTestContext ctx, List<ItemStack> stock, boolean craft) {
         refreshStock(ctx, stock, craft ? List.of(personal(), table()) : List.of(personal()));
     }
 
@@ -752,7 +759,28 @@ final class PreparationSmoke {
         return result;
     }
 
-    private static void openPreparation(ClientGameTestContext ctx) {
+    static Object runUnlockedCraftingDraft(ClientGameTestContext ctx, Map<Item, Long> targets) {
+        Object previous = ctx.computeOnClient(mc -> lastReport());
+        setCheckbox(ctx, SINGLE, false);
+        setCheckbox(ctx, CRAFT, true);
+        VanillaSmoke.clickButton(ctx, "stashroute.prepare.start");
+        try {
+            ctx.waitFor(mc -> {
+                var latest = lastReport();
+                return latest != null && latest != previous && idle(mc);
+            }, 700);
+        } catch (AssertionError failure) {
+            throw new AssertionError("unlocked crafting did not finish with closed menus and an empty cursor: " + ctx.computeOnClient(mc -> lastReport()), failure);
+        }
+        Object result = ctx.computeOnClient(mc -> lastReport());
+        Object request = call(result, "request");
+        check(counts(request, "targets").equals(targets) && call(request, "craft").equals(true),
+                "unlocked crafting report disagreed with the target draft: " + result);
+        check(ctx.computeOnClient(mc -> currentProgress() == null), "finished unlocked crafting task kept progress");
+        return result;
+    }
+
+    static void openPreparation(ClientGameTestContext ctx) {
         ctx.getInput().pressKey(opts -> opts.keyInventory);
         ctx.waitForScreen(InventoryScreen.class);
         VanillaSmoke.clickButton(ctx, "stashroute.prepare.open");
@@ -842,7 +870,7 @@ final class PreparationSmoke {
 
     private static String itemName(Item item) { return item.getDefaultInstance().getHoverName().getString(); }
 
-    private static void editAmount(ClientGameTestContext ctx, int original, int updated) {
+    static void editAmount(ClientGameTestContext ctx, int original, int updated) {
         ctx.waitFor(mc -> screenIs(mc, AMOUNT) && editBox(mc, AMOUNT_FIELD) != null, 80);
         check(ctx.computeOnClient(mc -> VanillaSmoke.findButton(mc, b -> VanillaSmoke.labelIs(b, "stashroute.panel.maximum")) == null),
                 "preparation quantity must not offer the maximum button");
@@ -853,7 +881,7 @@ final class PreparationSmoke {
         ctx.waitFor(mc -> screenIs(mc, PREP), 80);
     }
 
-    private static void typeInto(ClientGameTestContext ctx, String key, String value) {
+    static void typeInto(ClientGameTestContext ctx, String key, String value) {
         double[] xy = ctx.computeOnClient(mc -> {
             var box = editBox(mc, key);
             if (box == null) throw new AssertionError("Missing editable field " + key);
@@ -960,7 +988,7 @@ final class PreparationSmoke {
         }, 160);
     }
 
-    private static void assertResult(Object result, String issue, String cause, Map<Item, Long> stored,
+    static void assertResult(Object result, String issue, String cause, Map<Item, Long> stored,
                                      Map<Item, Long> outstanding, Map<Item, Long> carried) {
         check(call(result, "issue").toString().equals(issue) && call(result, "cause").toString().equals(cause)
                 && counts(result, "stored").equals(stored) && counts(result, "outstanding").equals(outstanding)
@@ -982,7 +1010,7 @@ final class PreparationSmoke {
         }
     }
 
-    private static Map<Item, Long> counts(Object owner, String accessor) {
+    static Map<Item, Long> counts(Object owner, String accessor) {
         var result = new LinkedHashMap<Item, Long>();
         ((Map<?, ?>) call(owner, accessor)).forEach((key, value) -> result.merge(identityItem(key), (long) value, Long::sum));
         return result;
@@ -1088,7 +1116,7 @@ final class PreparationSmoke {
                 .getValue(Stats.CUSTOM, Stats.OPEN_CHEST));
     }
 
-    private static List<ItemStack> stock(MinecraftServer server) {
+    static List<ItemStack> stock(MinecraftServer server) {
         var result = new ArrayList<>(nonEmpty(chest(server, VanillaSmoke.LEFT)));
         result.addAll(nonEmpty(chest(server, VanillaSmoke.RIGHT)));
         return result;
@@ -1107,7 +1135,7 @@ final class PreparationSmoke {
         return result;
     }
 
-    private static boolean matchesStacks(List<ItemStack> actual, List<ItemStack> expected) {
+    static boolean matchesStacks(List<ItemStack> actual, List<ItemStack> expected) {
         if (actual.size() != expected.size()) return false;
         var remaining = new ArrayList<>(actual);
         for (var want : expected) {
@@ -1129,7 +1157,7 @@ final class PreparationSmoke {
 
     // "Shell" refers to the originally empty warehouse box, not to its current contents.
     private static boolean emptyShell(ItemStack item) { return item.is(Items.SHULKER_BOX) && item.getCount() == 1; }
-    private static ItemStack packed(Item box, ItemStack... contents) {
+    static ItemStack packed(Item box, ItemStack... contents) {
         var stack = new ItemStack(box);
         stack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(contents)));
         return stack;

@@ -55,7 +55,7 @@ if $report; then
 fi
 if $capture; then
     $report && [[ -d $screenshots ]] || error '--screenshots requires --preparation-report and an existing directory'
-    image=preparation-report-no-recipe.png
+    image=preparation-report-limited.png
     if [[ " ${optional_ids[*]} " == *' jei '* ]]; then image=preparation-report-success.png; fi
     [[ ! -e $screenshots/$image && ! -L $screenshots/$image ]] || error "Refusing to overwrite $screenshots/$image"
 fi

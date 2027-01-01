@@ -38,7 +38,7 @@ import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 
-/** One batch of static, no-remainder recipes in a server-opened portable workbench. Client thread only. */
+/** One batch of fixed-grid recipes in a server-opened portable workbench. Client thread only. */
 public final class PortableCrafting {
     private static final int CELLS = 9, FIRST_CELL = 1, FIRST_PLAYER = FIRST_CELL + CELLS;
     private static final int PLAYER = TransferMenu.PLAYER_SLOTS, SLOTS = FIRST_PLAYER + PLAYER, WAIT = 100;
@@ -47,6 +47,10 @@ public final class PortableCrafting {
     public record Input(int cell, ItemStack item) {
         public Input { item = Objects.requireNonNull(item, "item").copy(); }
         @Override public ItemStack item() { return item.copy(); }
+        ItemStack remainder() {
+            var template = item.getItem().getCraftingRemainder();
+            return template == null ? ItemStack.EMPTY : template.create();
+        }
     }
 
     public record Result(int repetitions, Reason reason) {}
@@ -56,10 +60,9 @@ public final class PortableCrafting {
     record Placement(int slot, int button, ItemStack after, ItemStack carried) {}
     record IngredientMove(int source, int cellSlot, ItemStack stack, PickupPlanner.Plan plan) {}
     record Deposit(int slot, int count) {}
-    private record Repetition(int count, List<Placement> fill, CraftBatch.Collection collection, int end, boolean fast) {
-        Repetition(int count, List<Placement> fill, CraftBatch.Collection collection, boolean fast) {
-            this(count, fill, collection, fill.size() + collection.clicks(), fast);
-        }
+    private record Repetition(int count, List<Placement> fill, CraftBatch.Collection collection,
+                              List<Placement> returns, boolean fast) {
+        int end() { return fill.size() + collection.clicks() + returns.size(); }
     }
     private record PlannedClick(int slot, int button, ContainerInput input, ItemStack before, Evidence evidence) {}
 
@@ -334,7 +337,29 @@ public final class PortableCrafting {
             }
             send(place.slot, place.button, placementEvidence(step, state));
         } else if (station == CraftStation.STONECUTTER && step == fill && bound.items[resultSlot()].isEmpty()) selectStoneRecipe();
-        else collectResult(step - fill);
+        else if (step < fill + repetition.collection.clicks()) collectResult(step - fill);
+        else returnContainer(step - fill - repetition.collection.clicks());
+    }
+
+    // The server leaves one fixed container in each consumed cell. Pick it up only after
+    // the exact result and all grid deltas were confirmed, then deposit into reserved slots.
+    private void returnContainer(int offset) {
+        var move = repetition.returns.get(offset);
+        int slot = move.slot;
+        if (!placementAllowed(move, cursor)) { invalidate(); return; }
+        Evidence evidence;
+        if (slot < FIRST_PLAYER) {
+            if (!cursor.isEmpty() || !same(bound.items[slot], move.carried)) { invalidate(); return; }
+            evidence = Evidence.pickupContainer(state, slot, move.carried);
+        } else {
+            var target = bound.items[slot];
+            if (cursor.isEmpty() || !TransferInventory.sameItem(cursor, move.after)
+                    || Math.min(cursor.getCount(), room(target, cursor, inventoryLimit(slot, cursor)))
+                    != move.after.getCount() - target.getCount()) { invalidate(); return; }
+            evidence = Evidence.inventory(state, slot, move.after, move.carried);
+        }
+        if (offset + 1 == repetition.returns.size()) evidence.credit(1);
+        send(slot, 0, evidence);
     }
 
     private void selectStoneRecipe() {
@@ -422,7 +447,7 @@ public final class PortableCrafting {
                 after = TransferInventory.stack(output, carried.getCount() - dest.count());
                 var stack = output.copyWithCount(current.getCount() + dest.count());
                 evidence = Evidence.inventory(predicted, slot, stack, after);
-                if (index == take.clicks() - 1) evidence.credit(take.runs());
+                if (index == take.clicks() - 1 && repetition.returns.isEmpty()) evidence.credit(take.runs());
             }
             clicks.add(new PlannedClick(slot, 0, ContainerInput.PICKUP, carried, evidence));
             predicted = evidence.lastState();
@@ -497,7 +522,7 @@ public final class PortableCrafting {
                     : CraftBatch.stone(bound.items, playerStart(), bound.workSlots, inputs.getFirst(), output, requested - completed,
                             StonecutterMenu.INPUT_SLOT, gridLimit(StonecutterMenu.INPUT_SLOT, inputs.getFirst().item), source, destination);
             if (batch != null) {
-                repetition = new Repetition(batch.repetitions(), batch.fill(), batch.collection(), true);
+                repetition = new Repetition(batch.repetitions(), batch.fill(), batch.collection(), List.of(), true);
                 return Reason.NONE;
             }
         }
@@ -549,7 +574,24 @@ public final class PortableCrafting {
         var deposit = deposits(simulated, bound.workSlots, output, i -> inventoryLimit(i, output));
         if (deposit == null) return Reason.INVENTORY_FULL;
         var collection = new CraftBatch.Collection(List.of(new CraftBatch.Take(1, deposit)), 0, List.of());
-        repetition = new Repetition(1, fillClicks(moves, InventoryProfilesSlots.optimizationAvailable()), collection, false);
+        var returns = new ArrayList<Placement>();
+        if (station == CraftStation.TABLE) {
+            for (var dest : deposit) simulated[dest.slot] = output.copyWithCount(simulated[dest.slot].getCount() + dest.count);
+            for (var input : inputs) {
+                var item = input.remainder();
+                if (item.isEmpty()) continue;
+                var destinations = deposits(simulated, bound.workSlots, item, i -> inventoryLimit(i, item));
+                if (destinations == null) return Reason.INVENTORY_FULL;
+                returns.add(new Placement(inputSlot(input), 0, ItemStack.EMPTY, item));
+                int left = item.getCount();
+                for (var dest : destinations) {
+                    simulated[dest.slot] = item.copyWithCount(simulated[dest.slot].getCount() + dest.count);
+                    left -= dest.count;
+                    returns.add(new Placement(dest.slot, 0, simulated[dest.slot], TransferInventory.stack(item, left)));
+                }
+            }
+        }
+        repetition = new Repetition(1, fillClicks(moves, InventoryProfilesSlots.optimizationAvailable()), collection, returns, false);
         return Reason.NONE;
     }
 
@@ -640,7 +682,8 @@ public final class PortableCrafting {
                 TransferInventory.stack(inputs.getFirst().item, count));
         int next = 0;
         for (int cell = 0; cell < CELLS; cell++) {
-            ItemStack expected = next < inputs.size() && inputs.get(next).cell == cell ? inputs.get(next++).item.copyWithCount(count) : ItemStack.EMPTY;
+            var input = next < inputs.size() && inputs.get(next).cell == cell ? inputs.get(next++) : null;
+            ItemStack expected = input == null ? ItemStack.EMPTY : count == 0 ? input.remainder() : input.item.copyWithCount(count);
             if (!same(expected, bound.items[cell + FIRST_CELL])) return false;
         }
         return true;
@@ -810,6 +853,12 @@ public final class PortableCrafting {
             return new Evidence(state, List.of(new Delta(RESULT, expectedResult), new Delta(slot, after)), carried);
         }
 
+        static Evidence pickupContainer(int state, int slot, ItemStack carried) {
+            // Taking the whole stack calls both removeItem and setByPlayer on the grid.
+            return new Evidence(state, List.of(new Delta(RESULT, null), new Delta(RESULT, null),
+                    new Delta(slot, ItemStack.EMPTY)), carried);
+        }
+
         static Evidence stoneSelection(int state, ItemStack result) {
             var evidence = new Evidence(state, List.of(new Delta(StonecutterMenu.RESULT_SLOT, result)), ItemStack.EMPTY, false);
             evidence.selectRecipe = true;
@@ -839,10 +888,13 @@ public final class PortableCrafting {
             // ResultSlot.onTake updates the preview on each ingredient change, then vanilla
             // broadcasts the final grid and carried stack. A seed leaves every cell populated.
             for (int i = 0; i < inputs.size(); i++) {
+                // Replacing a consumed ingredient with a container triggers a second preview.
+                if (!inputs.get(i).remainder().isEmpty()) deltas.add(new Delta(RESULT, null));
                 deltas.add(new Delta(RESULT, beforeRuns > 1 ? actual : i == inputs.size() - 1 ? ItemStack.EMPTY : null));
             }
             for (var input : inputs) {
-                deltas.add(new Delta(input.cell + FIRST_CELL, TransferInventory.stack(input.item, beforeRuns - 1)));
+                deltas.add(new Delta(input.cell + FIRST_CELL,
+                        beforeRuns == 1 ? input.remainder() : TransferInventory.stack(input.item, beforeRuns - 1)));
             }
             return new Evidence(state, deltas, carried);
         }

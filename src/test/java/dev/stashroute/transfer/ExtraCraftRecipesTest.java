@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
@@ -27,7 +28,7 @@ class ExtraCraftRecipesTest {
     private static final CraftingRecipe.CraftingBookInfo BOOK = new CraftingRecipe.CraftingBookInfo(CraftingBookCategory.BUILDING, "");
     @BeforeAll static void bootstrap() {
         VanillaTestBootstrap.initialize();
-        for (var item : List.of(Items.OAK_LOG, Items.OAK_PLANKS, Items.OAK_SLAB, Items.CRAFTING_TABLE, Items.MILK_BUCKET)) {
+        for (var item : List.of(Items.OAK_LOG, Items.OAK_PLANKS, Items.OAK_SLAB, Items.CRAFTING_TABLE, Items.MILK_BUCKET, Items.BUCKET)) {
             var holder = item.builtInRegistryHolder();
             if (!holder.areComponentsBound()) holder.bindComponents(DataComponentMap.builder()
                     .set(DataComponents.MAX_STACK_SIZE, item == Items.MILK_BUCKET ? 1 : 64).build());
@@ -43,6 +44,16 @@ class ExtraCraftRecipesTest {
         return new ShapedRecipe(COMMON, BOOK, ShapedRecipePattern.of(Map.of('#', Ingredient.of(Items.OAK_PLANKS)), "###"),
                 new ItemStackTemplate(Items.OAK_SLAB, 6));
     }
+    @Test void localFallbackOnlyFillsMissingSerializerFamilies() {
+        var shapedOnly = new ExtraCraftRecipes.SyncedGrids(true, false);
+        assertFalse(shapedOnly.complete());
+        assertFalse(shapedOnly.needs(slabs()));
+        assertTrue(shapedOnly.needs(planks()));
+        var shapelessOnly = new ExtraCraftRecipes.SyncedGrids(false, true);
+        assertTrue(shapelessOnly.needs(slabs()));
+        assertFalse(shapelessOnly.needs(planks()));
+        assertTrue(new ExtraCraftRecipes.SyncedGrids(true, true).complete());
+    }
     @Test void supplementsMissingIntermediateAndDeduplicatesOutputVariants() {
         var log = ItemIdentity.of(new ItemStack(Items.OAK_LOG));
         var wood = ItemIdentity.of(new ItemStack(Items.OAK_PLANKS));
@@ -55,7 +66,7 @@ class ExtraCraftRecipesTest {
             // Mismatched output and a distinct holder with identical layout must not expand the plan.
             return wood.equals(out) ? List.of(known, ordinary(planks()), ordinary(planks())) : List.of();
         }, CraftDisplayFixture.emptyContext(), FeatureFlags.VANILLA_SET);
-        assertEquals(List.of(wood, log), outputs);
+        assertEquals(List.of(target, wood, log), outputs);
         assertEquals(2, combined.size());
         assertSame(known, combined.getFirst());
         var plan = CraftPlan.plan(target.stack(), 5, Map.of(log, 64L), Map.of(), combined);
@@ -80,12 +91,55 @@ class ExtraCraftRecipesTest {
         assertSame(base, ExtraCraftRecipes.supplement(base, List.of(target), (out, ctx, flags) -> List.of(),
                 CraftDisplayFixture.emptyContext(), FeatureFlags.VANILLA_SET));
     }
-    @Test void rejectsCustomBehaviorAndCraftingRemaindersEvenIfTheGridLooksOrdinary() {
+    @Test void knownRecipeCannotHideAFundableAlternativeBeyondTheFormerVariantCutoff() {
+        var target = ItemIdentity.of(new ItemStack(Items.OAK_PLANKS));
+        var log = ItemIdentity.of(new ItemStack(Items.OAK_LOG));
+        var variants = new ArrayList<CraftPlan.Recipe>();
+        for (int i = 0; i < 40; i++) {
+            var named = log.stack();
+            named.set(DataComponents.CUSTOM_NAME, Component.literal("other " + i));
+            variants.add(new CraftPlan.Recipe(target.stack(), List.of(new CraftPlan.Ingredient(0, List.of(named)))));
+        }
+        variants.add(ordinary(planks()));
+        var merged = ExtraCraftRecipes.supplement(List.of(variants.getFirst()), List.of(target),
+                (out, ctx, flags) -> target.equals(out) ? variants : List.of(),
+                CraftDisplayFixture.emptyContext(), FeatureFlags.VANILLA_SET);
+        assertEquals(41, merged.size());
+        assertEquals(4, CraftPlan.plan(target.stack(), 4, Map.of(log, 1L), Map.of(), merged).supplied());
+    }
+
+    @Test void longListRetainsLateTargetsAndTheirDependenciesWithoutFollowingCyclesForever() {
+        var slab = ItemIdentity.of(new ItemStack(Items.OAK_SLAB));
+        var wood = ItemIdentity.of(new ItemStack(Items.OAK_PLANKS));
+        var log = ItemIdentity.of(new ItemStack(Items.OAK_LOG));
+        var targets = new ArrayList<ItemIdentity>();
+        for (int i = 0; i < 300; i++) {
+            var named = slab.stack();
+            named.set(DataComponents.CUSTOM_NAME, Component.literal("request " + i));
+            targets.add(ItemIdentity.of(named));
+        }
+        targets.add(slab);
+        var visited = new java.util.HashSet<ItemIdentity>();
+        var result = ExtraCraftRecipes.supplement(List.of(), targets, (out, ctx, flags) -> {
+            assertTrue(visited.add(out));
+            if (out.equals(slab)) return List.of(ordinary(slabs()));
+            if (out.equals(wood)) return List.of(ordinary(planks()));
+            if (out.equals(log)) return List.of(new CraftPlan.Recipe(log.stack(), List.of(new CraftPlan.Ingredient(0, List.of(wood.stack())))));
+            return List.of(new CraftPlan.Recipe(out.stack(), List.of(new CraftPlan.Ingredient(0, List.of(log.stack())))));
+        }, CraftDisplayFixture.emptyContext(), FeatureFlags.VANILLA_SET);
+        assertEquals(303, result.size());
+        assertEquals(5L, CraftPlan.plan(slab.stack(), 5, Map.of(log, 1L), Map.of(), result).supplied());
+    }
+
+    @Test void rejectsCustomBehaviorButAcceptsDeclaredStaticContainerReturns() {
         var custom = new ShapelessRecipe(COMMON, BOOK, new ItemStackTemplate(Items.OAK_PLANKS, 4),
                 List.of(Ingredient.of(Items.OAK_LOG))) {};
         var remainder = new ShapelessRecipe(COMMON, BOOK, new ItemStackTemplate(Items.OAK_PLANKS, 4),
                 List.of(Ingredient.of(Items.MILK_BUCKET)));
         assertNull(ordinary(custom));
-        assertNull(ordinary(remainder));
+        var fixed = ordinary(remainder);
+        assertNotNull(fixed);
+        var input = fixed.ingredients().getFirst().alternatives().getFirst();
+        assertTrue(new PortableCrafting.Input(0, input).remainder().is(Items.BUCKET));
     }
 }

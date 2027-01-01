@@ -27,7 +27,7 @@ class PortableCraftingTest {
     static void bootstrap() {
         VanillaTestBootstrap.initialize();
         for (var item : List.of(Items.OAK_LOG, Items.OAK_PLANKS, Items.STICK, Items.OAK_BUTTON, Items.HONEY_BOTTLE,
-                Items.SUGAR, Items.FILLED_MAP)) {
+                Items.SUGAR, Items.GLASS_BOTTLE, Items.FILLED_MAP)) {
             var holder = BuiltInRegistries.ITEM.get(BuiltInRegistries.ITEM.getKey(item)).orElseThrow();
             // Plain JVM tests don't load the game's item component defaults for these fixture items.
             if (!holder.areComponentsBound()) holder.bindComponents(DataComponentMap.builder()
@@ -108,6 +108,29 @@ class PortableCraftingTest {
         var wrongPreview = Evidence.take(7, inputs, batch);
         assertTrue(wrongPreview.slot(8, 0, ItemStack.EMPTY));
         assertFalse(wrongPreview.slot(9, 0, batch));
+    }
+
+    @Test
+    void containerReturnsRequireTheExactGridStackBeforePickupAndDeposit() {
+        var sugar = new ItemStack(Items.SUGAR, 3);
+        var inputs = List.of(new Input(0, new ItemStack(Items.HONEY_BOTTLE)));
+        var bottle = new ItemStack(Items.GLASS_BOTTLE);
+        var take = Evidence.take(12, inputs, sugar);
+        assertTrue(take.slot(13, 0, ItemStack.EMPTY));
+        assertTrue(take.slot(14, 0, ItemStack.EMPTY));
+        assertTrue(take.slot(15, 1, bottle));
+        assertTrue(take.cursor(sugar));
+        assertTrue(take.complete());
+        var wrong = Evidence.take(12, inputs, sugar);
+        assertTrue(wrong.slot(13, 0, ItemStack.EMPTY));
+        assertTrue(wrong.slot(14, 0, ItemStack.EMPTY));
+        assertFalse(wrong.slot(15, 1, ItemStack.EMPTY));
+        var pickup = Evidence.pickupContainer(16, 1, bottle);
+        assertTrue(pickup.slot(17, 0, ItemStack.EMPTY));
+        assertTrue(pickup.slot(18, 0, ItemStack.EMPTY));
+        assertTrue(pickup.slot(19, 1, ItemStack.EMPTY));
+        assertFalse(pickup.cursor(new ItemStack(Items.STONE)));
+        assertFalse(pickup.complete());
     }
 
     @Test

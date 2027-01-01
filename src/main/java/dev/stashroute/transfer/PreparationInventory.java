@@ -79,6 +79,10 @@ final class PreparationInventory {
         for (var input : step.inputs()) {
             if (required.merge(ItemIdentity.of(input.item()), -(long) runs, Long::sum) < 0) return false;
         }
+        if (step.station() == CraftStation.TABLE) for (var input : step.inputs()) {
+            var remainder = input.remainder();
+            if (!remainder.isEmpty()) required.merge(ItemIdentity.of(remainder), (long) runs * remainder.getCount(), Long::sum);
+        }
         required.merge(ItemIdentity.of(step.output()), (long) runs * step.output().getCount(), Long::sum);
         required.values().removeIf(n -> n == 0);
         if (!required.equals(counts(slots, Map.of(), true))) return false;
@@ -175,22 +179,29 @@ final class PreparationInventory {
                     }
                     if (!consumed) return false;
                 }
-                ItemStack out = step.output();
-                // The entire result must fit one suitable slot; don't rely on splitting on the cursor.
-                int best = -1;
-                for (int slot = 0; slot < simulated.size(); slot++) {
-                    var live = simulated.get(slot);
-                    if (live.isEmpty() && best < 0) best = slot;
-                    else if (StackEquivalence.sameItem(live, out) && live.getCount() + out.getCount() <= out.getMaxStackSize()) {
-                        best = slot;
-                        break;
-                    }
+                if (!fitOutput(simulated, step.output())) return false;
+                if (step.station() == CraftStation.TABLE) for (var input : step.inputs()) {
+                    var remainder = input.remainder();
+                    if (!remainder.isEmpty() && !fitOutput(simulated, remainder)) return false;
                 }
-                if (best < 0) return false;
-                simulated.set(best, out.copyWithCount(simulated.get(best).getCount() + out.getCount()));
             }
         }
         return actions > 0;
+    }
+
+    private static boolean fitOutput(List<ItemStack> simulated, ItemStack out) {
+        int best = -1;
+        for (int slot = 0; slot < simulated.size(); slot++) {
+            var live = simulated.get(slot);
+            if (live.isEmpty() && best < 0) best = slot;
+            else if (StackEquivalence.sameItem(live, out) && live.getCount() + out.getCount() <= out.getMaxStackSize()) {
+                best = slot;
+                break;
+            }
+        }
+        if (best < 0) return false;
+        simulated.set(best, out.copyWithCount(simulated.get(best).getCount() + out.getCount()));
+        return true;
     }
 
     private Map<ItemIdentity, Long> counts(List<Integer> slots, Map<Integer, ItemStack> changes, boolean live) {

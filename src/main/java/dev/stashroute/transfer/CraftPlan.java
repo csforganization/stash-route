@@ -111,7 +111,7 @@ public final class CraftPlan {
     public static Plan plan(Map<ItemIdentity, Long> targets, Map<ItemIdentity, Long> warehouse,
                             Map<ItemIdentity, Long> workInventory, List<Recipe> recipes) {
         if (targets.isEmpty()) return new Plan(Map.of(), Map.of(), List.of(), 0);
-        return new Solver(warehouse, workInventory, recipes).plan(targets);
+        return new Solver(new Forecast(warehouse, workInventory, recipes)).plan(targets);
     }
 
     private enum Funding { HELD, DIRECT, RECURSIVE }
@@ -132,25 +132,15 @@ public final class CraftPlan {
     private record Gap(ItemIdentity item, long amount, boolean limited) {}
     private record Projection(boolean fundable, int step) {}
 
-    private static final class Solver {
+    /** Index one stock snapshot once. Each trial has an independent budget, ledger and rollback history. */
+    static final class Forecast {
         private final Map<ItemIdentity, List<Candidate>> recipes = new HashMap<>();
         private final Map<ItemIdentity, Long> warehouse;
         private final Map<ItemIdentity, Long> work;
         private final Set<ItemIdentity> reachable = new HashSet<>();
-        private final Map<ItemIdentity, ArrayDeque<Lot>> produced = new HashMap<>();
-        private final Map<ItemIdentity, Long> withdrawals = new LinkedHashMap<>();
-        private final Map<ItemIdentity, Long> missing = new LinkedHashMap<>();
-        private final List<Step> steps = new ArrayList<>();
-        private final Set<ItemIdentity> path = new HashSet<>();
-        // A failed attempt restores only what it touched, including the exact producer of excess.
-        private final List<Runnable> undo = new ArrayList<>();
-        private int budget = SEARCH_WORK;
-        private int activeBatches;
-        private boolean diagnostic;
-
-        Solver(Map<ItemIdentity, Long> warehouse, Map<ItemIdentity, Long> work, List<Recipe> recipes) {
-            this.warehouse = new HashMap<>(warehouse);
-            this.work = new HashMap<>(work);
+        Forecast(Map<ItemIdentity, Long> warehouse, Map<ItemIdentity, Long> work, List<Recipe> recipes) {
+            this.warehouse = Map.copyOf(warehouse);
+            this.work = Map.copyOf(work);
             for (var recipe : recipes) {
                 this.recipes.computeIfAbsent(ItemIdentity.of(recipe.result), key -> new ArrayList<>())
                         .add(new Candidate(recipe));
@@ -182,6 +172,38 @@ public final class CraftPlan {
             // Earlier targets can leave intermediate products for later ones. If the closure
             // did not converge within the depth budget, err on the side of keeping recipes.
             reachable.addAll(recipes.keySet());
+        }
+
+        Plan trial(ItemIdentity target, long amount) {
+            // Only executable steps matter to the picker. The final report runs the full diagnostic pass.
+            if (amount <= 0 || !reachable.contains(target) || !recipes.containsKey(target)) {
+                return new Plan(Map.of(), Map.of(), List.of(), 0);
+            }
+            return new Solver(this).plan(Map.of(target, amount));
+        }
+    }
+
+    private static final class Solver {
+        private final Map<ItemIdentity, List<Candidate>> recipes;
+        private final Map<ItemIdentity, Long> warehouse;
+        private final Map<ItemIdentity, Long> work;
+        private final Set<ItemIdentity> reachable;
+        private final Map<ItemIdentity, ArrayDeque<Lot>> produced = new HashMap<>();
+        private final Map<ItemIdentity, Long> withdrawals = new LinkedHashMap<>();
+        private final Map<ItemIdentity, Long> missing = new LinkedHashMap<>();
+        private final List<Step> steps = new ArrayList<>();
+        private final Set<ItemIdentity> path = new HashSet<>();
+        // A failed attempt restores only what it touched, including the exact producer of excess.
+        private final List<Runnable> undo = new ArrayList<>();
+        private int budget = SEARCH_WORK;
+        private int activeBatches;
+        private boolean diagnostic;
+
+        Solver(Forecast forecast) {
+            recipes = forecast.recipes;
+            reachable = forecast.reachable;
+            warehouse = new HashMap<>(forecast.warehouse);
+            work = new HashMap<>(forecast.work);
         }
 
         Plan plan(Map<ItemIdentity, Long> targets) {

@@ -28,6 +28,7 @@ import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.storage.StorageScope;
 import dev.stashroute.storage.WarehouseStore;
+import dev.stashroute.transfer.CraftRecipes;
 import dev.stashroute.transfer.RegionScan;
 import dev.stashroute.transfer.PackWorkflow;
 import dev.stashroute.transfer.PortableShulker;
@@ -123,6 +124,7 @@ public final class StashRouteClient implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         client = Minecraft.getInstance();
+        CraftRecipes.registerSync();
         StackEquivalence.useRegistries(() -> client.level == null ? null : client.level.registryAccess());
         var config = FabricLoader.getInstance().getConfigDir().resolve("stashroute");
         session = new WarehouseSession(client, new WarehouseStore(config), new PreparationDraftStore(config.resolve("preparation")));

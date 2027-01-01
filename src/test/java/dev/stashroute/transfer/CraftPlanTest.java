@@ -28,6 +28,21 @@ class CraftPlanTest {
     static void bootstrap() { VanillaTestBootstrap.initialize(); }
 
     @Test
+    void trialsShareOnlyTheIndexAndNeverSpendAnotherTargetsStock() {
+        var log = named("log");
+        var planks = named("planks");
+        var slab = named("slab");
+        var recipes = List.of(recipe(planks, 4, log), recipe(slab, 6, planks, planks, planks));
+        var stock = new LinkedHashMap<>(Map.of(id(log), 1L));
+        var forecast = new CraftPlan.Forecast(stock, Map.of(), recipes);
+        stock.clear();
+        assertEquals(0, forecast.trial(id(named("unreachable")), 1).supplied());
+        assertEquals(6, forecast.trial(id(slab), 12).supplied());
+        assertEquals(4, forecast.trial(id(planks), 4).supplied());
+        assertEquals(Map.of(id(log), 1L), forecast.trial(id(slab), 6).withdrawals());
+    }
+
+    @Test
     void commitsOnlyExecutablePartialRunsAndReportsTheRemainingRawShortage() {
         var wood = named("wood");
         var planks = named("planks");

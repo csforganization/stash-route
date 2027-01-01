@@ -42,6 +42,11 @@ run_game() {
     elif [[ $scenario == preparation && -f $base/integration/dependency-0.jar ]]; then
         # Only Quick Shulker needs to answer the guest's menu opens on the host.
         added+="${added:+:}$base/integration/dependency-0.jar"
+    elif [[ $scenario == unlocked-crafting ]]; then
+        added+="${added:+:}$base/integration/dependency-0.jar:$base/integration/dependency-1.jar"
+    fi
+    if [[ $role == guest && $scenario == unlocked-crafting && -f $base/integration/guest-jei.jar ]]; then
+        added+="${added:+:}$base/integration/guest-jei.jar"
     fi
     if [[ $role == guest && -f $base/integration/modmenu.jar ]]; then
         added+="${added:+:}$base/integration/modmenu.jar"
@@ -68,6 +73,9 @@ if [[ -n ${QA_SUBJECT-} ]]; then
 fi
 if [[ -n $scenario ]]; then
     touch -- "$QA_LOOPBACK_DIR/$scenario"
+fi
+if [[ $scenario == unlocked-crafting && -f $base/integration/guest-jei.jar ]]; then
+    touch -- "$QA_LOOPBACK_DIR/guest-jei"
 fi
 if [[ $scenario == preparation && -f $base/integration/dependency-1.jar ]]; then
     touch -- "$QA_LOOPBACK_DIR/preparation-ipn"
