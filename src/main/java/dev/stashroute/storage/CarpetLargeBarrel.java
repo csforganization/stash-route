@@ -46,6 +46,12 @@ public final class CarpetLargeBarrel {
         return enabled(level) && (knownPairs == null || knownPairs.test(key));
     }
 
+    /** Recheck this exact removed pair, only while the same level is using recovered identities. */
+    public static boolean matchesRecoveredPair(ClientLevel level, ContainerKey removed) {
+        return enabled(level) && knownPairs != null && ContainerResolver.isBarrel(removed) && removed.second() != null
+                && ContainerResolver.resolve(level, removed.first(), removed::equals).filter(removed::equals).isPresent();
+    }
+
     static void bind(ClientLevel level, State state, Predicate<ContainerKey> existingPairs) {
         enabledLevel = state.paired() ? level : null;
         knownPairs = state == State.RECOVERED ? existingPairs : null;

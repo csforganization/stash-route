@@ -61,6 +61,10 @@ tasks.named('runClientGameTest', JavaExec) {
             boolean jei = optional.tokenize(',').contains('jei')
             required << "STASHROUTE_PREP_REPORT_PASS jei=${jei} returned=${jei ? 5 : 0} lockedAtStart=true"
             if (jei) required << 'STASHROUTE_PREP_LIMITED_PASS unchangedLogs=64 stored=0'
+            if (jei && minecraft_version == '26.2') {
+                required << 'STASHROUTE_WAREHOUSE_PICK_PASS duplicates=2'
+                required << 'STASHROUTE_LECTERN_PASS stored=3 spruceLogs=6 books=9 returned=blue retained=red'
+            }
             // Task feedback logs the same message sent to the toast. Check the real production line in this language.
             def expected = (output =~ /STASHROUTE_PREP_TOAST_EXPECT=([^\r\n]+)/)
             if (!expected.find() || !output.readLines().any { it.contains('(StashRoute/tasks)') && it.contains(expected.group(1)) }) {
@@ -68,6 +72,12 @@ tasks.named('runClientGameTest', JavaExec) {
             }
         }
         if (!optional) required << 'STASHROUTE_RELEASE_ROUND_TRIP_PASS withdrawn=1 deposited=1'
+        if (!optional && minecraft_version == '26.2') {
+            required << 'STASHROUTE_FIRST_CLASSIFICATION_PASS stale=0 reopened=1'
+            required << 'STASHROUTE_OPEN_REFRESH changed=false'
+            required << 'STASHROUTE_OPEN_REFRESH changed=true'
+            required << 'STASHROUTE_MINECART_PASS withdrawn=1 deposited=1 changedSlotStopped=true'
+        }
         if (!optional && port) required << 'STASHROUTE_RELEASE_WALK_PASS cancelled=true reached=true'
         if (output.contains('Client gametests failed') || !required.every { output.contains(it) }) {
             throw new GradleException("Missing successful client evidence: ${required}")

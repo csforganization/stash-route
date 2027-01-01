@@ -25,6 +25,7 @@ final class TransferMenu {
     final ItemStack[] items;
     int state;
     ItemStack cursor;
+    boolean inputSent;
 
     private TransferMenu(AbstractContainerMenu menu, Screen screen, int storageSlots, int[] playerSlots,
                          int state, List<ItemStack> rawItems, ItemStack rawCarried) {
@@ -71,8 +72,20 @@ final class TransferMenu {
     }
 
     boolean matchesLive() {
-        if (menu.getStateId() != state || !StackEquivalence.matches(cursor, menu.getCarried())
-                || menu.slots.size() != items.length) return false;
+        return menu.getStateId() == state && contentsMatch();
+    }
+
+    /** A duplicate opening sync can advance the revision, never the transfer. */
+    boolean refreshOpening(int revision) {
+        if (inputSent || revision != menu.getStateId()
+                || (revision != state && revision != ((state + 1) & ClickConfirmation.STATE_MASK))
+                || !contentsMatch()) return false;
+        state = revision;
+        return true;
+    }
+
+    private boolean contentsMatch() {
+        if (!StackEquivalence.matches(cursor, menu.getCarried()) || menu.slots.size() != items.length) return false;
         for (int i = 0; i < items.length; i++) {
             if (!StackEquivalence.matches(items[i], menu.getSlot(i).getItem())) return false;
         }

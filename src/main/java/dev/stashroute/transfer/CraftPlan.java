@@ -136,6 +136,7 @@ public final class CraftPlan {
         private final Map<ItemIdentity, List<Candidate>> recipes = new HashMap<>();
         private final Map<ItemIdentity, Long> warehouse;
         private final Map<ItemIdentity, Long> work;
+        private final Set<ItemIdentity> reachable = new HashSet<>();
         private final Map<ItemIdentity, ArrayDeque<Lot>> produced = new HashMap<>();
         private final Map<ItemIdentity, Long> withdrawals = new LinkedHashMap<>();
         private final Map<ItemIdentity, Long> missing = new LinkedHashMap<>();
@@ -154,6 +155,33 @@ public final class CraftPlan {
                 this.recipes.computeIfAbsent(ItemIdentity.of(recipe.result), key -> new ArrayList<>())
                         .add(new Candidate(recipe));
             }
+            markReachable();
+        }
+
+        // This is an upper bound, not an allocation. Ignore counts and shared ingredients here.
+        // A tag with 12 wood types in six slots otherwise expands to 12^6 grids before we even
+        // try to fund the first slot. Only stock and recipes with a source for every cell can
+        // introduce new item identities, including surplus. Unseeded cycles add nothing.
+        private void markReachable() {
+            warehouse.forEach((key, n) -> { if (n > 0) reachable.add(key); });
+            work.forEach((key, n) -> { if (n > 0) reachable.add(key); });
+            for (int depth = 0; depth < MAX_DEPTH; depth++) {
+                int before = reachable.size();
+                for (var entry : recipes.entrySet()) {
+                    if (reachable.contains(entry.getKey())) continue;
+                    recipesForOutput: for (var recipe : entry.getValue()) {
+                        for (Cell cell : recipe.cells) {
+                            if (Collections.disjoint(reachable, cell.alternatives)) continue recipesForOutput;
+                        }
+                        reachable.add(entry.getKey());
+                        break;
+                    }
+                }
+                if (before == reachable.size()) return;
+            }
+            // Earlier targets can leave intermediate products for later ones. If the closure
+            // did not converge within the depth budget, err on the side of keeping recipes.
+            reachable.addAll(recipes.keySet());
         }
 
         Plan plan(Map<ItemIdentity, Long> targets) {
@@ -221,7 +249,7 @@ public final class CraftPlan {
                                LongPredicate accept, Funding ceiling, boolean tryMix) {
             spend(1);
             var candidates = recipes.get(item);
-            if (depth >= MAX_DEPTH || candidates == null || path.contains(item)) return 0;
+            if (depth >= MAX_DEPTH || candidates == null || !reachable.contains(item) || path.contains(item)) return 0;
             if (activeBatches >= MAX_ACTIVE_BATCHES) throw WorkLimit.INSTANCE;
             activeBatches++;
             path.add(item);
@@ -316,7 +344,12 @@ public final class CraftPlan {
                 credit(item, excess(runs, amount, candidate.yield()), step);
                 // The caller advances to a sibling (or another batch of this item), not a child.
                 path.remove(item);
-                try { return accept.test(amount); }
+                try {
+                    if (accept.test(amount)) return true;
+                    // select() can retry another ingredient grid before this batch returns.
+                    parentRequires.subList(edgeMark, parentRequires.size()).clear();
+                    return false;
+                }
                 finally { path.add(item); }
             })) return true;
             rollback(mark);
@@ -328,14 +361,23 @@ public final class CraftPlan {
                                ItemIdentity[] grid, long[] deficits, List<Integer> requires, BooleanSupplier accept) {
             spend(1);
             if (next == grid.length) return fill(grid, deficits, depth + 1, 0, requires, accept);
-            for (var option : options(candidate.cells.get(next), runs)) {
+            Cell cell = candidate.cells.get(next);
+            for (var option : options(cell, runs)) {
                 if (option.tier(runs) > funding.ordinal()) break;
                 int mark = undo.size();
                 int edgeMark = requires.size();
                 grid[next] = option.item;
-                // Reserve direct stock for every chosen cell before expanding any dependency.
-                deficits[next] = runs - take(option.item, runs, requires);
-                if (select(candidate, runs, depth, funding, next + 1, grid, deficits, requires, accept)) return true;
+                // Reserve fixed cells first. For a tag, fund a choice before enumerating the
+                // rest of the grid: even a reachable wood family can run out after one slot.
+                long left = runs - take(option.item, runs, requires);
+                if (left > 0 && cell.alternatives.size() > 1) {
+                    deficits[next] = 0;
+                    if (fillBatches(option.item, left, depth + 1, Funding.RECURSIVE, requires,
+                            () -> select(candidate, runs, depth, funding, next + 1, grid, deficits, requires, accept))) return true;
+                } else {
+                    deficits[next] = left;
+                    if (select(candidate, runs, depth, funding, next + 1, grid, deficits, requires, accept)) return true;
+                }
                 rollback(mark);
                 requires.subList(edgeMark, requires.size()).clear();
             }
@@ -484,6 +526,8 @@ public final class CraftPlan {
             spend(cell.alternatives.size());
             var options = new ArrayList<Option>(cell.alternatives.size());
             for (ItemIdentity item : cell.alternatives) {
+                // The shortage audit must still visit absent ingredients and explain them.
+                if (!diagnostic && !reachable.contains(item)) continue;
                 long held = count(work, item);
                 var lots = produced.get(item);
                 if (lots != null) {
@@ -496,7 +540,8 @@ public final class CraftPlan {
             }
             options.sort(Comparator.comparingInt((Option o) -> o.tier(runs))
                     .thenComparing(Comparator.comparingLong(Option::held).reversed())
-                    .thenComparing(Comparator.comparingLong(Option::available).reversed()));
+                    .thenComparing(Comparator.comparingLong(Option::available).reversed())
+                    .thenComparing(o -> !reachable.contains(o.item)));
             return options;
         }
 

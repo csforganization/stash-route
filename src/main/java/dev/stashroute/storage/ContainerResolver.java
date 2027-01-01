@@ -127,7 +127,7 @@ public final class ContainerResolver {
         return key.second() == null ? 27 : 54;
     }
 
-    static boolean isShulker(ContainerKey key) {
+    public static boolean isShulker(ContainerKey key) {
         String id = key.blockId().getPath();
         return "minecraft".equals(key.blockId().getNamespace()) && (id.equals("shulker_box") || id.endsWith("_shulker_box"));
     }

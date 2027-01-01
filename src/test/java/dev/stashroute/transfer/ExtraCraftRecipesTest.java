@@ -63,6 +63,17 @@ class ExtraCraftRecipesTest {
         assertEquals(Map.of(log, 1L), plan.withdrawals());
         assertEquals(List.of(4, 6), plan.steps().stream().map(s -> s.output().getCount()).toList());
     }
+    @Test void aSynchronizedStonecuttingOutputDoesNotSuppressTheJeiCraftingTableRecipe() {
+        var table = ordinary(slabs());
+        var cutter = new CraftPlan.Recipe(new ItemStack(Items.OAK_SLAB, 2),
+                List.of(new CraftPlan.Ingredient(0, List.of(new ItemStack(Items.OAK_PLANKS)))), CraftStation.STONECUTTER);
+        var target = ItemIdentity.of(table.result());
+        var result = ExtraCraftRecipes.supplement(List.of(cutter), List.of(target),
+                (out, ctx, flags) -> target.equals(out) ? List.of(table) : List.of(),
+                CraftDisplayFixture.emptyContext(), FeatureFlags.VANILLA_SET);
+        assertEquals(List.of(cutter, table), result);
+    }
+
     @Test void unchangedSnapshotWhenJeiHasNoMatchingStandardRecipe() {
         var base = List.of(ordinary(slabs()));
         var target = ItemIdentity.of(new ItemStack(Items.OAK_SLAB));

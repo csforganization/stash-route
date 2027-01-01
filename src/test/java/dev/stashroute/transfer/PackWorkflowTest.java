@@ -1,10 +1,18 @@
 package dev.stashroute.transfer;
 
+import dev.stashroute.panel.PackRequest;
+import dev.stashroute.storage.ContainerKey;
+import dev.stashroute.storage.Rule;
+import dev.stashroute.storage.StoredContainer;
 import dev.stashroute.transfer.PackWorkflow.Leg;
 import dev.stashroute.transfer.TransferController.OrderResult;
 import dev.stashroute.transfer.TransferController.Reason;
 import dev.stashroute.storage.VanillaTestBootstrap;
+import java.util.Map;
 import java.util.List;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -15,8 +23,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PackWorkflowTest {
+    private static final ContainerKey CHEST = new ContainerKey(BlockPos.ZERO, null, Identifier.withDefaultNamespace("chest"));
     private final PortableShulker.Result partialBox = new PortableShulker.Result(7, Reason.CANCELLED);
     private final List<OrderResult> partialWarehouse = List.of(new OrderResult(null, 4, Reason.COMPLETED),
             new OrderResult(null, 2, Reason.CANCELLED), new OrderResult(null, 0, Reason.NOT_ATTEMPTED));
@@ -39,12 +50,12 @@ class PackWorkflowTest {
         var incompatible = iron(20);
         incompatible.set(DataComponents.CUSTOM_NAME, Component.literal("personal"));
         var piles = List.of(first, incompatible, iron(24), iron(20), iron(4));
-        var grouped = PackWorkflow.unpackTasks(piles, List.of(9), true, ignored -> true);
+        var grouped = PackWorkflow.unpackTasks(piles, List.of(9), true, ItemStack::getCount);
         assertEquals(1, grouped.size());
         assertEquals(9, grouped.getFirst().stagingSlot());
         assertEquals(64, grouped.getFirst().amount());
         assertEquals(20, first.getCount());
-        var ordinary = PackWorkflow.unpackTasks(piles, List.of(9), false, ignored -> true);
+        var ordinary = PackWorkflow.unpackTasks(piles, List.of(9), false, ItemStack::getCount);
         assertEquals(20, ordinary.getFirst().amount());
     }
 
@@ -52,9 +63,49 @@ class PackWorkflowTest {
         var blocked = iron(64);
         blocked.set(DataComponents.CUSTOM_NAME, Component.literal("blocked"));
         var tasks = PackWorkflow.unpackTasks(List.of(blocked, iron(45), iron(30), iron(10)),
-                List.of(9, 10), true, stack -> !stack.has(DataComponents.CUSTOM_NAME));
+                List.of(9, 10), true, stack -> stack.has(DataComponents.CUSTOM_NAME) ? 0 : stack.getCount());
         assertEquals(List.of(55, 30), tasks.stream().map(PortableShulker.Task::amount).toList());
         assertEquals(List.of(9, 10), tasks.stream().map(PortableShulker.Task::stagingSlot).toList());
+    }
+
+    @Test void fullOrUnknownRequiresRefreshBeforeTakingAnything() {
+        var accept = new Rule(Rule.Mode.BLACKLIST, Set.of(), 0);
+        var reject = new Rule(Rule.Mode.WHITELIST, Set.of(), 0);
+        var full = new StoredContainer(accept, List.of(iron(64)), 1);
+        var unknown = new StoredContainer(accept, null, 0);
+        var unrelated = new StoredContainer(reject, List.of(ItemStack.EMPTY), 1);
+        for (var entry : List.of(full, unknown, unrelated)) {
+            var capacity = new UnpackCapacity(Map.of(CHEST, entry), Rule.CategoryMembership.NONE);
+            assertTrue(PackWorkflow.unpackTasks(List.of(iron(10)), List.of(9), true, capacity::reserve).isEmpty());
+            assertEquals(entry == unrelated ? Set.of() : Set.of(CHEST), capacity.toRefresh(Set.of()));
+            assertTrue(capacity.toRefresh(Set.of(CHEST)).isEmpty());
+        }
+    }
+
+    @Test void refreshedSpaceLimitsCombinedAndSeparatePilesToWhatActuallyFits() {
+        var afterHopper = new StoredContainer(new Rule(Rule.Mode.BLACKLIST, Set.of(), 0), List.of(iron(59)), 2);
+        for (boolean fast : List.of(false, true)) {
+            var capacity = new UnpackCapacity(Map.of(CHEST, afterHopper), Rule.CategoryMembership.NONE);
+            var tasks = PackWorkflow.unpackTasks(List.of(iron(3), iron(7), iron(1)), List.of(9, 10), fast, capacity::reserve);
+            assertEquals(fast ? List.of(5) : List.of(3, 2), tasks.stream().map(PortableShulker.Task::amount).toList());
+            assertTrue(capacity.toRefresh(Set.of()).isEmpty());
+            assertEquals(59, afterHopper.slots().getFirst().getCount());
+        }
+    }
+
+    @Test void oneEmptySlotCannotBePromisedToTwoDifferentComponents() {
+        var empty = new StoredContainer(new Rule(Rule.Mode.BLACKLIST, Set.of(), 0), List.of(ItemStack.EMPTY), 1);
+        var capacity = new UnpackCapacity(Map.of(CHEST, empty), Rule.CategoryMembership.NONE);
+        var named = iron(4);
+        named.set(DataComponents.CUSTOM_NAME, Component.literal("personal"));
+        var tasks = PackWorkflow.unpackTasks(List.of(iron(2), named, iron(4)), List.of(9, 10), true, capacity::reserve);
+        assertEquals(List.of(6), tasks.stream().map(PortableShulker.Task::amount).toList());
+    }
+
+    @Test void lockedBoxIsProtectedEvenWhenStagingSlotsAreFree() {
+        var request = new PackRequest(false, List.of(), List.of(new PackRequest.Box(12, new ItemStack(Items.SHULKER_BOX))));
+        assertTrue(PackWorkflow.lockedBox(request, Set.of(12)));
+        assertFalse(PackWorkflow.lockedBox(request, Set.of(9)));
     }
 
     private static ItemStack iron(int count) {

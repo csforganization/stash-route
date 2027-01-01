@@ -87,6 +87,27 @@ final class PackSmoke {
         await(ctx, "bulk-unpacked");
         assertBulk(server, guest, 1314, 0);
         LoopbackSmoke.signal("bulk-unpack-verified");
+        // A full cache is a hint. First leave the chest full, then free five spaces without a client visit.
+        server.runOnServer(s -> {
+            for (var pos : java.util.List.of(VanillaSmoke.LEFT, VanillaSmoke.RIGHT)) {
+                var part = (Container) s.overworld().getBlockEntity(pos);
+                for (int i = 0; i < part.getContainerSize(); i++) part.setItem(i, new ItemStack(Items.IRON_INGOT, 64));
+                part.setChanged();
+            }
+        });
+        server.runCommand("item replace entity " + guest + " hotbar.2 with minecraft:shulker_box[minecraft:container=[{slot:0,item:{id:'minecraft:iron_ingot',count:10}}]]");
+        int visits = chestOpens(server, guest);
+        LoopbackSmoke.signal("full-chest-ready");
+        await(ctx, "full-chest-checked");
+        assertBulk(server, guest, 54 * 64, 10);
+        if (chestOpens(server, guest) != visits + 2) throw new AssertionError("expected manual visit and one read-only check");
+        server.runCommand("item replace block 0 -59 -2 container.0 with minecraft:iron_ingot 59");
+        LoopbackSmoke.signal("space-freed");
+        await(ctx, "freed-space-used");
+        assertBulk(server, guest, 54 * 64, 5);
+        if (chestOpens(server, guest) != visits + 4) throw new AssertionError("expected a capacity check and a deposit");
+        LoopbackSmoke.signal("space-verified");
+        System.out.println("STASHROUTE_QA_UNPACK_SPACE_PASS fullRetained=10 deposited=5 boxRetained=5 loose=0");
         System.out.println("STASHROUTE_QA_PORTABLE_SERVER_PASS pack=70 unpack=70 multiBatchUnpack=70 grouped=30 bulkPack=1280 bulkUnpack=1314");
     }
 
@@ -187,6 +208,25 @@ final class PackSmoke {
         ctx.runOnClient(mc -> reportPortable("bulk-unpack", 38, 4));
         LoopbackSmoke.signal("bulk-unpacked");
         await(ctx, "bulk-unpack-verified");
+        await(ctx, "full-chest-ready");
+        ctx.waitFor(mc -> ironInBox(mc.player.getInventory().getItem(2)) == 10, 160);
+        VanillaSmoke.openStorage(ctx, VanillaSmoke.RIGHT, 6, 54 * 64);
+        VanillaSmoke.closeToWorld(ctx);
+        selectBox(ctx, false);
+        ctx.runOnClient(mc -> TransferClickProbe.begin());
+        VanillaSmoke.clickButton(ctx, "stashroute.panel.start_unpack");
+        awaitReportCount(ctx, "Unpacked 0/10 items · No compatible space in the container", 1);
+        if (!new TransferClickProbe.Counts(0, 0, 0).equals(ctx.computeOnClient(mc -> TransferClickProbe.end()))) {
+            throw new AssertionError("capacity-only recheck sent a slot click");
+        }
+        LoopbackSmoke.signal("full-chest-checked");
+        await(ctx, "space-freed");
+        selectBox(ctx, false);
+        VanillaSmoke.clickButton(ctx, "stashroute.panel.start_unpack");
+        awaitReportCount(ctx, "Unpacked 5/10 items · No compatible space in the container", 1);
+        ctx.waitFor(mc -> ironInBox(mc.player.getInventory().getItem(2)) == 5 && mc.gui.screen() == null, 160);
+        LoopbackSmoke.signal("freed-space-used");
+        await(ctx, "space-verified");
         System.out.println("STASHROUTE_QA_PORTABLE_CLIENT_PASS");
     }
 

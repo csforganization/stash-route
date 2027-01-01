@@ -3,6 +3,7 @@ package dev.stashroute.client;
 import dev.stashroute.compat.ClientUi;
 import dev.stashroute.compat.GuiCompat;
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.stashroute.storage.CarpetLargeBarrel;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.ContainerResolver;
 import dev.stashroute.storage.Rule;
@@ -45,6 +46,7 @@ final class BatchClassificationClient {
     private Binding undoBinding;
     private boolean selectHeld;
     private boolean migrateCancelBinding = true;
+    private final BatchCancelPressGate cancelPressGate = new BatchCancelPressGate();
 
     private record Binding(WarehouseStore.Bucket bucket, ClientLevel level, ClientPacketListener connection,
                            LocalPlayer player) {}
@@ -180,7 +182,7 @@ final class BatchClassificationClient {
             undoBinding = null;
         }
         // Consume even outside selection so a press in a menu cannot replay back in the world.
-        boolean cancelPressed = consume(cancel);
+        boolean cancelPressed = cancelPressGate.accept(client.isWindowActive(), cancel.isDown(), consume(cancel));
         boolean reviewPressed = consume(review);
         if (ClientUi.screen(client) != null || transferActive.getAsBoolean() || !idleInventory()) return;
         if (cancelPressed) {
@@ -188,7 +190,8 @@ final class BatchClassificationClient {
                 suspendDraft();
                 notify.accept(text("cancelled"));
             } else if (undo != null) {
-                var result = undo.restore(this::availability);
+                var result = undo.restore(this::availability,
+                        key -> CarpetLargeBarrel.matchesRecoveredPair(session.level, key));
                 if (result.changed() > 0) undoBinding.bucket().requestFlush();
                 undo = null;
                 undoBinding = null;

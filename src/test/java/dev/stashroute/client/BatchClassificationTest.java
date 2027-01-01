@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BatchClassificationTest {
     private static final Identifier CHEST = Identifier.withDefaultNamespace("chest");
+    private static final Identifier BARREL = Identifier.withDefaultNamespace("barrel");
     private static final Rule OLD = new Rule(Rule.Mode.STACK_SIZE, Set.of(), 16);
     private static final Rule NEXT = new Rule(Rule.Mode.BLACKLIST, Set.of(), 0);
     @TempDir Path directory;
@@ -171,6 +172,39 @@ class BatchClassificationTest {
         assertNull(bucket.entry(changed));
         assertEquals(NEXT, bucket.entry(reclassified).rule());
         assertNull(bucket.entry(unloaded));
+    }
+
+    @Test void onlyRemovedPairsCanUseRecoveryAndOnlyWhileLoadedAndUnchanged() {
+        var bucket = bucket();
+        var menus = new MenuTracker();
+        menus.bindBucket(bucket);
+        try {
+            menus.onLargeBarrelRule(null, CarpetLargeBarrel.State.RECOVERED);
+            var pair = new ContainerKey(BlockPos.ZERO, BlockPos.ZERO.above(), BARREL);
+            var other = new ContainerKey(BlockPos.ZERO.east(), BlockPos.ZERO.east().above(), BARREL);
+            var unloaded = new ContainerKey(BlockPos.ZERO.west(), BlockPos.ZERO.west().above(), BARREL);
+            var changed = new ContainerKey(BlockPos.ZERO.south(), BlockPos.ZERO.south().above(), BARREL);
+            var single = new ContainerKey(BlockPos.ZERO.north(), null, BARREL);
+            var draft = new BatchClassification(bucket, NEXT);
+            for (var key : Set.of(pair, other, unloaded, changed, single)) {
+                bucket.classify(key, OLD);
+                draft.toggle(key);
+            }
+            bucket.saveSnapshot(pair, Collections.nCopies(54, ItemStack.EMPTY));
+            var original = bucket.entry(pair);
+            var undo = draft.apply(draft.preview(false, k -> LIVE), k -> LIVE).orElseThrow();
+            assertNull(bucket.entry(pair));
+            undo.invalidate(changed::equals);
+            var result = undo.restore(k -> k.equals(unloaded) ? UNLOADED : INVALID, k -> {
+                assertTrue(k.equals(pair) || k.equals(other));
+                return pair.equals(k);
+            });
+            assertEquals(new BatchClassification.UndoResult(1, 4), result);
+            assertEquals(Set.of(pair), bucket.entries().keySet());
+            assertSame(original, bucket.entry(pair));
+        } finally {
+            CarpetLargeBarrel.reset();
+        }
     }
 
     private static ContainerKey key(int x) { return new ContainerKey(new BlockPos(x, 0, 0), null, CHEST); }

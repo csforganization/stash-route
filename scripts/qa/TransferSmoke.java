@@ -1,16 +1,20 @@
 package dev.stashroute.qa;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.mixin.client.gametest.input.MouseHandlerAccessor;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
@@ -29,8 +33,24 @@ final class TransferSmoke {
         LoopbackSmoke.signal("stock-changed");
         await(ctx, "order-selected");
         assertCounts(server, guest, 24, 17, 0);
+        // Delay just the first automatic use past the manual 750 ms correlation window.
+        // The real server still opens the menu and sends all acknowledgments itself.
+        var delayed = new AtomicBoolean();
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (player instanceof ServerPlayer && player.getName().getString().equals(guest)
+                    && delayed.compareAndSet(false, true)) {
+                long start = System.nanoTime();
+                try { Thread.sleep(1000); }
+                catch (InterruptedException error) { Thread.currentThread().interrupt(); throw new AssertionError(error); }
+                long elapsed = (System.nanoTime() - start) / 1_000_000;
+                if (elapsed < 900) throw new AssertionError("Expected a delayed server open");
+                System.out.println("STASHROUTE_QA_OPEN_DELAY_MS=" + elapsed);
+            }
+            return InteractionResult.PASS;
+        });
         LoopbackSmoke.signal("start-allowed");
         await(ctx, "order-finished");
+        if (!delayed.get()) throw new AssertionError("No delayed use");
         assertCounts(server, guest, 0, 0, 41);
         System.out.println("STASHROUTE_QA_TRANSFER_SERVER_PASS chest=0 barrel=0 guest=41");
 

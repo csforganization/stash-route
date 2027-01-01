@@ -1,0 +1,25 @@
+# CurseForge v0.6.14 上传清单
+
+本次仅在 GitHub 发布。以下材料供后续上传 CurseForge 使用。
+
+- [ ] 在 CurseForge 后台确认项目和已有的版本记录，避免重复提交。
+- [ ] 核对 [GitHub v0.6.14](https://github.com/csforganization/stash-route/releases/tag/v0.6.14) 和对应提交的 [All 26.x releases passed](https://github.com/csforganization/stash-route/actions/workflows/compatibility.yml) 结果。
+- [ ] 选 Fabric、客户端、Release 和 Java 25。每个 JAR 单独上传，逐项勾选对应游戏版本。26.1 系列共用一份，26.4 系列共用一份。排除候选包、测试包和源码包。
+
+| JAR | Minecraft 正式版 | Fabric Loader | Fabric API 声明下限 | 已验证 Baritone |
+| --- | --- | --- | --- | --- |
+| `stashroute-fabric-0.6.14+mc26.1.jar` | 26.1、26.1.1、26.1.2 | `>=0.19.3` | `>=0.145.1` | 1.18.0 |
+| `stashroute-fabric-0.6.14+mc26.2.jar` | 26.2 | `>=0.19.3` | `>=0.160.0` | 1.19.0 |
+| `stashroute-fabric-0.6.14+mc26.3.jar` | 26.3 | `>=0.19.5` | `>=0.161.0` | 1.20.0 |
+| `stashroute-fabric-0.6.14+mc26.4.jar` | 26.4、26.4.1 | `>=0.20.1` | `>=0.169.2` | 1.21.0 |
+
+- [ ] 使用[本版英文更新日志](changelog-0.6.14.md)，核对[项目简介](description.md)。标明 Fabric API 和 Baritone Fabric API 为必需依赖。无法关联时保留具体下载链接。26.4 系列使用 [Baritone 1.21.0 社区移植版](https://github.com/MMZaini/baritone/releases/tag/v1.21.0)。
+- [ ] 按[安装指南](../install-integrations.md)选择对应版本的 Fabric API。26.4 和 26.4.1 备货使用 Quick Shulker 3.1.1-26.4，补充配方使用 JEI 32.5.0.18 与 MezzConfig 0.7.6。后两者标为 Beta。保留选装说明和多人服要求，避免关联同名但不兼容的模组。
+- [ ] 对照[版本元数据](metadata-0.6.14.json)核验每个文件的 SHA-256、下载地址、依赖和适用版本。发布后重新下载并核验，再回填平台记录 ID。
+
+## SHA-256
+
+- `stashroute-fabric-0.6.14+mc26.1.jar`  `4dc9816e75b172aaa230ed07f40fefdbb807e709dd8f28eb384192dd2d92689b`
+- `stashroute-fabric-0.6.14+mc26.2.jar`  `03b83a45dd41063f1f656a28a4992e92c9f8234826786590f49056d9aecfbf34`
+- `stashroute-fabric-0.6.14+mc26.3.jar`  `75128a648913fca30ccf45ca2ec2499a6b383e43d05d002112cda69827465b42`
+- `stashroute-fabric-0.6.14+mc26.4.jar`  `fb592b1106fde6275efe94bbd0bcdcf787bc4666bc5da7278d0c74301df12cb2`

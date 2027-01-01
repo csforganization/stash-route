@@ -8,9 +8,7 @@
     "26.4": "26.4",
     "26.4.1": "26.4"
   },
-  "unavailable": {
-    "26.4": ["quickshulker"]
-  },
+  "unavailable": {},
   "profiles": {
     "26.1": {
       "previous": [
@@ -79,7 +77,8 @@
         "og1EOcA4",
         "Nyufk2lE",
         "wOBBq4h9",
-        "5gm6MHc3"
+        "5gm6MHc3",
+        "3.1.1-26.4"
       ],
       "recent": [
         "b2k8JmOb",
@@ -87,7 +86,8 @@
         "wgRyjqxy",
         "Nyufk2lE",
         "wOBBq4h9",
-        "5gm6MHc3"
+        "5gm6MHc3",
+        "3.1.1-26.4"
       ]
     }
   },
@@ -130,6 +130,12 @@
       "version": "3.1.1-26.3",
       "sha256": "5f69c8823b04bd4bf5420954bd25a96341f7888ff49b03114262d9aadd5665c2",
       "url": "https://github.com/MoRanpcy/quickshulker/releases/download/3.1.1-26.3/quickshulker-3.1.1-26.3.jar"
+    },
+    "3.1.1-26.4": {
+      "id": "quickshulker",
+      "version": "3.1.1-26.4",
+      "sha256": "ab0506ed6a2a7cdf5f54ba6dbbccf54040f6ac93b8357c0c56972aa894d1591a",
+      "url": "https://github.com/MoRanpcy/quickshulker/releases/download/3.1.1-26.4/quickshulker-3.1.1-26.4.jar"
     },
     "5gm6MHc3": {
       "id": "fabric-language-kotlin",

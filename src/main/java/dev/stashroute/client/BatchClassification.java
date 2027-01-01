@@ -148,9 +148,18 @@ final class BatchClassification {
         }
 
         UndoResult restore(Function<ContainerKey, Availability> availability) {
+            return restore(availability, key -> false);
+        }
+
+        UndoResult restore(Function<ContainerKey, Availability> availability, Predicate<ContainerKey> recoveredPair) {
             int restored = 0;
             for (var row : changes) {
-                if (invalid.contains(row.key()) || availability.apply(row.key()) != Availability.LIVE) continue;
+                if (invalid.contains(row.key())) continue;
+                var state = availability.apply(row.key());
+                // A removed 54-slot key is the proof lost by unclassifying a recovered pair.
+                // Never infer a new pair from single barrels, or override unloaded/invalidated anchors.
+                if (state != Availability.LIVE && !(state == Availability.INVALID && row.removed() != null
+                        && row.key().second() != null && recoveredPair.test(row.key()))) continue;
                 if (row.removed() != null) {
                     if (bucket.restoreClassification(row.key(), row.removed())) restored++;
                     continue;

@@ -472,6 +472,40 @@ final class MarkerSmoke {
         LoopbackSmoke.until(ctx, () -> LoopbackSmoke.signalled("batch-verified"), "host did not verify batch classification");
     }
 
+    static void verifyRecoveredUndo(ClientGameTestContext ctx) {
+        beginBatch(ctx, false);
+        toggle(ctx, VanillaSmoke.RIGHT);
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_H);
+        applyCount(ctx, 1);
+        VanillaSmoke.clickButton(ctx, "stashroute.batch.apply");
+        ctx.waitFor(mc -> mc.gui.screen() == null, 80);
+        assertRecoveredStock(ctx, "7");
+
+        beginBatch(ctx, false);
+        ctx.getInput().holdKey(GLFW.GLFW_KEY_F10);
+        try {
+            ctx.waitTicks(2);
+            // A second click from the platform's key-repeat queue while the key remains down.
+            ctx.runOnClient(mc -> net.minecraft.client.KeyMapping.click(
+                    com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.f10")));
+            ctx.waitTicks(2);
+        } finally {
+            ctx.getInput().releaseKey(GLFW.GLFW_KEY_F10);
+        }
+        ctx.waitTick();
+        assertRecoveredStock(ctx, "7");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_F10);
+        ctx.waitTicks(2);
+        assertRecoveredStock(ctx, "20");
+        System.out.println("STASHROUTE_QA_RECOVERED_UNDO_PASS removed=7 held=7 restored=20");
+    }
+
+    private static void assertRecoveredStock(ClientGameTestContext ctx, String expected) {
+        var actual = VanillaSmoke.selectStockMaximum(ctx);
+        if (!expected.equals(actual)) throw new AssertionError("Recovered stock expected " + expected + ", got " + actual);
+        VanillaSmoke.closeToWorld(ctx);
+    }
+
     private static void applyCount(ClientGameTestContext ctx, int expected) {
         ctx.waitFor(mc -> VanillaSmoke.findButton(mc, b -> VanillaSmoke.labelIs(b, "stashroute.batch.apply")) != null, 100);
         var count = ctx.computeOnClient(mc -> {

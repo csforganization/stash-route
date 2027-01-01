@@ -71,11 +71,13 @@ import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundSetCursorItemPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.network.protocol.game.ServerboundPlaceRecipePacket;
 import net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.resources.Identifier;
@@ -132,16 +134,16 @@ public final class StashRouteClient implements ClientModInitializer {
             @Override public boolean hasAuthoritativeSnapshot(AbstractContainerMenu menu) {
                 return session.menus.authoritativeSlots(menu).isPresent();
             }
-            @Override public boolean canOpenAutomatically() { return session.menus.canOpenAutomatically(); }
+            @Override public boolean canOpenAutomatically() { return StashRouteClient.this.canOpenAutomatically(); }
             // The packet send hook records the actual reach-checked vanilla use, including its sequence.
             @Override public void expectOpen(BlockPos clicked) { session.menus.forgetPendingOpen(); }
         }, baritone);
         portable = new PortableShulker(client);
         packing = new PackWorkflow(client, transfer, portable, this::transferScope, () -> transferCategories,
-                () -> session.menus.canOpenAutomatically());
+                this::canOpenAutomatically);
         craftMenu = new PortableCrafting(client);
         preparation = new ProjectionPreparation(client, transfer, portable, craftMenu, this::transferScope,
-                () -> session.menus.canOpenAutomatically());
+                this::canOpenAutomatically);
         maps = new XaeroBridge(() -> session.bucket, () -> session.level == null ? null : session.level.dimension());
         feedback = new TaskFeedback(line -> SystemToast.addOrUpdate(ClientUi.toastManager(client), notice,
                 Component.translatable("modmenu.nameTranslation.stashroute"), line), line -> TASK_LOG.info("{}", line.getString()));
@@ -359,7 +361,7 @@ public final class StashRouteClient implements ClientModInitializer {
                         && client.level == session.level && session.menus.menuKey(menu).filter(key::equals).isPresent(),
                 () -> {
                     batch.onManualRuleEdit(key);
-                    session.menus.authoritativeSlots(menu).ifPresent(slots -> bucket.saveSnapshot(key, slots));
+                    session.menus.saveCurrentSnapshot(menu);
                 },
                 activeCategories()));
     }
@@ -556,6 +558,17 @@ public final class StashRouteClient implements ClientModInitializer {
         else transfer.cancel();
     }
 
+    private boolean canOpenAutomatically() {
+        if (session.menus.canOpenAutomatically()) return true;
+        // Entity use has no block ACK. REQUEST_STATS is read-only and processed on the
+        // server game thread, after earlier uses. Its reply never binds a menu or credits a click.
+        var listener = client.getConnection();
+        if (session.menus.needsStatsRequest(tick) && session.current(listener) && listener.isAcceptingMessages()) {
+            listener.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS));
+        }
+        return false;
+    }
+
     private boolean loaded(ContainerKey key) {
         return session.level != null && ContainerResolver.allChunksLoaded(session.level, key);
     }
@@ -717,7 +730,8 @@ public final class StashRouteClient implements ClientModInitializer {
         var player = self.client.player;
         if (player == null || player.containerMenu.containerId != id || !(ClientUi.screen(self.client) instanceof AbstractContainerScreen<?> screen)
                 || screen.getMenu() != player.containerMenu) self.session.menus.closeMenu();
-        else self.session.menus.onOpenScreen(self.session.level, player.containerMenu, player.position(), self.tick);
+        else self.session.menus.onOpenScreen(self.session.level, player.containerMenu, player.position(), self.tick,
+                self.transfer.status().phase() == TransferController.Phase.OPENING);
     }
 
     public static void fullContent(ClientPacketListener listener, ClientboundContainerSetContentPacket packet) {
@@ -789,6 +803,22 @@ public final class StashRouteClient implements ClientModInitializer {
     }
 
     public static void interactionSent(ClientPacketListener listener, Packet<?> packet) {
+        if (packet instanceof ServerboundClientCommandPacket command
+                && command.getAction() == ServerboundClientCommandPacket.Action.REQUEST_STATS) {
+            var self = on(listener);
+            if (self != null) self.session.menus.onStatsRequested();
+            return;
+        }
+        if (packet instanceof ServerboundPlayerActionPacket action) {
+            switch (action.getAction()) {
+                case START_DESTROY_BLOCK, ABORT_DESTROY_BLOCK, STOP_DESTROY_BLOCK -> {
+                    var self = on(listener);
+                    if (self != null) self.session.menus.onBlockAction(action.getSequence());
+                }
+                default -> { }
+            }
+            return;
+        }
         if (packet instanceof ServerboundContainerClickPacket || packet instanceof ServerboundContainerClosePacket
                 || packet instanceof ServerboundPlaceRecipePacket || packet instanceof ServerboundContainerButtonClickPacket || QuickOpen.externalRequest(packet)) {
             var self = on(listener);
@@ -803,8 +833,8 @@ public final class StashRouteClient implements ClientModInitializer {
                 || packet instanceof ServerboundInteractPacket)) return;
         var self = on(listener);
         if (self == null || self.client.player == null) return;
-        boolean manual = !self.active();
-        if (!self.transfer.openingAutomatically() && !self.isRouteFacility(packet)) {
+        boolean manual = !self.transfer.openingAutomatically();
+        if (manual && !self.isRouteFacility(packet)) {
             if (self.preparation.active()) self.preparation.onManualInteraction();
             else if (self.packing.active()) self.packing.onManualInteraction();
             else self.transfer.onManualInteraction();
@@ -839,13 +869,22 @@ public final class StashRouteClient implements ClientModInitializer {
         if (self != null) self.session.menus.onUseAcknowledged(sequence);
     }
 
+    public static void statsReceived(ClientPacketListener listener) {
+        var self = on(listener);
+        if (self != null) self.session.menus.onStatsReceived();
+    }
+
     public static boolean manualClick(ClientPacketListener listener, Player player, int id, int slot, int button, ContainerInput type) {
         var self = on(listener);
         if (self == null || player != self.client.player) return false;
         // A blocked local click has no server effect; it is not a stop request.
         if (self.active()) return true;
         var menu = player.containerMenu;
-        if (menu.containerId != id || !self.session.menus.classified(menu)) return false;
+        if (menu.containerId != id) return false;
+        if (!self.session.menus.classified(menu)) {
+            self.session.menus.onPredictedClick(menu, id);
+            return false;
+        }
         // Same slot gesture and real state id as vanilla; let the server send any changes before showing them locally.
         listener.send(new ServerboundContainerClickPacket(id, menu.getStateId(), (short) slot, (byte) button, type,
                 Int2ObjectMaps.emptyMap(), HashedStack.create(menu.getCarried(), listener.decoratedHashOpsGenenerator())));

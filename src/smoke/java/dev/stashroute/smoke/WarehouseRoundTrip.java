@@ -2,15 +2,27 @@ package dev.stashroute.smoke;
 
 import baritone.api.BaritoneAPI;
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.stashroute.compat.ClientUi;
 import dev.stashroute.panel.AmountScreen;
 import dev.stashroute.panel.WarehouseScreen;
+import dev.stashroute.storage.StoredContainer;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundSetCursorItemPacket;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.BlockHitResult;
 
@@ -32,13 +44,36 @@ final class WarehouseRoundTrip {
         ctx.waitForScreen(ContainerScreen.class);
         ctx.waitFor(c -> c.player.containerMenu instanceof ChestMenu menu && menu.getRowCount() == 3
                 && menu.getSlot(0).getItem().is(Items.IRON_INGOT) && menu.getSlot(0).getItem().getCount() == 1);
+        boolean check26_2 = "26.2".equals(System.getProperty("stashroute.smoke.mc"));
+        if (check26_2) {
+            // Vanilla predicts a correct shift-click. The server need not echo the removed item.
+            ctx.runOnClient(c -> c.gameMode.handleContainerInput(c.player.containerMenu.containerId, 0, 0,
+                    ContainerInput.QUICK_MOVE, c.player));
+            ctx.waitFor(c -> c.player.containerMenu.getSlot(0).getItem().isEmpty()
+                    && c.player.getInventory().countItem(Items.IRON_INGOT) == 1);
+        }
         ctx.clickScreenButton("stashroute.classify.button");
         ctx.clickScreenButton("stashroute.classify.save");
         ctx.waitForScreen(ContainerScreen.class);
         ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
         ctx.waitForScreen(null);
+        if (check26_2) verifyFirstClassification(ctx, server);
         assertServerCounts(ctx, server, 1, 0);
 
+        // An entity use has no block prediction sequence. A manual block open must not be
+        // necessary to make the first automatic transfer work after closing the entity menu.
+        if (check26_2) {
+            server.runCommand("summon minecraft:chest_minecart 0.5 -59 -0.8");
+            server.runCommand("tp @a 0.5 -59 0.5 180 44");
+            ctx.waitFor(c -> c.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                    && hit.getEntity() instanceof net.minecraft.world.entity.vehicle.minecart.MinecartChest);
+            ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+            ctx.waitForScreen(ContainerScreen.class);
+            ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+            ctx.waitForScreen(null);
+            server.runCommand("tp @e[type=minecraft:chest_minecart] 3 -59 3");
+            assertServerCounts(ctx, server, 1, 0);
+        }
         boolean testPort = Boolean.getBoolean("stashroute.smoke.port");
         if (testPort) cancelWalk(ctx, server);
         transferOne(ctx, -1); // First (and only) cached stock cell.
@@ -53,9 +88,76 @@ final class WarehouseRoundTrip {
             for (int i = 0; i < 36; i++) if (c.player.getInventory().getItem(i).is(Items.IRON_INGOT)) return i;
             throw new AssertionError("Missing synchronized iron for the return deposit");
         });
+        if (check26_2) repeatOpeningSnapshot(false);
         transferOne(ctx, slot);
         assertServerCounts(ctx, server, 1, 0);
+        if (check26_2) {
+            // A real change in any other slot must still interrupt the next withdrawal.
+            repeatOpeningSnapshot(true);
+            start(ctx, -1);
+            ctx.waitFor(c -> c.player.containerMenu instanceof ChestMenu menu && menu.getSlot(1).getItem().is(Items.TORCH));
+            ctx.waitTicks(5);
+            ctx.waitForScreen(ContainerScreen.class);
+            ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+            ctx.waitForScreen(null);
+            assertServerCounts(ctx, server, 1, 0);
+            org.slf4j.LoggerFactory.getLogger("stashroute-release-smoke")
+                    .info("STASHROUTE_MINECART_PASS withdrawn=1 deposited=1 changedSlotStopped=true");
+        }
         org.slf4j.LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_RELEASE_ROUND_TRIP_PASS withdrawn=1 deposited=1");
+    }
+
+    // A server extension can resend the same contents before the first transfer click.
+    private static void repeatOpeningSnapshot(boolean changeSlot) {
+        var refresh = new AtomicBoolean(true);
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (!(player instanceof ServerPlayer server) || !BARREL.equals(hit.getBlockPos())
+                    || !(level.getBlockEntity(BARREL) instanceof MenuProvider provider)
+                    || !refresh.compareAndSet(true, false)) return InteractionResult.PASS;
+            if (server.openMenu(provider).isEmpty()) throw new AssertionError("Cannot open barrel");
+            var menu = server.containerMenu;
+            if (changeSlot) menu.getSlot(1).set(new ItemStack(Items.TORCH));
+            menu.sendAllDataToRemote();
+            server.connection.send(new ClientboundContainerSetSlotPacket(menu.containerId,
+                    menu.incrementStateId(), 0, menu.getSlot(0).getItem()));
+            server.connection.send(new ClientboundSetCursorItemPacket(menu.getCarried()));
+            org.slf4j.LoggerFactory.getLogger("stashroute-release-smoke")
+                    .info("STASHROUTE_OPEN_REFRESH changed={}", changeSlot);
+            return InteractionResult.SUCCESS;
+        });
+    }
+
+    private static void verifyFirstClassification(ClientGameTestContext ctx, TestServerContext server) {
+        assertServerCounts(ctx, server, 0, 1);
+        ctx.getInput().pressKey(options -> options.keyInventory);
+        ctx.waitForScreen(InventoryScreen.class);
+        ctx.clickScreenButton("stashroute.open");
+        ctx.waitForScreen(WarehouseScreen.class);
+        ctx.waitTick();
+        ctx.runOnClient(c -> {
+            var visible = (Map<?, ?>) PreparationReportSmoke.value(ClientUi.screen(c), "included");
+            if (visible.size() != 1 || !(visible.values().iterator().next() instanceof StoredContainer stored)
+                    || stored.hasStock(new ItemStack(Items.IRON_INGOT))) {
+                throw new AssertionError("First classification saved stale stock after a predicted withdrawal: " + visible);
+            }
+        });
+        ctx.clickScreenButton("gui.back");
+        ctx.waitForScreen(InventoryScreen.class);
+        ctx.getInput().pressKey(options -> options.keyInventory);
+        ctx.waitForScreen(null);
+        ctx.waitFor(c -> c.hitResult instanceof BlockHitResult hit && BARREL.equals(hit.getBlockPos()));
+        ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+        ctx.waitForScreen(ContainerScreen.class);
+        ctx.waitFor(c -> c.player.containerMenu instanceof ChestMenu menu && menu.slots.getLast().getItem().is(Items.IRON_INGOT));
+        ctx.runOnClient(c -> c.gameMode.handleContainerInput(c.player.containerMenu.containerId, c.player.containerMenu.slots.size() - 1, 0,
+                ContainerInput.QUICK_MOVE, c.player));
+        ctx.waitFor(c -> c.player.containerMenu.getSlot(0).getItem().is(Items.IRON_INGOT)
+                && c.player.getInventory().countItem(Items.IRON_INGOT) == 0);
+        ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        ctx.waitForScreen(null);
+        assertServerCounts(ctx, server, 1, 0);
+        org.slf4j.LoggerFactory.getLogger("stashroute-release-smoke")
+                .info("STASHROUTE_FIRST_CLASSIFICATION_PASS stale=0 reopened=1");
     }
 
     private static void cancelWalk(ClientGameTestContext ctx, TestServerContext server) {

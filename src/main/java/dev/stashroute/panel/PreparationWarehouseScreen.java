@@ -2,6 +2,7 @@ package dev.stashroute.panel;
 
 import dev.stashroute.compat.GuiCompat;
 import dev.stashroute.compat.ClientUi;
+import dev.stashroute.storage.Region;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -13,15 +14,14 @@ import static dev.stashroute.panel.PreparationScreen.label;
 
 /** Chooses an existing same-dimension warehouse by stable ID; never edits its definition. */
 final class PreparationWarehouseScreen extends GuiCompat.BaseScreen {
-    record Choice(String id, Component name) {}
     private final PreparationScreen parent;
-    private final List<Choice> choices;
+    private final List<Region> choices;
     private final String selected;
     private final Predicate<String> apply;
     private Component status;
     private int left, top, body, rows, page, navY;
 
-    PreparationWarehouseScreen(PreparationScreen parent, List<Choice> choices, String selected, Predicate<String> apply) {
+    PreparationWarehouseScreen(PreparationScreen parent, List<Region> choices, String selected, Predicate<String> apply) {
         super(label("bind_title"));
         this.parent = parent;
         this.choices = List.copyOf(choices);
@@ -36,24 +36,29 @@ final class PreparationWarehouseScreen extends GuiCompat.BaseScreen {
         top = Math.max(5, (height - rows * 22 - 78) / 2);
         navY = top + 37 + rows * 22;
         page = Math.clamp(page, 0, pages() - 1);
-        for (int i = 0; i < rows && page * rows + i < choices.size(); i++) {
-            var choice = choices.get(page * rows + i);
-            Component name = choice.name();
-            if (choice.id().equals(selected)) name = Component.literal("✓ ").append(name);
-            var row = button(Component.literal(PanelText.fit(font, name, body - 20)), left, top + 32 + i * 22, body,
+        // The first row clears the binding. The remaining rows use stable region IDs.
+        for (int i = 0; i < rows && page * rows + i <= choices.size(); i++) {
+            int index = page * rows + i;
+            Region region = index == 0 ? null : choices.get(index - 1);
+            String id = region == null ? "" : region.id();
+            Component tooltip = region == null ? label("bind_none")
+                    : Component.literal(region.name() + "\n" + PanelText.bounds(region));
+            Component name = region == null ? Component.literal(selected.isEmpty() ? "✓ " : "").append(tooltip)
+                    : PanelText.regionRow(font, region, id.equals(selected), body - 20);
+            var row = button(name, left, top + 32 + i * 22, body,
                     () -> {
                         if (ClientUi.screen(minecraft) != this || !parent.originalSession()) return;
-                        if (apply.test(choice.id())) onClose();
+                        if (apply.test(id)) onClose();
                         else status = label("save_failed");
                     });
-            row.setTooltip(Tooltip.create(choice.name()));
+            row.setTooltip(Tooltip.create(tooltip));
         }
         button(label("prev"), left, navY, 44, () -> turn(-1)).active = page > 0;
         button(label("next"), left + body - 44, navY, 44, () -> turn(1)).active = page + 1 < pages();
         setInitialFocus(button(Component.translatable("gui.back"), Math.max(left, width / 2 - 40), navY + 20, 80, this::onClose));
     }
 
-    private int pages() { return Math.max(1, (choices.size() + rows - 1) / rows); }
+    private int pages() { return choices.size() / rows + 1; }
     private void turn(int delta) { page += delta; rebuildWidgets(); }
     private Button button(Component message, int x, int y, int width, Runnable action) {
         return addRenderableWidget(Button.builder(message, b -> action.run()).bounds(x, y, width, 18).build());

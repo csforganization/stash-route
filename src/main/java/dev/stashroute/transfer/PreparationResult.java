@@ -38,7 +38,7 @@ public record PreparationResult(ProjectionRequest request, Map<ItemIdentity, Lon
         return frozen(counts);
     }
 
-    public enum StockProblem { DIRECT_SHORTAGE, TARGET_RECIPE, MATERIAL, UNRESOLVED }
+    public enum StockProblem { DIRECT_SHORTAGE, TARGET_RECIPE, MATERIAL, PLAN_LIMIT, UNRESOLVED }
 
     /** Interpret only an ordinary stock outcome. A NO_RECIPE dependency means an ingredient
      * cannot be synthesized, not that the requested finished item lacks a recipe. The final
@@ -52,14 +52,17 @@ public record PreparationResult(ProjectionRequest request, Map<ItemIdentity, Lon
         }
         if (!request.craft()) return StockProblem.DIRECT_SHORTAGE;
         var dependencies = new HashSet<Integer>();
+        boolean limited = false;
         for (int i = 0; i < crafting.size(); i++) {
             var step = crafting.get(i);
-            if (step.state() == StepState.CYCLE || step.state() == StepState.LIMIT) return StockProblem.UNRESOLVED;
+            if (step.state() == StepState.CYCLE) return StockProblem.UNRESOLVED;
+            if (step.state() == StepState.LIMIT) limited = true;
             for (int j : step.requires()) {
                 if (j < 0 || j >= i) return StockProblem.UNRESOLVED;
                 dependencies.add(j);
             }
         }
+        if (limited) return StockProblem.PLAN_LIMIT;
         var noRecipeRoots = new HashSet<ItemIdentity>();
         var blockedRoots = new HashSet<ItemIdentity>();
         for (int i = 0; i < crafting.size(); i++) {

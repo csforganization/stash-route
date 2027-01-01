@@ -97,11 +97,13 @@ class PreparationMessagesTest {
                 result(targets, Map.of(), Map.of(planks, 3L), steps, true, STOCK, Reason.NO_STOCK, false),
                 result(targets, Map.of(), Map.of(), List.of(step(log, NO_RECIPE)), true, STOCK, Reason.NO_STOCK, false),
                 result(Map.of(planks, 3L, slab, 5L), Map.of(), Map.of(), steps.subList(0, 2), true, STOCK, Reason.NO_STOCK, false),
-                result(Map.of(slab, 5L), Map.of(), Map.of(log, 1L), List.of(step(log, CYCLE), step(slab, BLOCKED_MATERIAL, 0)), true, STOCK, Reason.NO_STOCK, false),
-                result(Map.of(slab, 5L), Map.of(), Map.of(), List.of(step(slab, LIMIT)), true, STOCK, Reason.NO_STOCK, false))) {
+                result(Map.of(slab, 5L), Map.of(), Map.of(log, 1L), List.of(step(log, CYCLE), step(slab, BLOCKED_MATERIAL, 0)), true, STOCK, Reason.NO_STOCK, false))) {
             message(PreparationMessages.summary(r), "result.plan_unresolved");
             message(PreparationMessages.advice(r), "advice.plan");
         }
+        var limit = result(Map.of(slab, 5L), Map.of(), Map.of(), List.of(step(slab, LIMIT)), true, STOCK, Reason.NO_STOCK, false);
+        message(PreparationMessages.summary(limit), "result.plan_limit");
+        message(PreparationMessages.advice(limit), "advice.plan_limit");
     }
 
     @Test void disabledCraftUsesRemainingFinishedItemCountButStopsAndRecoveryComeFirst() {

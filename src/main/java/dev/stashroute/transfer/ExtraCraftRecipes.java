@@ -42,8 +42,9 @@ final class ExtraCraftRecipes {
             var recipes = supplement(vanilla, targets, source.lookup(), context, features);
             return new Snapshot(recipes, recipes == vanilla ? null : source);
         } catch (RuntimeException | LinkageError failure) {
-            // JEI or another provider changed ABI/state. Never execute an incomplete snapshot.
-            if (current == source) current = null;
+            // Discard this partial snapshot. A transient lookup error must not disable JEI for
+            // every later job on this connection. An incompatible API needs a new binding.
+            if (failure instanceof LinkageError && current == source) current = null;
             LOG.log(System.Logger.Level.WARNING, "JEI recipe lookup unavailable; using the synchronized recipe book", failure);
             return new Snapshot(vanilla, null);
         }
@@ -64,17 +65,21 @@ final class ExtraCraftRecipes {
         }
         while (!pending.isEmpty() && additions.size() < MAX_ADDITIONS) {
             var output = pending.removeFirst();
-            List<CraftPlan.Recipe> variants = known.get(output);
-            if (variants == null) {
-                variants = new ArrayList<>();
+            // The game synchronizes cutting options independently of the crafting book.
+            // A cutting option alone cannot serve a job that only has a crafting table.
+            List<CraftPlan.Recipe> variants = known.getOrDefault(output, List.of());
+            if (variants.stream().noneMatch(r -> r.station() == CraftStation.TABLE)) {
+                var tables = new ArrayList<CraftPlan.Recipe>();
                 Set<RecipeKey> seen = new HashSet<>();
                 for (var candidate : lookup.forOutput(output, context, features)) {
                     if (!output.matches(candidate.result()) || candidate.station() != CraftStation.TABLE) continue;
                     if (!seen.add(RecipeKey.of(candidate))) continue;
-                    variants.add(candidate);
+                    tables.add(candidate);
                     additions.add(candidate);
-                    if (variants.size() == MAX_VARIANTS || additions.size() == MAX_ADDITIONS) break;
+                    if (tables.size() == MAX_VARIANTS || additions.size() == MAX_ADDITIONS) break;
                 }
+                tables.addAll(variants);
+                variants = tables;
             }
             for (var variant : variants.subList(0, Math.min(variants.size(), MAX_VARIANTS))) {
                 if (visited.size() >= MAX_OUTPUTS) break;

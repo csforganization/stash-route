@@ -187,6 +187,63 @@ class CraftPlanTest {
     }
 
     @Test
+    void plansLecternsFromOneReachableWoodFamilyAcrossTwoWideIngredientTags() {
+        var logs = new ArrayList<ItemStack>();
+        var planks = new ArrayList<ItemStack>();
+        var slabs = new ArrayList<ItemStack>();
+        var recipes = new ArrayList<CraftPlan.Recipe>();
+        for (int i = 0; i < 12; i++) {
+            logs.add(named("log" + i));
+            planks.add(named("planks" + i));
+            slabs.add(named("slab" + i));
+            recipes.add(recipe(planks.get(i), 4, logs.get(i)));
+            recipes.add(recipe(slabs.get(i), 6, planks.get(i), planks.get(i), planks.get(i)));
+        }
+        var book = named("book");
+        var shelf = named("bookshelf");
+        var lectern = named("lectern");
+        var shelfGrid = new ArrayList<CraftPlan.Ingredient>();
+        for (int i = 0; i < 9; i++) shelfGrid.add(new CraftPlan.Ingredient(i, i / 3 == 1 ? List.of(book) : planks));
+        recipes.add(new CraftPlan.Recipe(shelf, shelfGrid));
+        recipes.add(new CraftPlan.Recipe(lectern, List.of(new CraftPlan.Ingredient(0, slabs),
+                new CraftPlan.Ingredient(1, slabs), new CraftPlan.Ingredient(2, slabs),
+                new CraftPlan.Ingredient(4, List.of(shelf)), new CraftPlan.Ingredient(7, slabs))));
+        var stock = Map.of(id(logs.get(11)), 6L, id(book), 9L);
+        var plan = CraftPlan.plan(lectern, 3, stock, Map.of(), recipes);
+        assertEquals(3, plan.supplied(), () -> states(plan).toString());
+        assertEquals(stock, plan.withdrawals());
+        assertTopological(plan);
+        var mixed = CraftPlan.plan(lectern, 3,
+                Map.of(id(logs.get(0)), 1L, id(logs.get(1)), 1L, id(logs.get(11)), 6L, id(book), 9L), Map.of(), recipes);
+        assertEquals(3, mixed.supplied(), () -> states(mixed).toString());
+        assertTopological(mixed);
+        var shortOneBook = CraftPlan.plan(lectern, 3, Map.of(id(logs.get(11)), 6L, id(book), 8L), Map.of(), recipes);
+        assertEquals(2, shortOneBook.supplied());
+        assertEquals(Map.of(id(book), 1L), shortOneBook.missing());
+        assertTopological(shortOneBook);
+    }
+
+    @Test
+    void discardedIngredientBranchCannotLeaveAForwardDependencyInTheReport() {
+        var x = named("x");
+        var y = named("y");
+        var a = named("a");
+        var b = named("b");
+        var intermediate = named("intermediate");
+        var base = named("base");
+        var scarce = named("scarce");
+        var spare = named("spare");
+        var goal = named("goal");
+        var choice = new CraftPlan.Recipe(a, List.of(new CraftPlan.Ingredient(0, List.of(x, y))));
+        var plan = CraftPlan.plan(goal, 1, Map.of(id(scarce), 1L, id(spare), 1L), Map.of(), List.of(
+                recipe(goal, 1, a, b), choice, recipe(x, 1, intermediate), recipe(intermediate, 1, base), recipe(base, 1, scarce),
+                recipe(y, 1, spare), recipe(b, 1, scarce)));
+        assertEquals(1, plan.supplied());
+        assertEquals(List.of(1, 2), plan.steps().getLast().requires());
+        assertTopological(plan);
+    }
+
+    @Test
     void aBlockedRootKeepsItsFundedDependencyAsANotRunForecast() {
         var raw = named("raw");
         var plate = named("plate");

@@ -1,6 +1,8 @@
 # Modrinth 发布材料
 
-**v0.6.13**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.13.md) · [上传清单](publishing-checklist-0.6.13.md) · [版本元数据](metadata-0.6.13.json)。本次仅准备 Modrinth 材料，不代上传。
+**v0.6.14**：[英文项目简介](description.md) · [英文更新日志](changelog-0.6.14.md) · [上传清单](publishing-checklist-0.6.14.md) · [版本元数据](metadata-0.6.14.json)。本次仅准备 Modrinth 材料，不代上传。
+
+**历史快照**：[v0.6.13 更新日志](changelog-0.6.13.md) · [上传清单](publishing-checklist-0.6.13.md) · [版本元数据](metadata-0.6.13.json)。
 
 **历史快照**：[v0.6.12 更新日志](changelog-0.6.12.md) · [上传清单](publishing-checklist-0.6.12.md) · [版本元数据](metadata-0.6.12.json)。
 
@@ -20,7 +22,7 @@
 与 CurseForge 的两处关键差异：
 
 - **Baritone 无法作为 Modrinth 依赖绑定**：Modrinth 上没有 Baritone 项目，只能在简介里给 GitHub 下载链接。缺了它 Fabric 会阻止启动，这条说明不能删。
-- **Quick Shulker 不能加**：本项目要求 3.1.0（MoRanpcy 的 GitHub 分支），而 Modrinth 上两个同名项目最高只到 1.0.2 / 1.4.0-1.20，加依赖会误导玩家。
+- **Quick Shulker** 使用[安装指南](../install-integrations.md)中的 MoRanpcy 发行包。各游戏版本的选装包不同，避免关联同名但接口不兼容的项目。
 
 纪律：
 

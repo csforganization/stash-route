@@ -158,10 +158,9 @@ final class LoopbackSmoke {
                 context.waitFor(mc -> mc.player != null && mc.player.blockPosition().equals(VanillaSmoke.SPAWN)
                         && mc.gui.screen() == null, 200);
                 VanillaSmoke.openStorage(context, VanillaSmoke.RIGHT, 6, 13);
-                if (!context.computeOnClient(mc -> VanillaSmoke.findButton(mc,
-                        button -> VanillaSmoke.labelIs(button, "stashroute.classify.button")) != null)) {
-                    throw new AssertionError("existing barrel pair did not recover after a verified six-row open");
-                }
+                // Full contents establish the recovered binding. The button updates on the next screen tick.
+                context.waitFor(mc -> VanillaSmoke.findButton(mc,
+                        button -> VanillaSmoke.labelIs(button, "stashroute.classify.button")) != null, 40);
                 VanillaSmoke.closeToWorld(context);
                 if (!"13".equals(VanillaSmoke.selectStockMaximum(context))) {
                     throw new AssertionError("manual reopen did not refresh the stored pair without reclassifying it");
@@ -179,6 +178,7 @@ final class LoopbackSmoke {
                     throw new AssertionError("scan did not refresh the second large barrel's stock");
                 }
                 VanillaSmoke.closeToWorld(context);
+                MarkerSmoke.verifyRecoveredUndo(context);
                 VanillaSmoke.openStorage(context, new net.minecraft.core.BlockPos(-1, -59, -2), 6, 0);
                 context.waitTick();
                 if (context.computeOnClient(mc -> VanillaSmoke.findButton(mc,

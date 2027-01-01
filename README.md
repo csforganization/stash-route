@@ -14,7 +14,7 @@
 
 ## 安装
 
-**26.4 和 26.4.1** 共用 `+mc26.4.jar`。这两版需要 [Baritone 1.21.0 社区移植版](https://github.com/MMZaini/baritone/releases/tag/v1.21.0)，不是上游正式版。普通仓库存取不需要 Quick Shulker；目前这两个版本没有匹配的 Quick Shulker，暂不能便携装拆盒或投影备货。[查看新版安装说明](docs/install-integrations.md#26-4)。
+**26.4 和 26.4.1** 共用 `+mc26.4.jar`。这两版需要 [Baritone 1.21.0 社区移植版](https://github.com/MMZaini/baritone/releases/tag/v1.21.0)。普通仓库存取只需基础依赖。要用随身潜影盒备货，可加装 [Quick Shulker 3.1.1-26.4](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.1-26.4)。自动合成还可选装 [JEI 和 MezzConfig](docs/install-integrations.md#26-4)。
 
 **26.1、26.1.1 和 26.1.2** 三个正式版共用 `+mc26.1.jar`；**26.2** 选 `+mc26.2.jar`，**26.3** 选 `+mc26.3.jar`。
 
@@ -31,7 +31,7 @@
 
 1. 在启动器里选中你平时玩的实例，确认完整游戏版本，使用 **Java 25**，并安装 [Fabric Loader](https://fabricmc.net/use/installer/)。
 2. 下载与游戏版本匹配的 **Fabric API** 和负责寻路的 **Baritone**。[按版本选下载包](docs/install-integrations.md#第二步按功能下载)；Baritone 要选 `baritone-api-fabric` 开头的文件。只想管箱子的话，不用再装地图或潜影盒联动。
-3. 从 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 选聚合仓储安装包，把三个模组的 `.jar` 放进**这个实例**的 `mods` 文件夹，不用解压。玩 26.4.1 就找 `stashroute-fabric-0.6.13+mc26.4.jar`，不需要单独的补丁版安装包。不要选 `-sources.jar`。下载页没有对应版本时，不要拿其他版本代替。
+3. 从 [GitHub Releases](https://github.com/csforganization/stash-route/releases/latest) 选聚合仓储安装包，把三个模组的 `.jar` 放进**这个实例**的 `mods` 文件夹，不用解压。玩 26.4.1 就找 `stashroute-fabric-0.6.14+mc26.4.jar`，不需要单独的补丁版安装包。不要选 `-sources.jar`。下载页没有对应版本时，不要拿其他版本代替。
 
 ## 第一次存取
 

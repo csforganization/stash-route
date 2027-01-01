@@ -190,8 +190,9 @@ public final class PreparationScreen extends GuiCompat.BaseScreen {
 
     private Component warehouseName(String id) {
         if (id.isEmpty()) return label("bind_none");
-        return warehouses.get().stream().filter(region -> region.id().equals(id)).map(region -> Component.literal(region.name()))
-                .findFirst().map(Component.class::cast).orElseGet(() -> label("bind_missing"));
+        return warehouses.get().stream().filter(region -> region.id().equals(id)).findFirst()
+                .<Component>map(region -> Component.literal(region.name() + "  " + PanelText.bounds(region)))
+                .orElseGet(() -> label("bind_missing"));
     }
 
     private void refreshStart() {
@@ -202,10 +203,8 @@ public final class PreparationScreen extends GuiCompat.BaseScreen {
 
     private void chooseWarehouse() {
         if (!originalSession() || draft.readOnly()) return;
-        var choices = new ArrayList<PreparationWarehouseScreen.Choice>();
-        choices.add(new PreparationWarehouseScreen.Choice("", label("bind_none")));
-        warehouses.get().stream().sorted(java.util.Comparator.comparing(Region::name).thenComparing(Region::id))
-                .forEach(region -> choices.add(new PreparationWarehouseScreen.Choice(region.id(), Component.literal(region.name()))));
+        var choices = warehouses.get().stream()
+                .sorted(java.util.Comparator.comparing(Region::name).thenComparing(Region::id)).toList();
         ClientUi.setScreen(minecraft, new PreparationWarehouseScreen(this, choices, draft.request().warehouseId(), id -> {
             if (!originalSession() || !id.isEmpty() && warehouses.get().stream().noneMatch(region -> region.id().equals(id))) return false;
             var old = draft.request();

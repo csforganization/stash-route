@@ -19,6 +19,14 @@ final class ServerMenuSnapshot {
         this.storageSlots = storageSlots;
     }
 
+    /** A predicted click may be accepted without any slot echo. Only a full packet can repair this gap. */
+    void invalidatePrediction(Object source, int sourceId) {
+        if (source == menu && sourceId == containerId) {
+            slots = null;
+            observedAtMillis = 0;
+        }
+    }
+
     boolean install(Object source, int sourceId, List<ItemStack> contents) {
         if (source != menu || sourceId != containerId || contents.size() != storageSlots + PLAYER_SLOTS) {
             return false;

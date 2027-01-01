@@ -15,7 +15,9 @@ if [[ ${1-} != __stashroute_inside ]]; then
     mkdir -m 700 -p -- "$base/sandbox/"{home,runtime,cache,config,data,tmp}
     # Hide host home trees, user-session sockets and host X sockets. Only the
     # pinned dependency cache and selected JDK are re-exposed read-only.
-    exec bwrap --unshare-user --unshare-net --unshare-pid --unshare-ipc --die-with-parent \
+    # Keep this shell as bwrap's parent. With exec, --die-with-parent can fire
+    # when Gradle retires the launching thread after 60 s during a loopback run.
+    bwrap --unshare-user --unshare-net --unshare-pid --unshare-ipc --die-with-parent \
         --ro-bind / / --tmpfs /home --tmpfs /root --tmpfs /tmp --tmpfs /run/user \
         --dev /dev --dev-bind-try /dev/dri /dev/dri \
         --dev-bind-try /dev/nvidia0 /dev/nvidia0 --dev-bind-try /dev/nvidia1 /dev/nvidia1 \
@@ -30,6 +32,7 @@ if [[ ${1-} != __stashroute_inside ]]; then
         --setenv QA_REAL_JAVA "$realjava" --setenv QA_SUBJECT "${QA_SUBJECT-}" \
         --setenv QA_LOOPBACK "${QA_LOOPBACK:?}" \
         -- /usr/bin/bash "$0" __stashroute_inside "$@"
+    exit "$?"
 fi
 shift
 rm -f -- .qa-java-status logs/latest.log

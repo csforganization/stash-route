@@ -7,6 +7,9 @@
 - [项目首页](../README.md)：项目介绍、安装、第一次存取和[洌泉服务器推荐](../README.md#服务器推荐)。
 - [联动模组安装指南](install-integrations.md)：选自己的游戏版本，按想要的功能下载；区分哪些只装客户端、哪些需要服主配合。
 - [玩家指南](player-guide.md)：仓库分区、批量分类、寻路、装盒、投影备货，以及遇到问题时的处理方法。
+- [0.6.14 发布说明](release-0.6.14.md)介绍讲台合成、存取中断、拆盒容量和批量撤销修复。
+- [0.6.14-rc.2 本地验收](acceptance-0.6.14-rc.2.md)记录了首次分类、批量撤销、装拆盒和同名仓库选择的修复，以及跨版本验证。
+- [0.6.14-rc.1 本地验收与审查](acceptance-0.6.14-rc.1.md)记录了讲台合成、存取恢复及第二轮审查的起点。
 - [0.6.13 发布说明](release-0.6.13.md)：26.4 和 26.4.1 共用安装包、社区移植版 Baritone 及选装限制。
 - [0.6.12 发布说明](release-0.6.12.md)：大木桶绑定恢复、备货缺料停止，以及三种安装包的适用范围。
 - [0.6.11 备货与 JEI 验收](acceptance-0.6.11-preparation.md)：0.6.11 安装包哈希、真实前置模组与未解锁橡木台阶的正反例，以及后续本地热修复证据。
@@ -35,6 +38,8 @@
 26.4 / 26.4.1 用 `./gradlew -Pminecraft_version=26.4 jar stageBaritone` 构建共享安装包和独立的测试依赖。Gradle 9.8.0 和 Loom 1.19.7 需用 JDK 25 启动。两版均使用矩阵锁定 SHA-256 的 Baritone 移植包，包括通过 `-PbaritoneJar` 指定的文件。`-Pminecraft_version=26.4.1 -PexactRuntime=true test` 只用于精确运行时回归，不打补丁专用包。
 
 维护者入口：[正式版依赖矩阵](../gradle/compatibility.json) · [每次更新的兼容检查](../.github/workflows/compatibility.yml) · [选装模组接口检查](../scripts/compat-bindings/README.md)。发布前确认 `All 26.x releases passed` 通过。
+
+准备平台元数据时，运行 `python3 scripts/release/check-compatibility.py --pins` 获取编译用 JEI 与各游戏版本客户端的依赖组合。客户端组合取自 [JEI 测试清单](../scripts/qa/jei-fixtures.json)与 [Quick Shulker 测试清单](../scripts/compat-bindings/fixtures.json)。实测通过后再填写 `testedDependencyPins`。在对应版本的源码目录运行 `python3 scripts/release/check-compatibility.py --check-metadata 版本号 build/libs`，核对两份平台清单、安装包及 SHA-256。该命令不会上传文件。复核 0.6.13 的修订元数据时，使用提交 `e196b13` 的校验脚本与依赖清单。
 
 ## 更新约定
 

@@ -3,6 +3,7 @@ package dev.stashroute.mixin;
 import dev.stashroute.client.StashRouteClient;
 import dev.stashroute.compat.GameDataAccess;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.game.ClientboundAwardStatsPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
@@ -56,6 +57,11 @@ abstract class ClientPacketListenerMixin {
     @Inject(method = "handleBlockChangedAck", at = @At("TAIL"))
     private void stashroute$useAck(ClientboundBlockChangedAckPacket packet, CallbackInfo ci) {
         StashRouteClient.useAcknowledged(stashroute$listener(), packet.sequence());
+    }
+
+    @Inject(method = "handleAwardStats", at = @At("TAIL"))
+    private void stashroute$stats(ClientboundAwardStatsPacket packet, CallbackInfo ci) {
+        StashRouteClient.statsReceived(stashroute$listener());
     }
 
     @Inject(method = "handleBlockUpdate", at = @At("TAIL"))

@@ -17,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Client-thread correlator. The vanilla OpenScreen packet itself has no block position. */
 public final class MenuTracker {
+    public static final int AUTOMATIC_OPEN_TICKS = PendingMenuOpen.AUTOMATIC_OPEN_TICKS;
     private static final double MAX_PLAYER_TO_HIT_DISTANCE_SQUARED = 36;
     private static final int SAVE_INTERVAL_TICKS = 20;
 
@@ -40,7 +41,7 @@ public final class MenuTracker {
                 possible = new Attempt(level, hit.getBlockPos().immutable(), hit.getLocation(), key, manual);
             }
         }
-        attempts.observe(possible, sequence, tick, System.nanoTime());
+        attempts.observe(possible, sequence, tick, System.nanoTime(), !manual);
     }
 
     /** Actual outbound action that cannot bind a storage menu; use -1 for an unsequenced action. */
@@ -52,6 +53,11 @@ public final class MenuTracker {
         attempts.acknowledge(sequence);
     }
 
+    public void onBlockAction(int sequence) { attempts.observeBlockAction(sequence); }
+    public void onStatsRequested() { attempts.statsRequested(); }
+    public void onStatsReceived() { attempts.statsReceived(); }
+    public boolean needsStatsRequest(long tick) { return bucket != null && attempts.needsStatsRequest(tick); }
+
     public boolean canOpenAutomatically() {
         return bucket != null && attempts.mayBeginUse();
     }
@@ -61,10 +67,11 @@ public final class MenuTracker {
         attempts.cancelCandidate();
     }
 
-    public void onOpenScreen(ClientLevel level, AbstractContainerMenu menu, Vec3 playerPosition, long tick) {
+    public void onOpenScreen(ClientLevel level, AbstractContainerMenu menu, Vec3 playerPosition, long tick, boolean awaitingOpen) {
         Attempt attempt = attempts.consume(tick, System.nanoTime());
         active = null; // Every OpenScreen replaces the live binding, including incompatible menus.
-        if (bucket == null || attempt == null || attempt.level() != level || menu == null || menu.containerId <= 0
+        if (bucket == null || attempt == null || (!attempt.manual() && !awaitingOpen)
+                || attempt.level() != level || menu == null || menu.containerId <= 0
                 || attempt.hit().distanceToSqr(playerPosition) > MAX_PLAYER_TO_HIT_DISTANCE_SQUARED
                 || ContainerResolver.resolve(level, attempt.clicked()).filter(attempt.key()::equals).isEmpty()) {
             return;
@@ -101,6 +108,13 @@ public final class MenuTracker {
         commit(active);
     }
 
+    /** Called before allowing vanilla to predict a click, including before the first classification. */
+    public void onPredictedClick(AbstractContainerMenu menu, int containerId) {
+        if (active != null) {
+            active.snapshot().invalidatePrediction(menu, containerId);
+        }
+    }
+
     public void onSlotUpdate(AbstractContainerMenu menu, int containerId, int slot, ItemStack stack) {
         Binding binding = bindingFor(menu);
         if (binding != null && binding.snapshot().applySlot(menu, containerId, slot, stack)) {
@@ -121,7 +135,7 @@ public final class MenuTracker {
         return rule(menu).isPresent();
     }
 
-    /** A fresh independent copy (not vanilla client prediction, and no player slots). */
+    /** A server-only copy without player slots, unavailable after prediction until a full refresh. */
     public Optional<List<ItemStack>> authoritativeSlots(AbstractContainerMenu menu) {
         Binding binding = bindingFor(menu);
         return binding == null ? Optional.empty() : Optional.ofNullable(binding.snapshot().slots());

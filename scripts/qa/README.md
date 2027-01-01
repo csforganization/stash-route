@@ -5,7 +5,7 @@
 Read the exact Minecraft, Fabric Loader, Fabric API, Baritone and Mod Menu versions from [the release matrix](../../gradle/compatibility.json). Build `+mc26.1.jar` against 26.1 for **26.1, 26.1.1 and 26.1.2** and `+mc26.4.jar` against 26.4 for **26.4 and 26.4.1**. Keep each SHA-256 unchanged across its exact `--mc` targets. Do not substitute a binary recompiled against a patch release. The 26.2 and 26.3 targets still have their own JARs. For each target, run the older endpoint without optional mods, the older endpoint with Mod Menu, and the recent endpoint with Mod Menu and JECharacters. For example:
 
 ```sh
-jar=build/libs/stashroute-fabric-0.6.11+mc26.2.jar
+jar=build/libs/stashroute-fabric-0.6.14+mc26.2.jar
 baritone=/path/to/baritone-api-fabric-1.19.0.jar
 probe=(bash scripts/qa/release-smoke.sh --mc 26.2 --jar "$jar" --baritone-jar "$baritone")
 "${probe[@]}" --loader 0.19.3 --fabric-api 0.160.0+26.2
@@ -22,7 +22,7 @@ For a community Baritone port the runner also verifies the supplied binary again
 
 Run `python3 scripts/qa/report-gate.py --game GAME --jar SUBJECT --baritone-jar BARITONE`. It uses the matching Quick Shulker on the integrated server and client; one scenario omits JEI and one installs the pinned JEI build **with any required external MezzConfig**. On 26.2 the tested JEI JAR already includes its required library. The recipe-book state, enabled server rules, returned target, surplus and report UI are checked in the game, not inferred from method signatures. See [recipe-source fixtures](jei-fixtures.json) for exact inputs.
 
-The full report command rejects unavailable stacks. CI uses `--check-available` to exercise the supported scenarios and emit explicit warnings for missing dependencies. Without a matching Quick Shulker on 26.4 / 26.4.1, the probe checks the disabled preparation button and the ordinary warehouse round trip instead. On 26.4 it also checks that JEI registered its recipe source for the joined connection. The pinned MezzConfig excludes 26.4.1. These checks do **not** cover portable packing or auto-crafting on either new target.
+The full report command rejects unavailable stacks. CI uses `--check-available` to exercise the supported scenarios and emit explicit warnings for missing dependencies. For both 26.4 and 26.4.1, test Quick Shulker 3.1.1-26.4 alone and with JEI 32.5.0.18 plus MezzConfig 0.7.6. The bare-client run still checks that preparation is disabled without Quick Shulker. The compilation target uses a separate compile-only JEI pin.
 
 ## Detailed 26.2 regression suite
 
@@ -33,7 +33,7 @@ Use an existing Java 25 toolchain and a **prewarmed Gradle/Loom cache** (Gradle 
 bash scripts/qa/run-smoke.sh
 
 # Two actual Minecraft processes over private loopback TCP; only the guest loads StashRoute
-jar=build/libs/stashroute-fabric-0.6.11+mc26.2.jar
+jar=build/libs/stashroute-fabric-0.6.14+mc26.2.jar
 baritone=/path/to/baritone-api-fabric-1.19.0.jar
 bash scripts/qa/run-smoke.sh --loopback --jar "$jar" --baritone-jar "$baritone"
 
@@ -42,6 +42,7 @@ bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --markers
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --held-actions
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --batch-resume
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --large-barrel /path/to/fabric-carpet-26.2.jar /path/to/carpet-tis-addition-26.2.jar
+bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --pack /path/to/quickshulker-3.1.0-26.2.jar
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --jei /path/to/jei-26.2-fabric-30.48.0.244.jar
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --jecharacters /path/to/jecharacters-26.1.2-fabric-4.6.9.jar
 bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --category /path/to/farmers-delight.jar /path/to/ubes-delight.jar
@@ -96,7 +97,7 @@ When the DSH command provider itself fails before Bash starts with `ENOSPC`, ass
 - The same held-actions run temporarily replaces the isolated guest's `options.txt` with a directory, verifies the key editor reports the failed write, restores the original file and saves the final binding. After the successful Find, the host empties the double chest while its cached stock remains visible. The next Find must open and close the stale chest, send zero slot clicks, and leave both player inventory and the excluded barrel untouched.
 - `--held-actions-restart` runs the same gameplay test, then starts a fresh guest JVM after both original processes exit successfully. Only the first guest's `options.txt` is copied into the new game directory. Without rebinding or joining a server, the new client must display Deposit F13, Withdraw F14 and Find F16 in the StashRoute editor. Require `STASHROUTE_QA_HELD_RESTART_PASS` in `restarted/logs/latest.log` in addition to the first run's markers and a successful Gradle exit. To select this check, use `bash scripts/qa/run-smoke.sh --jar "$jar" --baritone-jar "$baritone" --held-actions-restart` instead of `--held-actions`.
 - `--jecharacters` checks that a 26.2 Fabric guest can use the actual JECharacters 4.6.9 matcher for full pinyin, initials, literal names, and mixed ID/name terms, without JEI. It exercises StashRoute’s shared matcher, not text entry in each of the three screens.
-- `--large-barrel` loads Fabric Carpet on the guest, and Carpet + Carpet TIS Addition on the host. The guest classifies two existing 54-slot pairs, then reconnects after the host changes their stock. A QA-only mixin removes just `largeBarrel=true` from the second login's real Carpet rules packet. Opening one pair manually must refresh the original classification without reclassifying; scan-all must then refresh both pairs, with no server stock changes. The host finally sends `largeBarrel=false`; the guest verifies the old pair snapshots are no longer visible and single barrels can be classified again.
+- `--large-barrel` loads Fabric Carpet on the guest, and Carpet + Carpet TIS Addition on the host. The guest classifies two existing 54-slot pairs, then reconnects after the host changes their stock. A QA-only mixin removes just `largeBarrel=true` from the second login's real Carpet rules packet. Opening one pair manually must refresh the original classification without reclassifying; scan-all must then refresh both pairs, with no server stock changes. The guest then removes a recovered pair through the batch UI. A simulated repeat while holding F10 must leave 7 ingots visible. Releasing and pressing F10 must restore the original 20 without a rescan. The host finally sends `largeBarrel=false`; the guest verifies the old pair snapshots are no longer visible and single barrels can be classified again.
 - `--markers` types search queries in the actual warehouse screen, verifies a hidden selection stays queued, and withdraws from a loaded loose barrel while excluding a double chest with just one half in a warehouse region. It also inspects screenshots of the aimed card and world marker, including F1, an occluding wall, and unclassification. The host verifies that the excluded double chest stock is unchanged.
 - `--batch-resume` checks that closing real chest, crafting, and inventory screens restores the point-selection draft, and that apply and F10 still work. It also picks four corners through actual sneak-right-clicks, confirms both halves of a double chest count once, verifies the third click clears the old selection, and applies the replacement area. The guest saves `batch-area-selection` with the HUD and world outline.
 - `--preparation` uses Quick Shulker on both processes and optional IPN on the guest; **neither process loads Litematica or MaLiLib**. The fixture writes compressed `.litematic` files only into the isolated guest instance’s `schematics/`. The guest drives **Inventory → Prepare → Load projection file**, confirms replacements, searches the real catalog, edits quantities/options, and verifies they survive closing and reopening. It also rejects a malformed file without overwriting the draft, observes the saved HUD after the task, and captures the in-world HUD during an actual task and the last report screen.
@@ -105,6 +106,8 @@ When the DSH command provider itself fails before Bash starts with `ENOSPC`, ass
 - `--baritone` runs a stepped route, checks server stock, block integrity and the exact number of vanilla opens, then tests F8, settings persistence, and takeover by a separate Baritone task.
 - At the end of a loopback run with Baritone 1.19.0, the isolated guest disconnects normally, returns to the title screen, stops that version's executor and verifies that its workers terminate. Without this test teardown, Baritone-only controls have reproduced JVM exit 248 because its cache workers remain alive after main. The teardown is compiled only into the QA fixture and cannot verify shutdown in an ordinary client. A nonzero guest JVM exit still fails the Gradle task.
 - With caller-supplied `--xaero` binaries, the two-process TCP fixture loads the three exact versions only in the guest. The guest uses the actual World Map buttons to pick two corners, saves and deletes the region, and checks the overlay registration. The host separately checks that the map operations did not change stock. This check does not measure minimap pixels. It does not download or extract dependencies from a launcher profile.
+- `--pack` also fills all 54 chest slots, then requests 10 iron from a portable shulker. A read-only visit must leave all 10 in the box with zero slot clicks. The host then frees five spaces without updating the guest cache. The next request must recheck, store five and leave five in the box with an empty cursor and no loose iron.
+- The 26.2 bare release gate shift-clicks the only ingot before first classification. It checks the warehouse board for stale inventory, then returns the ingot and runs the minecart and automatic transfer scenarios. The 26.2 JEI gate chooses between two identically named regions by bounds and blacklists the first empty box (red). The server must find three lecterns in the returned blue box and the red box in its original slot.
 
 ## Evidence and boundaries
 

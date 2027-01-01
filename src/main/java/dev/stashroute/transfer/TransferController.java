@@ -6,6 +6,7 @@ import dev.stashroute.storage.StackEquivalence;
 import dev.stashroute.panel.TransferOrder;
 import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.ContainerResolver;
+import dev.stashroute.storage.MenuTracker;
 import dev.stashroute.panel.WarehouseScope;
 import dev.stashroute.storage.Region;
 import dev.stashroute.storage.Rule;
@@ -37,7 +38,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Client-thread transfer queue. Only the real server menu and applied server packets can authorize a click. */
 public final class TransferController {
-    private static final int OPEN_TICKS = 100;
+    private static final int OPEN_TICKS = MenuTracker.AUTOMATIC_OPEN_TICKS;
     private static final int CLICK_TICKS = 100;
 
     public record Scope(WarehouseStore.Bucket bucket, Object identity, Set<ContainerKey> allowedKeys) {
@@ -176,6 +177,8 @@ public final class TransferController {
         this.walker = Objects.requireNonNull(walker, "walker");
     }
 
+    Rule.CategoryMembership categoryMembership() { return access.categoryMembership(); }
+
     public boolean sendingMenuInput() { return sendingMenuInput; }
 
     /** The current transfer target for read-only HUD display, or null while no target is active. */
@@ -201,7 +204,7 @@ public final class TransferController {
         if (!held.isEmpty() && held.size() != TransferMenu.PLAYER_SLOTS) return false;
         if ((!destinations.isEmpty() && (destinations.size() != requested.size()
                 || destinations.stream().anyMatch(slot -> slot < 0 || slot >= TransferMenu.PLAYER_SLOTS)))
-                || requested.isEmpty() || !begin(false)) return false;
+                || requested.isEmpty() || !begin(false, null)) return false;
         stagingSlots = List.copyOf(destinations);
         heldSnapshot = held.isEmpty() ? null : held.stream().map(ItemStack::copy).toArray(ItemStack[]::new);
         var config = StashRouteConfig.get();
@@ -217,18 +220,21 @@ public final class TransferController {
 
     /** Open the nearest matching cached container in the caller's active warehouse scope. */
     public boolean startFind(ItemStack item) {
-        if (item == null || item.isEmpty() || !begin(false)) return false;
+        if (item == null || item.isEmpty() || !begin(false, null)) return false;
         findItem = item.copyWithCount(1);
         return true;
     }
 
-    public boolean startScan() {
-        if (!begin(true)) return false;
+    public boolean startScan() { return startScan(null); }
+
+    /** A capacity check must not open unrelated classified containers. Null requests a full scan. */
+    boolean startScan(Set<ContainerKey> targets) {
+        if (!begin(true, targets)) return false;
         scanTotal = scanPending.size();
         return true;
     }
 
-    private boolean begin(boolean scan) {
+    private boolean begin(boolean scan, Set<ContainerKey> targets) {
         if (active() || !client.isWindowActive()) return false;
         LocalPlayer current = client.player;
         ClientLevel world = client.level;
@@ -237,6 +243,7 @@ public final class TransferController {
         Scope scope = access.scope();
         if (scope == null || !canOperate(current) || current.containerMenu != current.inventoryMenu
                 || !current.inventoryMenu.getCarried().isEmpty()) return false;
+        if (targets != null && (targets.isEmpty() || !scope.allowedKeys().containsAll(targets))) return false;
         if (scan && (!(scope.identity() instanceof Region || scope.identity() == WarehouseScope.Mode.LOADED) || scope.allowedKeys().isEmpty()
                 || !current.getMainHandItem().isEmpty() || !current.getOffhandItem().isEmpty())) return false;
         orders = List.of();
@@ -249,7 +256,7 @@ public final class TransferController {
         scanPending.clear();
         scanFailures.clear();
         scanTotal = scanned = 0;
-        if (scan) scanPending.addAll(scope.allowedKeys());
+        if (scan) scanPending.addAll(targets == null ? scope.allowedKeys() : targets);
         tried.clear();
         player = current;
         level = world;
@@ -388,8 +395,12 @@ public final class TransferController {
             }
             return;
         }
-        if (burstInFlight || binding == null || pending == null || !TransferMenu.contentApplied(menu, stateId, rawItems, rawCarried)
-                || !binding.unchangedExcept(pending.evidence()::changesSlot, rawItems)) {
+        if (burstInFlight || binding == null || !TransferMenu.contentApplied(menu, stateId, rawItems, rawCarried)) {
+            abort(Reason.INTERFERENCE);
+            return;
+        }
+        if (pending == null && binding.refreshOpening(stateId)) return;
+        if (pending == null || !binding.unchangedExcept(pending.evidence()::changesSlot, rawItems)) {
             abort(Reason.INTERFERENCE);
             return;
         }
@@ -405,9 +416,13 @@ public final class TransferController {
             verifyUnrelatedMenuUpdate(menuId);
             return;
         }
-        if (binding == null || pending == null || slot < 0 || slot >= binding.items.length
+        if (binding == null || slot < 0 || slot >= binding.items.length
                 || stateId != menu.getStateId() || !StackEquivalence.matches(rawItem, menu.getSlot(slot).getItem())) {
             abort(Reason.INTERFERENCE);
+            return;
+        }
+        if (pending == null) {
+            if (!binding.refreshOpening(stateId)) abort(Reason.INTERFERENCE);
             return;
         }
         var outcome = pending.evidence().slot(stateId, slot, rawItem);
@@ -424,6 +439,7 @@ public final class TransferController {
             if (!rawCarried.isEmpty()) abort(Reason.INTERFERENCE);
             return;
         }
+        if (pending == null && rawCarried.isEmpty() && binding.refreshOpening(binding.state)) return;
         if (pending == null || !StackEquivalence.matches(rawCarried, binding.menu.getCarried())) {
             abort(Reason.INTERFERENCE);
             return;
@@ -906,6 +922,7 @@ public final class TransferController {
             phase = Phase.AWAITING_CONFIRMATION;
             deadline = clock + CLICK_TICKS;
             burstInFlight = true;
+            binding.inputSent = true;
             sendingMenuInput = true;
             for (var step : steps) {
                 var carried = HashedStack.create(step.beforeCursor(), connection.decoratedHashOpsGenenerator());
@@ -939,6 +956,7 @@ public final class TransferController {
             var packet = new ServerboundContainerClickPacket(binding.menu.containerId, binding.state, (short) slot,
                     (byte) button, input, Int2ObjectMaps.emptyMap(), previousCarried);
             pending = sent;
+            binding.inputSent = true;
             phase = Phase.AWAITING_CONFIRMATION;
             deadline = clock + CLICK_TICKS;
             // No local click simulation and no claim about a changed slot or predicted cursor.

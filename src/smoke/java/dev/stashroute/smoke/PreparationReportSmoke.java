@@ -3,6 +3,7 @@ package dev.stashroute.smoke;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stashroute.compat.ClientUi;
 import dev.stashroute.compat.GuiCompat;
+import dev.stashroute.map.RegionScreen;
 import dev.stashroute.panel.AmountScreen;
 import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.PreparationReportScreen;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
@@ -23,7 +25,9 @@ import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
@@ -117,7 +121,127 @@ final class PreparationReportSmoke {
         inspectReport(ctx, jei);
         // Reopening, paging and closing the report must not mutate stock or restart the job.
         assertStock(ctx, server, jei);
+        if (jei && "26.2".equals(System.getProperty("stashroute.smoke.mc"))) checkLecterns(ctx, server);
         LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_REPORT_PASS jei={} returned={} lockedAtStart=true", jei, jei ? 5 : 0);
+    }
+
+    /** Only the second empty box can be returned. The lectern chain has only spruce logs in stock. */
+    private static void checkLecterns(ClientGameTestContext ctx, TestServerContext server) {
+        server.runOnServer(s -> ((Container) s.overworld().getBlockEntity(BARREL)).clearContent());
+        server.runCommand("item replace block 0 -59 -2 container.0 with minecraft:spruce_log 6");
+        server.runCommand("item replace block 0 -59 -2 container.1 with minecraft:red_shulker_box");
+        server.runCommand("item replace block 0 -59 -2 container.2 with minecraft:book 9");
+        server.runCommand("item replace block 0 -59 -2 container.3 with minecraft:blue_shulker_box");
+        var red = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace("red_shulker_box"));
+        var blue = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace("blue_shulker_box"));
+        ctx.waitFor(c -> c.hitResult instanceof BlockHitResult hit && BARREL.equals(hit.getBlockPos()));
+        ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+        ctx.waitFor(c -> c.player.containerMenu instanceof ChestMenu menu && menu.getSlot(0).getItem().is(Items.SPRUCE_LOG)
+                && menu.getSlot(2).getItem().getCount() == 9 && menu.getSlot(3).getItem().is(blue));
+        blacklistRedBox(ctx);
+        ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        ctx.waitForScreen(null);
+        bindSameNameWarehouse(ctx);
+        ctx.clickScreenButton(PREFIX + "clear");
+        ctx.waitForScreen(net.minecraft.client.gui.screens.ConfirmScreen.class);
+        ctx.clickScreenButton(PREFIX + "clear");
+        ctx.waitForScreen(PreparationScreen.class);
+        ctx.runOnClient(c -> edit(ClientUi.screen(c), PREFIX + "search").setValue("minecraft:lectern"));
+        ctx.waitTick();
+        ctx.clickScreenButton("block.minecraft.lectern");
+        ctx.waitForScreen(AmountScreen.class);
+        ctx.runOnClient(c -> edit(ClientUi.screen(c), "stashroute.panel.amount").setValue("3"));
+        ctx.clickScreenButton("stashroute.panel.apply");
+        ctx.waitForScreen(PreparationScreen.class);
+        var previous = ctx.computeOnClient(c -> lastReport());
+        ctx.waitTick();
+        ctx.runOnClient(c -> {
+            var context = SlotDisplayContext.fromLevel(c.level);
+            require(c.player.getRecipeBook().getCollections().stream().flatMap(col -> col.getRecipes().stream())
+                    .flatMap(rec -> rec.resultItems(context).stream()).noneMatch(s -> s.is(Items.LECTERN)),
+                    "lectern unexpectedly unlocked before JEI lookup");
+        });
+        ctx.clickScreenButton(PREFIX + "start");
+        ctx.waitForScreen(null);
+        ctx.waitFor(c -> lastReport() != null && lastReport() != previous, 1200);
+        var result = ctx.computeOnClient(c -> lastReport());
+        require(result.issue() == PreparationResult.Issue.COMPLETE && !result.recovery()
+                && result.stored().equals(Map.of(item(Items.LECTERN), 3L)), "Lectern job failed: " + result);
+        for (int tick = 0; tick < 100; tick++) {
+            if (server.computeOnServer(s -> {
+                var p = s.getPlayerList().getPlayers().getFirst();
+                var barrel = (Container) s.overworld().getBlockEntity(BARREL);
+                if (p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()
+                        || barrel.countItem(blue) != 1 || barrel.countItem(red) != 1
+                        || !barrel.getItem(1).is(red) || barrel.countItem(Items.SPRUCE_LOG) != 0
+                        || barrel.countItem(Items.BOOK) != 0) return false;
+                for (int i = 0; i < barrel.getContainerSize(); i++) {
+                    var stack = barrel.getItem(i);
+                    if (!stack.is(blue)) continue;
+                    var contents = stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream().toList();
+                    return contents.size() == 1 && contents.getFirst().is(Items.LECTERN) && contents.getFirst().getCount() == 3;
+                }
+                return false;
+            })) {
+                LoggerFactory.getLogger("stashroute-release-smoke")
+                        .info("STASHROUTE_LECTERN_PASS stored=3 spruceLogs=6 books=9 returned=blue retained=red");
+                return;
+            }
+            ctx.waitTick();
+        }
+        throw new AssertionError("Expected three lecterns packed and returned on the server");
+    }
+
+    private static void blacklistRedBox(ClientGameTestContext ctx) {
+        ctx.clickScreenButton("stashroute.classify.button");
+        ctx.runOnClient(c -> edit(ClientUi.screen(c), "stashroute.classify.search").setValue("minecraft:red_shulker_box"));
+        ctx.waitFor(c -> ((List<?>) value(ClientUi.screen(c), "painted")).size() == 1);
+        double[] xy = ctx.computeOnClient(c -> {
+            var w = c.getWindow();
+            var grid = value(ClientUi.screen(c), "grid");
+            int body = (int) value(grid, "body");
+            int x = (int) value(grid, "left") + body % 20 / 2 + 10;
+            int y = (int) value(grid, "top") + 77 + 10;
+            return new double[]{(double) x * w.getScreenWidth() / w.getGuiScaledWidth(),
+                    (double) y * w.getScreenHeight() / w.getGuiScaledHeight()};
+        });
+        ctx.getInput().setCursorPos(xy[0], xy[1]);
+        ctx.waitTick();
+        ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        ctx.waitFor(c -> ClientUi.screen(c).children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .anyMatch(b -> b.getMessage().getString().equals(Component.translatable("stashroute.classify.show_selected", 1).getString())));
+        ctx.clickScreenButton("stashroute.classify.save");
+        ctx.waitForScreen(ContainerScreen.class);
+    }
+
+    private static void bindSameNameWarehouse(ClientGameTestContext ctx) {
+        ctx.getInput().pressKey(InputConstants.KEY_F9);
+        ctx.waitForScreen(RegionScreen.class);
+        String name = "Warehouse with a deliberately long duplicated name";
+        for (var values : List.of(List.of(name, "100", "100", "120", "120"), List.of(name, "0", "-2", "1", "1"))) {
+            ctx.clickScreenButton("stashroute.region.new");
+            ctx.runOnClient(c -> {
+                var fields = ClientUi.screen(c).children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).toList();
+                for (int i = 0; i < values.size(); i++) fields.get(i).setValue(values.get(i));
+            });
+            ctx.clickScreenButton("stashroute.region.save");
+        }
+        ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        ctx.waitForScreen(null);
+        openPreparation(ctx);
+        var click = new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+        ctx.runOnClient(c -> ((Button) value(ClientUi.screen(c), "bind")).onPress(click));
+        ctx.waitTick();
+        ctx.runOnClient(c -> {
+            var rows = ClientUi.screen(c).children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                    .filter(b -> b.getMessage().getString().startsWith("Warehouse")).toList();
+            require(rows.size() == 2 && rows.stream().anyMatch(b -> b.getMessage().getString().endsWith("[100, 100] – [120, 120]")),
+                    "missing bounds for duplicate warehouse names");
+            rows.stream().filter(b -> b.getMessage().getString().endsWith("[0, -2] – [1, 1]")).findFirst().orElseThrow().onPress(click);
+        });
+        ctx.waitForScreen(PreparationScreen.class);
+        require(ctx.computeOnClient(c -> ((Button) value(ClientUi.screen(c), "go")).active), "wrong warehouse selected");
+        LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_WAREHOUSE_PICK_PASS duplicates=2");
     }
 
     private static PreparationResult runJob(ClientGameTestContext ctx) {
@@ -232,7 +356,7 @@ final class PreparationReportSmoke {
             return (PreparationResult) value(instance.get(null), "lastPreparation");
         } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
     }
-    private static Object value(Object receiver, String field) {
+    static Object value(Object receiver, String field) {
         try { Field f = receiver.getClass().getDeclaredField(field); f.setAccessible(true); return f.get(receiver); }
         catch (ReflectiveOperationException e) { throw new AssertionError(e); }
     }

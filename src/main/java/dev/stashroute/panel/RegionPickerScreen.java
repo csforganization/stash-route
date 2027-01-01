@@ -41,14 +41,12 @@ final class RegionPickerScreen extends GuiCompat.BaseScreen {
         navY = top + 35 + size * 23;
         for (int i = 0; i < size && page * size + i < choices.size(); i++) {
             Region region = choices.get(page * size + i);
-            String coords = "[" + region.minX() + ", " + region.minZ() + "] – [" + region.maxX() + ", " + region.maxZ() + "]";
-            String name = (region.equals(selected) ? "✓ " : "") + region.name();
-            String summary = font.plainSubstrByWidth(name, Math.max(0, body - font.width(coords) - 18)) + "   " + coords;
-            Button row = button(Component.literal(summary), left, top + 29 + i * 23, body, () -> {
+            Component summary = PanelText.regionRow(font, region, region.equals(selected), body - 18);
+            Button row = button(summary, left, top + 29 + i * 23, body, () -> {
                 if (pick.test(region.id())) onClose();
                 else stale = true;
             });
-            row.setTooltip(Tooltip.create(Component.literal(region.name() + "\n" + coords)));
+            row.setTooltip(Tooltip.create(Component.literal(region.name() + "\n" + PanelText.bounds(region))));
         }
         button(Component.literal("‹"), left, navY, 24, () -> changePage(-1)).active = page > 0;
         button(Component.literal("›"), left + body - 24, navY, 24, () -> changePage(1)).active = page + 1 < pageCount;

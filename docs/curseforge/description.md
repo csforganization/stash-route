@@ -6,7 +6,7 @@ Search your storage from one screen, queue what you want to put away or take out
 
 Use **Java 25**, Fabric Loader and the matching Fabric API. Put StashRoute and the required `baritone-api-fabric` JAR in the client’s `mods` folder. Choose one pair:
 
-- **26.4 and 26.4.1:** `+mc26.4.jar` and [Baritone 1.21.0](https://github.com/MMZaini/baritone/releases/tag/v1.21.0), a **community port**, not an official upstream release. Use Fabric Loader 0.20.1 or later and [Fabric API 0.169.5+26.4.1](https://modrinth.com/mod/fabric-api/version/tqkeSlzt). Portable packing, unpacking and material preparation are unavailable on these versions because there is no matching Quick Shulker. Regular transfers do not need it.
+- **26.4 and 26.4.1:** `+mc26.4.jar` and [Baritone 1.21.0](https://github.com/MMZaini/baritone/releases/tag/v1.21.0), a **community port**. Use Fabric Loader 0.20.1 or later and [Fabric API 0.169.5+26.4.1](https://modrinth.com/mod/fabric-api/version/tqkeSlzt). For portable boxes and preparation, add [Quick Shulker 3.1.1-26.4](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.1-26.4).
 - **26.3:** `+mc26.3.jar` and [Baritone 1.20.0](https://github.com/cabaletta/baritone/releases/tag/v1.20.0).
 - **26.2:** `+mc26.2.jar` and [Baritone 1.19.0](https://github.com/cabaletta/baritone/releases/tag/v1.19.0).
 - **26.1, 26.1.1 and 26.1.2:** `+mc26.1.jar` and [Baritone 1.18.0](https://github.com/cabaletta/baritone/releases/tag/v1.18.0).
@@ -21,15 +21,14 @@ Use **Java 25**, Fabric Loader and the matching Fabric API. Put StashRoute and t
 
 - **Give containers rules.** Use allowlists, blocklists, stack-size limits, or creative-tab categories to control automatic deposits into chests, barrels, and placed shulker boxes. You can withdraw any stored item. Double chests appear as one container.
 - **Browse and refresh stock.** Search by item name, custom name, or registry ID. Sort the results, Shift-click or drag to select stacks, and review the queue before starting. Scan a warehouse to refresh its cached stock without moving items. Container outlines show stock status, and the crosshair HUD shows the rule and cached contents.
-- **Group containers into regions.** Press **F9** to define a warehouse. Use batch classification to pick containers individually or select a three-dimensional area, then preview and apply the changes. Press **H** to preview the selection and **F10** to cancel it or undo the last batch.
+- **Group containers into regions.** Press **F9** to define a warehouse. Use batch classification to pick containers individually or select a three-dimensional area, then preview and apply the changes. Press **H** to preview the selection. Press **F10** once to cancel a draft, then release it and press again to undo the last batch.
 - **Work from your main hand.** Deposit the held stack, withdraw a chosen amount of the same item into the held stack and then your inventory, or walk to a container and open it for manual use. Find checks the container’s current contents before handing you the menu. These three shortcuts are unbound by default. Set them in Minecraft’s **StashRoute** controls category or through **Set shortcuts** in the Mod Menu configuration screen.
 
 ## Optional integrations
 
-- **Just Enough Items (JEI)** can supplement automatic crafting when a compatible version is installed.
-
-- **Quick Shulker** enables packing, unpacking, and automatic material preparation when portable opening is supported. Build a list by hand or import material totals from `.litematic` or single-palette structure `.nbt` files. The HUD shows missing materials, and preparation can craft eligible recipes when enabled. For Minecraft 26.2, use Quick Shulker 3.1.0-26.2. [Quick Shulker release](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2)
-- **Xaero’s World Map, Xaero’s Minimap, and XaeroPlus** let you draw warehouse regions on the world map and see their outlines. [Tested Xaero versions](https://github.com/csforganization/stash-route/blob/v0.6.13/scripts/compat-bindings/fixtures.json)
+- **Just Enough Items (JEI)** supplies additional crafting table recipes when the server allows them. For 26.4 and 26.4.1, use [JEI 32.5.0.18](https://modrinth.com/mod/jei/version/91ezNmj9) with [MezzConfig 0.7.6](https://modrinth.com/mod/mezzconfig/version/KqcEYBc0). These optional builds are marked beta.
+- **Quick Shulker** enables packing, unpacking and material preparation. Multiplayer servers must also support portable opening. Build a list by hand or import material totals from `.litematic` or single-palette structure `.nbt` files. The HUD shows missing materials, and preparation can craft eligible recipes when enabled. For Minecraft 26.2, use Quick Shulker 3.1.0-26.2. [Quick Shulker release](https://github.com/MoRanpcy/quickshulker/releases/tag/3.1.0-26.2)
+- **Xaero’s World Map, Xaero’s Minimap, and XaeroPlus** let you draw warehouse regions on the world map and see their outlines. [Tested Xaero versions](https://github.com/csforganization/stash-route/blob/v0.6.14/scripts/compat-bindings/fixtures.json)
 - **Carpet TIS Addition** supports paired 54-slot barrels when `largeBarrel` is enabled. In multiplayer, the server needs Fabric Carpet and Carpet TIS Addition, and the client needs Fabric Carpet for rule sync. Install both mods for single-player. [Carpet TIS Addition](https://github.com/TISUnion/Carpet-TIS-Addition)
 - **Just Enough Characters** adds pinyin search. **Mod Menu** also provides settings for transfer and crafting batches. [Just Enough Characters](https://modrinth.com/mod/justenoughcharacters) · [Mod Menu](https://modrinth.com/mod/modmenu)
 
@@ -37,6 +36,6 @@ The interface follows Minecraft’s language setting, with English and Simplifie
 
 ## Stock and server behavior
 
-Stock is cached locally and can go out of date when players or hoppers move items. Reopening or rescanning a container refreshes its stock. Baritone walks into normal interaction range, and StashRoute checks the server’s menu and confirmation packets. Pressing **F8** stops further actions. Clicks already sent can still take effect. Use ordinary container menus on multiplayer servers that allow automation.
+Stock is cached locally and can go out of date when players or hoppers move items. When unpacking a shulker box, StashRoute checks eligible containers for space and leaves excess items in the box. Reopening or rescanning a container refreshes its stock. Baritone walks into normal interaction range, and StashRoute checks the server’s menu and confirmation packets. Pressing **F8** stops further actions. Clicks already sent can still take effect. Use ordinary container menus on multiplayer servers that allow automation.
 
 [Source, screenshots, and full guide](https://github.com/csforganization/stash-route#readme) · [GitHub releases](https://github.com/csforganization/stash-route/releases) · [Report an issue](https://github.com/csforganization/stash-route/issues) · MIT license

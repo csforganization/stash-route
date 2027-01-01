@@ -5,8 +5,11 @@ import dev.stashroute.client.StashRouteConfig;
 import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.ProjectionRequest;
 import dev.stashroute.panel.TransferOrder;
+import dev.stashroute.storage.ContainerResolver;
+import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.ShulkerStacks;
 import dev.stashroute.storage.StackEquivalence;
+import dev.stashroute.storage.StoredContainer;
 import dev.stashroute.transfer.PreparationResult.Issue;
 import dev.stashroute.transfer.PreparationResult.StepState;
 import dev.stashroute.transfer.TransferController.Reason;
@@ -212,7 +215,7 @@ public final class ProjectionPreparation {
         if (left.isEmpty() && box < 0) { finishWithSurplus(Issue.COMPLETE, Reason.COMPLETED); return; }
         var stock = stock(at);
         if (box < 0) {
-            emptyBox = findEmptyBox(stock);
+            emptyBox = selectEmptyBox(stock, at);
             if (!potential(left, stock)) { finishWithSurplus(stockIssue(left), Reason.NO_STOCK); return; }
             takeBox();
             return;
@@ -338,8 +341,56 @@ public final class ProjectionPreparation {
         return tools;
     }
 
-    private static ItemIdentity findEmptyBox(Map<ItemIdentity, Long> stock) {
-        return stock.keySet().stream().filter(key -> ShulkerStacks.isEmptyBox(key.stack())).findFirst().orElse(null);
+    private enum ReturnSpace { AVAILABLE, POSSIBLE_RELEASE, UNKNOWN, FULL, NO_MATCH }
+
+    private ItemIdentity selectEmptyBox(Map<ItemIdentity, Long> stock, TransferController.Scope at) {
+        var destinations = at.bucket().entries().entrySet().stream()
+                .filter(e -> at.allowedKeys().contains(e.getKey())
+                        && !ContainerResolver.isShulker(e.getKey()))
+                .map(Map.Entry::getValue).toList();
+        return findEmptyBox(stock, destinations, warehouse.categoryMembership());
+    }
+
+    static ItemIdentity findEmptyBox(Map<ItemIdentity, Long> stock, List<StoredContainer> destinations,
+                                     Rule.CategoryMembership categories) {
+        ItemIdentity best = null;
+        var bestSpace = ReturnSpace.NO_MATCH;
+        for (var key : stock.keySet()) {
+            var box = key.stack();
+            if (!ShulkerStacks.isEmptyBox(box)) continue;
+            var space = returnSpace(box, destinations, categories);
+            if (space == ReturnSpace.AVAILABLE) return key;
+            if (best == null || space.compareTo(bestSpace) < 0) {
+                best = key;
+                bestSpace = space;
+            }
+        }
+        return best;
+    }
+
+    private static ReturnSpace returnSpace(ItemStack box, List<StoredContainer> destinations,
+                                           Rule.CategoryMembership categories) {
+        boolean release = false, otherSource = false;
+        var fallback = ReturnSpace.NO_MATCH;
+        for (var entry : destinations) {
+            boolean accepts = entry.rule().accepts(box, categories);
+            if (accepts) {
+                if (!entry.scanned()) fallback = ReturnSpace.UNKNOWN;
+                else if (fallback == ReturnSpace.NO_MATCH) fallback = ReturnSpace.FULL;
+                // A filled box cannot merge into a stack of empty boxes.
+                if (entry.hasRoom(box) && (box.getMaxStackSize() == 1
+                        || entry.slots().stream().anyMatch(ItemStack::isEmpty))) return ReturnSpace.AVAILABLE;
+            }
+            if (!entry.hasStock(box)) continue;
+            // Withdrawal selects a source independently of its deposit rule.
+            if (!accepts) { otherSource = true; continue; }
+            for (var slot : entry.slots()) {
+                if (!StackEquivalence.sameItem(slot, box)) continue;
+                if (slot.getCount() == 1) release = true;
+                else otherSource = true;
+            }
+        }
+        return release ? (otherSource ? ReturnSpace.POSSIBLE_RELEASE : ReturnSpace.AVAILABLE) : fallback;
     }
 
     private void takeBox() {
@@ -742,7 +793,7 @@ public final class ProjectionPreparation {
         var held = inventory.counts(box);
         var current = scope.get();
         var currentStock = current == null ? Map.<ItemIdentity, Long>of() : stock(current);
-        var audit = CraftPlan.plan(left, craftStock(currentStock, left, box < 0 ? findEmptyBox(currentStock) : null),
+        var audit = CraftPlan.plan(left, craftStock(currentStock, left, box < 0 && current != null ? selectEmptyBox(currentStock, current) : null),
                 usableHeld(held, left), recipeSnapshot.recipes());
         addSteps(audit, true);
         return audit.missing();

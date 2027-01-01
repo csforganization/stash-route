@@ -8,12 +8,12 @@ python3 scripts/compat-bindings/check.py --game "$GAME"
 
 `GAME` 支持 `26.1`、`26.1.1`、`26.1.2`、`26.2`、`26.3`、`26.4`、`26.4.1`。省略 `--jar` 时，先按游戏所属发行线构建安装包，再独立以 `-PexactRuntime=true` 导出指定游戏的测试运行依赖。例如 `--game 26.1.2` 会构建 `+mc26.1.jar`，在 **26.1.2** 的 Minecraft、Fabric API 和 Loader 类路径上检查，不会生成 26.1.2 专属安装包。
 
-26.4 和 26.4.1 共用 `+mc26.4.jar`，分别绑定两组 Xaero 和同一组 IPN 2.3.9 / libIPN 6.10.0。`unavailable` 明确标记尚无对应版本的 Quick Shulker，要求发送入口未绑定（`absent`），不算正向兼容，也不同于装了错误同名模组的 `rejected` 负例。
+26.4 和 26.4.1 共用 `+mc26.4.jar`，分别绑定两组 Xaero 和同一组 IPN 2.3.9 / libIPN 6.10.0。两组都使用 Quick Shulker 3.1.1-26.4，要求成功绑定开盒接口。实际备货与服务器限合成检查见[客户端验证](../qa/README.md#automatic-crafting-and-report-gate)。
 
 要测试已经构建的候选包（CI 使用此模式，**不重新打包**）：
 
 ```sh
-python3 scripts/compat-bindings/check.py --game 26.1.2 --jar build/libs/stashroute-fabric-0.6.10+mc26.1.jar
+python3 scripts/compat-bindings/check.py --game 26.1.2 --jar build/libs/stashroute-fabric-0.6.14+mc26.1.jar
 ```
 
 CI 每条发行线只构建一次；先保留只读 JAR 和 SHA-256，再为该线每个精确游戏版本分别运行 JUnit、绑定探针和客户端门禁。所有成员通过才上传该 JAR 一次。探针拒绝文件名或版本集合不符的包；沙箱从 `/subject.jar` 加载并核对实际桥接类的来源，同时检查 Minecraft 运行时版本和每个外部 JAR 声明的游戏范围。

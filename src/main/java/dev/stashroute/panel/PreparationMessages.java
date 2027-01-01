@@ -34,6 +34,7 @@ public final class PreparationMessages {
                 var item = result.outstanding().entrySet().iterator().next();
                 yield label("result.direct_shortage", stored, requested, item.getKey().stack().getHoverName(), item.getValue());
             }
+            case PLAN_LIMIT -> label("result.plan_limit", stored, requested);
             case UNRESOLVED -> label("result.plan_unresolved", stored, requested);
         };
     }
@@ -46,6 +47,7 @@ public final class PreparationMessages {
                 case TARGET_RECIPE -> "advice.recipe";
                 case MATERIAL -> "advice.material";
                 case DIRECT_SHORTAGE -> "advice.direct";
+                case PLAN_LIMIT -> "advice.plan_limit";
                 case UNRESOLVED -> "advice.plan";
             });
             case EMPTY_BOXES -> label("advice.empty_boxes");

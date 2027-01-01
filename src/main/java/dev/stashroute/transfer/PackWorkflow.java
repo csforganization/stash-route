@@ -2,27 +2,30 @@ package dev.stashroute.transfer;
 
 import dev.stashroute.compat.ClientUi;
 import dev.stashroute.client.StashRouteConfig;
-import dev.stashroute.panel.ItemIdentity;
 import dev.stashroute.panel.PackRequest;
 import dev.stashroute.panel.TransferOrder;
+import dev.stashroute.storage.ContainerKey;
 import dev.stashroute.storage.Rule;
+import dev.stashroute.storage.ShulkerStacks;
 import dev.stashroute.storage.StackEquivalence;
+import dev.stashroute.storage.StoredContainer;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
-import dev.stashroute.storage.ShulkerStacks;
 import net.minecraft.world.item.ItemStack;
 
-/** One confirmed warehouse visit and one confirmed portable-menu visit per group of reserved slots. */
+/** Confirmed warehouse and portable-menu visits, with a read-only capacity check for stale destinations. */
 public final class PackWorkflow {
-    enum Leg { NEXT, TAKE_STOCK, FILL_BOX, TAKE_BOX, DEPOSIT, RETURN }
+    enum Leg { NEXT, TAKE_STOCK, FILL_BOX, CHECK_SPACE, TAKE_BOX, DEPOSIT, RETURN }
     private record Chunk(int order, PortableShulker.Task task) {}
     public record Summary(boolean packing, long moved, long requested, int staged, TransferController.Reason reason) {}
 
@@ -41,6 +44,8 @@ public final class PackWorkflow {
     private List<Integer> stages = List.of();
     private long[] remaining;
     private final List<ItemStack> skippedTypes = new ArrayList<>();
+    private final Set<ContainerKey> checkedKeys = new HashSet<>();
+    private final Set<ContainerKey> failedKeys = new HashSet<>();
     private List<Chunk> batch = List.of();
     private List<PortableShulker.Task> tasks = List.of();
     private Leg leg, waitingLeg;
@@ -70,6 +75,8 @@ public final class PackWorkflow {
                 || p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()
                 || !p.isAlive() || p.getAbilities().instabuild || p.isSpectator() || p.isShiftKeyDown()
                 || !p.getMainHandItem().isEmpty() || !p.getOffhandItem().isEmpty()) return false;
+        var locks = InventoryProfilesSlots.locked();
+        if (lockedBox(job, locks)) return false;
         var used = new HashSet<Integer>();
         var boxes = new ItemStack[job.boxes().size()];
         for (int i = 0; i < boxes.length; i++) {
@@ -81,7 +88,6 @@ public final class PackWorkflow {
         }
         for (var pick : job.orders()) if (pick.direction() != TransferOrder.Direction.WITHDRAW) return false;
         var empty = new ArrayList<Integer>();
-        var locks = InventoryProfilesSlots.locked();
         boolean reverse = !job.intoBox() && StashRouteConfig.get().fastTransfers();
         for (int i = 0; i < 36 && empty.size() < 27; i++) {
             // Shift-click fills the hotbar and main inventory in reverse menu order.
@@ -112,6 +118,9 @@ public final class PackWorkflow {
     }
 
     private static long sum(long a, long b) { return a > Long.MAX_VALUE - b ? Long.MAX_VALUE : a + b; }
+    static boolean lockedBox(PackRequest job, Set<Integer> locks) {
+        return job.boxes().stream().anyMatch(selection -> locks.contains(selection.slot()));
+    }
     public boolean active() { return request != null; }
     public Summary takeSummary() { var value = summary; summary = null; return value; }
     public long moved() { return moved; }
@@ -138,6 +147,7 @@ public final class PackWorkflow {
         if (client.getConnection() != connection || client.player != player || client.level != level) stop(TransferController.Reason.DIMENSION_CHANGED);
         else if (!client.isWindowActive()) stop(TransferController.Reason.FOCUS_LOST);
         else if (!validScope()) stop(TransferController.Reason.SCOPE_CHANGED);
+        else if (lockedBox(request, InventoryProfilesSlots.locked())) stop(TransferController.Reason.INVENTORY_SLOT_LOCKED);
         if (warehouse.status().active() || portable.active()) return;
         if (stop != null) {
             // The last in-flight destination click can still be confirmed after cancellation.
@@ -169,6 +179,7 @@ public final class PackWorkflow {
             }
             case TAKE_STOCK -> stockTaken();
             case FILL_BOX -> boxFilled();
+            case CHECK_SPACE -> spaceChecked();
             case TAKE_BOX -> boxTaken();
             case DEPOSIT -> deposited();
             case RETURN -> returned();
@@ -263,35 +274,58 @@ public final class PackWorkflow {
 
     private void nextUnpack() {
         var at = scope.get();
-        var membership = categories.get();
-        // No warehouse actions happen during planning. Discard these hints before the next wave.
-        var depositable = new HashMap<ItemIdentity, Boolean>();
+        var destinations = new LinkedHashMap<ContainerKey, StoredContainer>();
+        for (var key : at.allowedKeys()) {
+            var entry = at.bucket().entry(key);
+            if (entry != null && !failedKeys.contains(key)) destinations.put(key, entry);
+        }
+        var capacity = new UnpackCapacity(destinations, categories.get());
         var locks = InventoryProfilesSlots.locked();
         boolean combine = StashRouteConfig.get().fastTransfers();
         var available = stages.stream().filter(slot -> !locks.contains(slot)
                 && slot != player.getInventory().getSelectedSlot()).toList();
         if (available.isEmpty()) { finish(TransferController.Reason.INVENTORY_FULL); return; }
         while (box < expected.length) {
-            tasks = unpackTasks(contents(expected[box]), available, combine, stack -> {
-                if (skippedTypes.stream().anyMatch(skip -> StackEquivalence.sameItem(skip, stack))) return false;
-                if (depositable.computeIfAbsent(ItemIdentity.of(stack), ignored -> canDeposit(at, membership, stack))) return true;
-                skippedTypes.add(stack);
-                hadUnplaced = true;
-                return false;
-            });
+            var piles = contents(expected[box]);
+            tasks = unpackTasks(piles, available, combine, stack ->
+                    skippedTypes.stream().anyMatch(skip -> StackEquivalence.sameItem(skip, stack))
+                            ? 0 : capacity.reserve(stack));
             if (!tasks.isEmpty()) {
                 portableMove(false, Leg.TAKE_BOX);
                 return;
             }
+            // Only after exhausting known room. A scan never opens the portable box or clicks a slot.
+            var targets = capacity.toRefresh(checkedKeys);
+            if (!targets.isEmpty()) {
+                if (!warehouse.startScan(targets)) { finish(TransferController.Reason.INTERFERENCE); return; }
+                checkedKeys.addAll(targets);
+                leg = Leg.CHECK_SPACE;
+                return;
+            }
+            if (piles.stream().anyMatch(stack -> !stack.isEmpty())) hadUnplaced = true;
             box++;
             skippedTypes.clear();
         }
-        finish(hadUnplaced ? TransferController.Reason.CONTAINER_FULL : TransferController.Reason.COMPLETED);
+        finish(!hadUnplaced ? TransferController.Reason.COMPLETED
+                : shortfall != null ? shortfall : TransferController.Reason.CONTAINER_FULL);
     }
 
-    /** Put whole component-identical source piles in the same stage where they fit. */
+    private void spaceChecked() {
+        var reason = warehouse.status().reason();
+        if (reason == TransferController.Reason.SCAN_PARTIAL) {
+            shortfall = reason;
+            for (var failure : warehouse.scanStatus().orElseThrow().failures()) failedKeys.add(failure.key());
+        } else if (reason != TransferController.Reason.COMPLETED) {
+            finish(reason);
+            return;
+        }
+        // Re-enter through NEXT to check the live boxes, stages and locks before replanning.
+        leg = Leg.NEXT;
+    }
+
+    /** Reserve warehouse capacity for every pile, including those sharing a stage. */
     static List<PortableShulker.Task> unpackTasks(List<ItemStack> contents, List<Integer> stages, boolean combine,
-                                                java.util.function.Predicate<ItemStack> canDeposit) {
+                                                ToIntFunction<ItemStack> reserve) {
         var tasks = new ArrayList<PortableShulker.Task>();
         for (var stack : contents) {
             if (stack.isEmpty()) continue;
@@ -309,28 +343,19 @@ public final class PackWorkflow {
                     }
                 }
             }
+            if (best < 0 && tasks.size() == stages.size()) continue;
+            amount = Math.min(amount, reserve.applyAsInt(stack));
+            if (amount <= 0) continue;
             if (best >= 0) {
                 var task = tasks.get(best);
                 tasks.set(best, new PortableShulker.Task(task.stagingSlot(), stack, fullest + amount));
-            } else if (tasks.size() < stages.size() && canDeposit.test(stack)) {
+            } else {
                 tasks.add(new PortableShulker.Task(stages.get(tasks.size()), stack, amount));
             }
             // When the stage list is full, later compatible piles may still fit existing tasks.
             if (!combine && tasks.size() == stages.size()) break;
         }
         return List.copyOf(tasks);
-    }
-
-    private static boolean canDeposit(TransferController.Scope at, Rule.CategoryMembership membership, ItemStack stack) {
-        if (at == null) return false;
-        for (var key : at.allowedKeys()) {
-            var entry = at.bucket().entry(key);
-            if (entry != null) {
-                int rank = TransferInventory.cacheRank(TransferOrder.Direction.DEPOSIT, entry, stack, membership);
-                if (rank == 0 || rank == 1) return true;
-            }
-        }
-        return false;
     }
 
     private void boxTaken() {
@@ -391,8 +416,14 @@ public final class PackWorkflow {
             fenceWait = 100;
             return;
         }
-        if (!liveBoxes() || tasks.stream().anyMatch(task -> !exactStage(task, insert ? task.amount() : 0))) {
+        if (!liveBoxes() || tasks.stream().anyMatch(task -> task.stagingSlot() == player.getInventory().getSelectedSlot()
+                || !exactStage(task, insert ? task.amount() : 0))) {
             finish(TransferController.Reason.SOURCE_CHANGED);
+            return;
+        }
+        var locks = InventoryProfilesSlots.locked();
+        if (tasks.stream().anyMatch(task -> locks.contains(task.stagingSlot()))) {
+            finish(TransferController.Reason.INVENTORY_SLOT_LOCKED);
             return;
         }
         if (!portable.startBatch(request.boxes().get(box).slot(), expected[box], tasks, insert)) {
@@ -408,7 +439,7 @@ public final class PackWorkflow {
             return false;
         }
         var live = player.getInventory().getItem(request.boxes().get(box).slot());
-        if (!PackRequest.isBox(live) || !ItemStack.isSameItem(live, expected[box])) {
+        if (!PackRequest.isBox(live) || !PortableShulker.sameBoxShell(expected[box], live)) {
             finish(TransferController.Reason.SOURCE_CHANGED);
             return false;
         }
@@ -463,6 +494,8 @@ public final class PackWorkflow {
         connection = null;
         initial = null;
         expected = null;
+        checkedKeys.clear();
+        failedKeys.clear();
         stages = List.of();
         batch = List.of();
         tasks = List.of();
