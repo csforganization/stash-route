@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import java.util.Optional;
 import java.util.stream.Stream;
 import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
@@ -11,6 +12,7 @@ import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.Recipe;
@@ -19,6 +21,10 @@ import net.minecraft.world.phys.BlockHitResult;
 /** Typed access to vanilla data whose accessors changed in Minecraft 26.3. */
 public final class GameDataAccess {
     private GameDataAccess() {}
+
+    public static void swingMainHand(LocalPlayer player) {
+        player.swing(InteractionHand.MAIN_HAND);
+    }
 
     public static Codec<Recipe<?>> recipeCodec() { return Recipe.CODEC; }
 

@@ -197,6 +197,8 @@ public final class PackWorkflow {
             if (!batch.isEmpty()) break;
         }
         if (batch.isEmpty()) { finish(TransferController.Reason.CONTAINER_FULL); return; }
+        var check = portable.placementReadiness(expected[box]);
+        if (check != TransferController.Reason.NONE) { finish(check); return; }
         var orders = batch.stream().map(chunk -> new TransferOrder(TransferOrder.Direction.WITHDRAW, -1,
                 chunk.task().item(), chunk.task().amount())).toList();
         if (!warehouse.start(orders, batch.stream().map(c -> c.task().stagingSlot()).toList())) {

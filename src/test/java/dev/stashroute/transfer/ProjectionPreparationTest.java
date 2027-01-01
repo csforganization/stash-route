@@ -1,11 +1,9 @@
 package dev.stashroute.transfer;
 
 import dev.stashroute.panel.ItemIdentity;
-import dev.stashroute.panel.ProjectionRequest;
 import dev.stashroute.storage.Rule;
 import dev.stashroute.storage.StoredContainer;
 import dev.stashroute.storage.VanillaTestBootstrap;
-import dev.stashroute.transfer.TransferController.Reason;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,13 +16,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.fail;
 
 final class ProjectionPreparationTest {
     @BeforeAll static void bootstrap() { VanillaTestBootstrap.initialize(); }
@@ -83,17 +76,13 @@ final class ProjectionPreparationTest {
                 List.of(source), Rule.CategoryMembership.NONE));
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void refusesStartWithoutQuickShulkerBeforeTouchingSession(boolean craft) {
-        assertFalse(PortableShulker.installed(), "The test JVM must not load Quick Shulker");
-        var controller = new ProjectionPreparation(null, null, null, null,
-                () -> fail("The dependency check must precede warehouse resolution"),
-                () -> fail("Refused preparation must not consult the open fence"));
-        var job = new ProjectionRequest("Materials", Map.of(ItemIdentity.of(Items.STONE.getDefaultInstance()), 8L), false, craft);
-
-        assertEquals(Reason.QUICK_SHULKER_REQUIRED, controller.start(job));
-        assertFalse(controller.active());
-        assertNull(controller.takeResult());
+    @Test void physicalModeSkipsAnUnsafeBoxEvenIfItIsFirstInStock() {
+        var opaque = box("red");
+        opaque.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        var usable = box("blue");
+        usable.set(DataComponents.CUSTOM_NAME, Component.literal("named box"));
+        var stock = stock(opaque, usable);
+        assertEquals(ItemIdentity.of(usable), ProjectionPreparation.findEmptyBox(stock, List.of(), Rule.CategoryMembership.NONE, true));
+        assertEquals(ItemIdentity.of(opaque), ProjectionPreparation.findEmptyBox(stock, List.of(), Rule.CategoryMembership.NONE, false));
     }
 }

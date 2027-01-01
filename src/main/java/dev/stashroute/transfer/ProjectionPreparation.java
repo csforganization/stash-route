@@ -79,9 +79,8 @@ public final class ProjectionPreparation {
     }
 
     public Reason startDependency() {
-        if (!PortableShulker.installed()) return Reason.QUICK_SHULKER_REQUIRED;
         if (portable.needsReconnect() || craftMenu.needsReconnect()) return Reason.PORTABLE_RECONNECT;
-        return portable.available() ? Reason.NONE : Reason.QUICK_SHULKER_UNSUPPORTED;
+        return portable.available() ? Reason.NONE : Reason.DISCONNECTED;
     }
 
     /** Returns NONE on acceptance; no interaction is sent until the tick after the panel is closed. */
@@ -172,7 +171,8 @@ public final class ProjectionPreparation {
         else if (at == null || at.bucket() != initial.bucket() || !at.identity().equals(initial.identity())) requestStop(Reason.SCOPE_CHANGED);
         else if (!client.isWindowActive()) requestStop(Reason.FOCUS_LOST);
         else if (!player.isAlive() || player.isSpectator() || player.getAbilities().instabuild) requestStop(Reason.UNSUPPORTED_MODE);
-        else if (!inventory.usable() || !recipeSnapshot.valid(player)) requestStop(Reason.SOURCE_CHANGED);
+        else if (!legRecovery() && (!inventory.usable(portable.placing() || craftMenu.placing()) || !recipeSnapshot.valid(player)))
+            requestStop(Reason.SOURCE_CHANGED);
         if (warehouse.status().active() || portable.active() || craftMenu.active()) return;
         if (leg == Leg.CRAFT && craftMenu.result() != null) recordCraft(craftMenu.result());
         if (leg == Leg.SURPLUS) {
@@ -221,6 +221,10 @@ public final class ProjectionPreparation {
         if (box < 0) {
             emptyBox = selectEmptyBox(stock, at);
             if (!potential(left, stock)) { finishWithSurplus(stockIssue(left), Reason.NO_STOCK); return; }
+            if (!QuickOpen.available() && emptyBox == null && stock.keySet().stream().anyMatch(k -> ShulkerStacks.isEmptyBox(k.stack()))) {
+                finishWithSurplus(Issue.STOPPED, Reason.PLACE_UNSAFE_ITEM);
+                return;
+            }
             takeBox();
             return;
         }
@@ -271,17 +275,28 @@ public final class ProjectionPreparation {
             return;
         }
         boolean craftSpaceFailure = false;
-        CraftStation missingStation = null;
+        Reason missingStation = null;
         if (request.craft()) {
             var raw = craftStock(stock, allNeeded, null);
             var materials = usableHeld(inventory.counts(box), allNeeded);
             boolean fast = StashRouteConfig.get().fastCrafting();
             var heldTools = EnumSet.noneOf(CraftStation.class);
             var stockedTools = new EnumMap<CraftStation, ItemIdentity>(CraftStation.class);
+            boolean physical = !QuickOpen.available();
+            boolean needsPickaxe = false;
             for (var station : CraftStation.values()) {
                 if (inventory.stationSlot(station) >= 0) heldTools.add(station);
                 else stock.keySet().stream().filter(key -> key.itemType() == station.item())
+                        .filter(key -> !physical || PlacedBlockUse.placeable(key.stack()))
                         .findFirst().ifPresent(key -> stockedTools.put(station, key));
+            }
+            // A stonecutter without a recovery tool must not take precedence over an
+            // executable workbench recipe, nor consume any of its ingredients.
+            if (physical && (heldTools.contains(CraftStation.STONECUTTER) || stockedTools.containsKey(CraftStation.STONECUTTER))
+                    && !inventory.hasPickaxe()) {
+                needsPickaxe = true;
+                heldTools.remove(CraftStation.STONECUTTER);
+                stockedTools.remove(CraftStation.STONECUTTER);
             }
             var recipes = recipeSnapshot.recipes();
             var available = recipes.stream().filter(r -> heldTools.contains(r.station()) || stockedTools.containsKey(r.station())).toList();
@@ -302,9 +317,11 @@ public final class ProjectionPreparation {
                         if (missingStation == null && available.size() != recipes.size()) {
                             if (allForecast == null) allForecast = new CraftPlan.Forecast(raw, materials, recipes);
                             var possible = allForecast.trial(key, 1);
-                            missingStation = possible.steps().stream().filter(s -> s.state() == CraftPlan.State.READY)
+                            var missing = possible.steps().stream().filter(s -> s.state() == CraftPlan.State.READY)
                                     .map(CraftPlan.Step::station).filter(s -> !heldTools.contains(s) && !stockedTools.containsKey(s))
                                     .findFirst().orElse(null);
+                            if (missing != null) missingStation = needsPickaxe && missing == CraftStation.STONECUTTER
+                                    ? Reason.PICKAXE_REQUIRED : missing.missing();
                         }
                         break;
                     }
@@ -329,7 +346,7 @@ public final class ProjectionPreparation {
         if (inBox.isEmpty()) {
             // Returning an unchanged empty box makes no progress. Never let that return lead back to NEXT.
             terminal = craftSpaceFailure ? new Terminal(Issue.STOPPED, Reason.INVENTORY_FULL)
-                    : missingStation != null ? new Terminal(Issue.STOPPED, missingStation.missing())
+                    : missingStation != null ? new Terminal(Issue.STOPPED, missingStation)
                     : new Terminal(stockIssue(left), Reason.NO_STOCK);
         }
         returnBox();
@@ -356,16 +373,21 @@ public final class ProjectionPreparation {
                 .filter(e -> at.allowedKeys().contains(e.getKey())
                         && !ContainerResolver.isShulker(e.getKey()))
                 .map(Map.Entry::getValue).toList();
-        return findEmptyBox(stock, destinations, warehouse.categoryMembership());
+        return findEmptyBox(stock, destinations, warehouse.categoryMembership(), !QuickOpen.available());
     }
 
     static ItemIdentity findEmptyBox(Map<ItemIdentity, Long> stock, List<StoredContainer> destinations,
                                      Rule.CategoryMembership categories) {
+        return findEmptyBox(stock, destinations, categories, false);
+    }
+
+    static ItemIdentity findEmptyBox(Map<ItemIdentity, Long> stock, List<StoredContainer> destinations,
+                                     Rule.CategoryMembership categories, boolean physical) {
         ItemIdentity best = null;
         var bestSpace = ReturnSpace.NO_MATCH;
         for (var key : stock.keySet()) {
             var box = key.stack();
-            if (!ShulkerStacks.isEmptyBox(box)) continue;
+            if (!ShulkerStacks.isEmptyBox(box) || physical && !PlacedBlockUse.placeable(box)) continue;
             var space = returnSpace(box, destinations, categories);
             if (space == ReturnSpace.AVAILABLE) return key;
             if (best == null || space.compareTo(bestSpace) < 0) {
@@ -403,6 +425,8 @@ public final class ProjectionPreparation {
 
     private void takeBox() {
         if (emptyBox == null) { finishWithSurplus(Issue.EMPTY_BOXES, Reason.NONE); return; }
+        var check = portable.placementReadiness(emptyBox.stack());
+        if (check != Reason.NONE) { finishWithSurplus(Issue.STOPPED, check); return; }
         int candidate = inventory.newBoxSlot();
         if (candidate < 0 || inventory.work(candidate).isEmpty()) { finishWithSurplus(Issue.STOPPED, Reason.INVENTORY_FULL); return; }
         box = candidate;
@@ -548,7 +572,7 @@ public final class ProjectionPreparation {
         var live = craftMenu.result();
         if (live == null) { finish(Issue.STOPPED, Reason.INTERFERENCE); return; }
         var step = crafting.plan().steps().get(crafting.step());
-        if (!inventory.adoptCraft(box, step, live.repetitions())) {
+        if (!inventory.acceptTool(craftMenu.usedToolSlot()) || !inventory.adoptCraft(box, step, live.repetitions())) {
             surplusUncertain = live.repetitions() > 0;
             finish(Issue.STOPPED, Reason.SOURCE_CHANGED);
             return;

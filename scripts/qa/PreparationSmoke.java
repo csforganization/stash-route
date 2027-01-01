@@ -481,10 +481,9 @@ final class PreparationSmoke {
         int before = opens(server, guest);
         signal("absent-ready");
         await(ctx, "absent-done");
-        check(opens(server, guest) == before, "unavailable preparation unexpectedly opened storage");
+        check(opens(server, guest) == before, "opening the warehouse panel opened storage");
         assertServer(server, guest, "optional mods absent", List.of(new ItemStack(Items.IRON_INGOT, 42 - moved)),
                 List.of(new ItemStack(Items.IRON_INGOT, moved)));
-        System.out.println("STASHROUTE_QA_PREPARATION_ABSENT_SERVER_PASS unchangedStock=" + (42 - moved));
         signal("absent-verified");
         await(ctx, "bound-hud-ready");
         server.runCommand("item replace entity " + guest + " weapon.offhand with minecraft:iron_ingot 3");
@@ -506,31 +505,12 @@ final class PreparationSmoke {
         check(opens(server, guest) == before + 2, "HUD looked up the warehouse without a player visit");
         System.out.println("STASHROUTE_QA_BOUND_HUD_SERVER_PASS twoManualOpens=true passiveHud=true heldExtra=3 stockExtra=3 conservedMove=true");
         signal("bound-hud-verified");
+        PhysicalFallbackSmoke.host(ctx, server, guest);
     }
 
     static void guestAbsent(ClientGameTestContext ctx, int moved) throws IOException {
         assertMods(false, true);
         await(ctx, "absent-ready");
-        VanillaSmoke.closeToWorld(ctx);
-        ctx.getInput().pressKey(opts -> opts.keyInventory);
-        ctx.waitForScreen(InventoryScreen.class);
-        double[] lockedButton = ctx.computeOnClient(mc -> {
-            var button = mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-                    .filter(b -> VanillaSmoke.labelIs(b, "stashroute.prepare.open")).findFirst().orElseThrow();
-            check(button.visible && !button.active, "preparation entry must be visible but disabled without Quick Shulker");
-            try {
-                var holderField = net.minecraft.client.gui.components.AbstractWidget.class.getDeclaredField("tooltip");
-                holderField.setAccessible(true);
-                var tooltip = call(holderField.get(button), "get");
-                check(tooltip != null && keyIs((Component) field(tooltip, "message"), "stashroute.reason.quick_shulker_required"),
-                        "disabled preparation entry must explain its missing dependency");
-            } catch (ReflectiveOperationException e) {
-                throw new AssertionError("could not read the preparation button tooltip", e);
-            }
-            return new double[] {button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0};
-        });
-        VanillaSmoke.clickGui(ctx, lockedButton);
-        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof InventoryScreen), "disabled entry opened preparation");
         VanillaSmoke.closeToWorld(ctx);
         check(Integer.toString(42 - moved).equals(VanillaSmoke.selectStockMaximum(ctx)),
                 "ordinary warehouse UI no longer works without preparation mods");
@@ -538,7 +518,13 @@ final class PreparationSmoke {
         signal("absent-done");
         await(ctx, "absent-verified");
         assertBoundHud(ctx, moved);
-        System.out.println("STASHROUTE_QA_PREPARATION_ABSENT_CLIENT_PASS entryDisabled=true missingDependencyTooltip=true normalStock=" + (42 - moved));
+        // The HUD case deliberately excludes the double chest from nearby stock.
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_F9);
+        VanillaSmoke.clickButtonMatching(ctx, b -> b.getMessage().getString().startsWith("QA depot  ·  "), "bound test region");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.delete");
+        VanillaSmoke.clickButton(ctx, "stashroute.region.confirm_delete");
+        VanillaSmoke.closeToWorld(ctx);
+        PhysicalFallbackSmoke.guest(ctx);
     }
 
     private static void assertBoundHud(ClientGameTestContext ctx, int moved) throws IOException {
@@ -552,7 +538,7 @@ final class PreparationSmoke {
         });
         VanillaSmoke.clickButton(ctx, "stashroute.region.save");
         VanillaSmoke.closeToWorld(ctx);
-        // Simulate a saved list from a previous installation with the required mod.
+        // A saved list should render independently of the crafting or box backend.
         ctx.runOnClient(mc -> saveHudFixture(warehouse, true));
         awaitBound(ctx, warehouse, 6, moved, 42L - moved);
         saveScreenshot(ctx, "stashroute-062-bound-materials-grid");
@@ -599,11 +585,8 @@ final class PreparationSmoke {
             var iron = identity.invoke(null, new ItemStack(Items.IRON_INGOT));
             var bricks = identity.invoke(null, new ItemStack(Items.BRICKS));
             var request = type.getConstructor(String.class, Map.class, boolean.class, boolean.class, String.class)
-                    .newInstance("QA saved list", populated ? Map.of(iron, 48L, bricks, 1L) : Map.of(), false, false, call(region, "id"));
+                    .newInstance("QA saved list", populated ? Map.of(iron, 48L, bricks, 1L) : Map.of(), false, false, populated ? call(region, "id") : "");
             check(draft.getClass().getMethod("save", type).invoke(draft, request).equals(true), "could not seed test draft");
-            var owner = field(client, "preparation");
-            check(owner.getClass().getMethod("start", type).invoke(owner, request).toString().equals("QUICK_SHULKER_REQUIRED"),
-                    "direct preparation start bypassed the missing dependency gate");
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("could not seed a saved draft in the absence fixture", e);
         }
@@ -710,6 +693,17 @@ final class PreparationSmoke {
 
     private static Object run(ClientGameTestContext ctx, String name, Block[] blocks, Map<Item, Long> targets,
                               boolean single, boolean craft, boolean reopenReport) throws IOException {
+        return run(ctx, name, blocks, targets, single, craft, reopenReport, 700, !"mixed".equals(name));
+    }
+
+    // The no-QS TCP probe needs time for placement, survival mining and pickup at each station.
+    static Object runPhysical(ClientGameTestContext ctx, String name, Block[] blocks, Map<Item, Long> targets, boolean replaceDraft)
+            throws IOException {
+        return run(ctx, name, blocks, targets, false, true, false, 1800, replaceDraft);
+    }
+
+    private static Object run(ClientGameTestContext ctx, String name, Block[] blocks, Map<Item, Long> targets,
+                              boolean single, boolean craft, boolean reopenReport, int timeoutTicks, boolean replaceDraft) throws IOException {
         String title = "QA " + name;
         PreparationFileFixture.writePlan(ctx, title, blocks);
         int selected = BULK_CRAFT.equals(name) ? TABLE_SLOT : 0;
@@ -719,7 +713,7 @@ final class PreparationSmoke {
         openPreparation(ctx);
         boolean first = "mixed".equals(name);
         if (first) assertDefaultDraft(ctx);
-        importFile(ctx, PreparationFileFixture.PLAN, !first);
+        importFile(ctx, PreparationFileFixture.PLAN, replaceDraft);
         assertDraft(ctx, title, targets);
         if (first) assertDraftEditing(ctx, title);
         setCheckbox(ctx, SINGLE, single);
@@ -731,7 +725,7 @@ final class PreparationSmoke {
             ctx.waitFor(mc -> {
                 var latest = lastReport();
                 return latest != null && latest != previous && idle(mc);
-            }, 700);
+            }, timeoutTicks);
         } catch (AssertionError failure) {
             throw new AssertionError("preparation did not finish with closed menus and an empty cursor: " + name
                     + "; last report: " + ctx.computeOnClient(mc -> lastReport()), failure);
@@ -768,7 +762,7 @@ final class PreparationSmoke {
             ctx.waitFor(mc -> {
                 var latest = lastReport();
                 return latest != null && latest != previous && idle(mc);
-            }, 700);
+            }, LoopbackSmoke.signalled("guest-only-quick") ? 3000 : 700);
         } catch (AssertionError failure) {
             throw new AssertionError("unlocked crafting did not finish with closed menus and an empty cursor: " + ctx.computeOnClient(mc -> lastReport()), failure);
         }

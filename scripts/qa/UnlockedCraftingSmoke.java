@@ -31,6 +31,11 @@ final class UnlockedCraftingSmoke {
         assertMods(false, false);
         LoopbackSmoke.until(ctx, () -> LoopbackSmoke.signalled("base-closed"), "guest did not close the base menu");
         server.runCommand("gamerule minecraft:limited_crafting false");
+        boolean physical = LoopbackSmoke.signalled("guest-only-quick");
+        if (physical) {
+            server.runCommand("tp @a[name=!" + guest + "] -6.5 -59 0.5");
+            server.runCommand("fill -6 -60 -6 6 -60 6 minecraft:stone");
+        }
         server.runOnServer(s -> {
             ServerPlayer player = s.getPlayerList().getPlayerByName(guest);
             player.getInventory().clearContent();
@@ -57,7 +62,7 @@ final class UnlockedCraftingSmoke {
         });
         LoopbackSmoke.signal("unlocked-crafting-ready");
         LoopbackSmoke.until(ctx, () -> LoopbackSmoke.signalled("unlocked-crafting-done"),
-                "guest did not finish unlocked crafting");
+                "guest did not finish unlocked crafting", physical ? 180 : 55);
         server.waitFor(s -> {
             var stock = PreparationSmoke.stock(s);
             var expected = List.of(new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_SLAB),
@@ -68,6 +73,16 @@ final class UnlockedCraftingSmoke {
                     && playerMatches(s.getPlayerList().getPlayerByName(guest), List.of(new ItemStack(Items.DIAMOND, 7),
                     new ItemStack(Items.CRAFTING_TABLE)));
         }, 160);
+        server.runOnServer(s -> {
+            var p = s.getPlayerList().getPlayerByName(guest);
+            var stats = p.getStats();
+            var mined = net.minecraft.stats.Stats.BLOCK_MINED;
+            var tables = stats.getValue(mined, net.minecraft.world.level.block.Blocks.CRAFTING_TABLE);
+            var boxes = stats.getValue(mined, net.minecraft.world.level.block.Blocks.SHULKER_BOX);
+            check(physical ? tables > 0 && boxes > 0 : tables == 0 && boxes == 0, "unexpected menu backend");
+            check(p.getInventory().getItem(8).is(Items.CRAFTING_TABLE), "table slot moved");
+            System.out.println("STASHROUTE_QA_UNLOCKED_BACKEND_PASS physical=" + physical + " tables=" + tables + " boxes=" + boxes);
+        });
         System.out.println("STASHROUTE_QA_UNLOCKED_CRAFTING_SERVER_PASS cue=1 table=1 book=1 oakSlabs=5 surplusOakPlanks=1 surplusOakSlab=1 limitedCrafting=false");
     }
 
@@ -135,7 +150,8 @@ final class UnlockedCraftingSmoke {
 
     private static void assertMods(boolean guest, boolean jei) {
         var loader = FabricLoader.getInstance();
-        check(loader.isModLoaded("quickshulker"), "Quick Shulker must be installed in this process");
+        check(loader.isModLoaded("quickshulker") == (guest || !LoopbackSmoke.signalled("guest-only-quick")),
+                "Quick Shulker installation does not match the requested process");
         check(loader.isModLoaded("ballsports-liequan"), "Rhythm of the Racket must be installed in this process");
         check(loader.isModLoaded("stashroute") == guest, "StashRoute installation does not match the process role");
         check(loader.isModLoaded("jei") == jei, "JEI installation does not match the requested guest option");

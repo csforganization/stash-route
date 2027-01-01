@@ -57,7 +57,7 @@ public final class WarehouseScreen extends GuiCompat.BaseScreen implements Panel
     private final BiConsumer<List<TransferOrder>, Set<ContainerKey>> onStart;
     private final Consumer<WarehouseScreen> onBatch;
     private final BiConsumer<RegionScan.Mode, WarehouseScope> onScan;
-    private final BooleanSupplier portableInstalled;
+    private final BooleanSupplier quickOpen;
     private final BooleanSupplier portableAvailable;
     private final java.util.function.Supplier<Component> portableUnavailable;
     private final BiConsumer<PackRequest, Set<ContainerKey>> onPack;
@@ -97,7 +97,7 @@ public final class WarehouseScreen extends GuiCompat.BaseScreen implements Panel
 
     public WarehouseScreen(Screen parent, PanelContext context,
                            BiConsumer<List<TransferOrder>, Set<ContainerKey>> onStart, Consumer<WarehouseScreen> onBatch,
-                           BiConsumer<RegionScan.Mode, WarehouseScope> onScan, BooleanSupplier portableInstalled,
+                           BiConsumer<RegionScan.Mode, WarehouseScope> onScan, BooleanSupplier quickOpen,
                            BooleanSupplier portableAvailable, java.util.function.Supplier<Component> portableUnavailable,
                            BiConsumer<PackRequest, Set<ContainerKey>> onPack) {
         super(text("title"));
@@ -106,7 +106,7 @@ public final class WarehouseScreen extends GuiCompat.BaseScreen implements Panel
         this.onStart = Objects.requireNonNull(onStart, "onStart");
         this.onBatch = Objects.requireNonNull(onBatch, "onBatch");
         this.onScan = Objects.requireNonNull(onScan, "onScan");
-        this.portableInstalled = Objects.requireNonNull(portableInstalled, "portableInstalled");
+        this.quickOpen = Objects.requireNonNull(quickOpen, "quickOpen");
         this.portableAvailable = Objects.requireNonNull(portableAvailable, "portableAvailable");
         this.portableUnavailable = Objects.requireNonNull(portableUnavailable, "portableUnavailable");
         this.onPack = Objects.requireNonNull(onPack, "onPack");
@@ -131,8 +131,7 @@ public final class WarehouseScreen extends GuiCompat.BaseScreen implements Panel
         inventoryY = layout.inventoryY();
         hotbarY = layout.hotbarY();
         footerY = layout.footerY();
-        boolean hasModeControl = portableInstalled.getAsBoolean();
-        queueY = layout.queueY() + (hasModeControl ? 20 : 0);
+        queueY = layout.queueY() + 20;
         queueNavY = layout.queueNavY();
         queueRows = Math.max(1, (queueNavY - queueY - 2) / ROW);
         painted = null;
@@ -147,7 +146,7 @@ public final class WarehouseScreen extends GuiCompat.BaseScreen implements Panel
         scan = button(text("cache_menu"), right, top + 20, side, this::openCache);
         transferMode = button(mode.menuLabel(), right, top + 40, side, this::openMode);
         portableSupported = portableReady();
-        transferMode.setTooltip(Tooltip.create(portableSupported ? TransferMode.menuTitle() : portableUnavailable.get()));
+        transferMode.setTooltip(Tooltip.create(modeTooltip()));
         stockPrev = button(Component.literal("‹"), left, stockNavY, 22, () -> turnStock(-1));
         stockNext = button(Component.literal("›"), left + COLUMNS * cell - 22, stockNavY, 22, () -> turnStock(1));
         queuePrev = button(Component.literal("‹"), right, queueNavY, 22, () -> turnQueue(-1));
@@ -306,8 +305,13 @@ public final class WarehouseScreen extends GuiCompat.BaseScreen implements Panel
         };
     }
 
+    private Component modeTooltip() {
+        if (!portableSupported) return portableUnavailable.get();
+        return quickOpen.getAsBoolean() ? TransferMode.menuTitle() : Component.translatable("stashroute.placement.hint");
+    }
+
     private boolean portableReady() {
-        return originalSession() && portableInstalled.getAsBoolean() && portableAvailable.getAsBoolean();
+        return originalSession() && portableAvailable.getAsBoolean();
     }
 
     private boolean eligible(Target target, ItemIdentity item) {
@@ -348,11 +352,10 @@ public final class WarehouseScreen extends GuiCompat.BaseScreen implements Panel
         scan.active = scope.active();
         scan.setTooltip(scan.active ? null : Tooltip.create(text("pick_first")));
         choose.setRectangle(86, 18, right - 90, top + 20);
-        GuiCompat.setVisible(transferMode, portableInstalled.getAsBoolean());
         transferMode.active = portableReady();
         if (portableSupported != transferMode.active) {
             portableSupported = transferMode.active;
-            transferMode.setTooltip(Tooltip.create(portableSupported ? TransferMode.menuTitle() : portableUnavailable.get()));
+            transferMode.setTooltip(Tooltip.create(modeTooltip()));
         }
         batchButton.active = mode == TransferMode.NORMAL;
         boolean hasBoxes = mode.portable() && !boxes(mode).isEmpty();

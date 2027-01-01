@@ -36,10 +36,17 @@ final class PreparationInventory {
     }
 
     int stationSlot(CraftStation station) {
+        boolean physical = !QuickOpen.available();
+        var locks = physical ? InventoryProfilesSlots.locked() : Set.<Integer>of();
         for (int i = 0; i < expected.length; i++) {
-            if (i != hand && expected[i].is(station.item()) && (!reserved.contains(i) || toolSlots.contains(i))) return i;
+            if (i != hand && expected[i].is(station.item()) && (!reserved.contains(i) || toolSlots.contains(i))
+                    && !locks.contains(i) && (!physical || PlacedBlockUse.placeable(expected[i]))) return i;
         }
         return -1;
+    }
+
+    boolean hasPickaxe() {
+        return PlacementInventory.pickaxe(player, InventoryProfilesSlots.locked(), reserved) >= 0;
     }
     void holdTool(int slot) { toolSlots.add(slot); }
 
@@ -54,9 +61,16 @@ final class PreparationInventory {
     ItemStack at(int slot) { return expected[slot].copy(); }
     private ItemStack live(int slot) { return player.getInventory().getItem(slot); }
 
-    boolean usable() {
+    boolean acceptTool(int slot) {
+        if (slot < 0) return true;
+        if (!PlacementInventory.toolReturned(expected[slot], live(slot))) return false;
+        expected[slot] = live(slot).copy();
+        return true;
+    }
+
+    boolean usable(boolean placing) {
         var locked = InventoryProfilesSlots.locked();
-        return player.getInventory().getSelectedSlot() == hand && player.getMainHandItem().isEmpty()
+        return player.getInventory().getSelectedSlot() == hand && (placing || player.getMainHandItem().isEmpty())
                 && player.getOffhandItem().isEmpty()
                 && reserved.stream().noneMatch(locked::contains);
     }

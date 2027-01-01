@@ -26,7 +26,7 @@ public final class BaritoneWalker implements TransferController.Walker {
     private static final int MAX_INTERACTION_LEGS = 3;
     private static final int MAX_LANDING_TICKS = 20;
 
-    private enum Leg { UNLOADED, NATIVE, INTERACTION }
+    private enum Leg { UNLOADED, NATIVE, INTERACTION, PICKUP }
 
     private Route route;
     private Attempt attempt;
@@ -122,6 +122,29 @@ public final class BaritoneWalker implements TransferController.Walker {
         } finally {
             if (route == null) lease.close();
         }
+    }
+
+    /** Step to the cleared placement cell only when the confirmed drop rolled out of pickup range. */
+    public boolean approachPickup(Minecraft client, BlockPos pos) {
+        if (route != null || client.player == null || client.level == null || !client.player.onGround()
+                || manualMovement(client) || !pos.closerThan(client.player.blockPosition(), 1.5)) return false;
+        var baritone = BaritoneAPI.getProvider().getPrimaryBaritone();
+        if (busy(baritone)) return false;
+        var process = baritone.getCustomGoalProcess();
+        var goal = new GoalBlock(pos);
+        var lease = WalkingSettings.acquire(BaritoneAPI.getSettings());
+        try {
+            process.setGoalAndPath(goal);
+            route = new Route(baritone, process, null, client.player, client.level, goal, lease, Leg.PICKUP);
+            return true;
+        } finally {
+            if (route == null) lease.close();
+        }
+    }
+
+    public boolean ownsPickup(Minecraft client) {
+        return route != null && route.leg == Leg.PICKUP && !route.stopping && route.player == client.player
+                && route.level == client.level && !route.takenOver() && route.settings.intact() && !manualMovement(client);
     }
 
     @Override public boolean awaitingStop() {
@@ -222,7 +245,7 @@ public final class BaritoneWalker implements TransferController.Walker {
         }
 
         boolean matches(Minecraft client, ContainerKey key) {
-            return target.equals(key) && client.player == player && client.level == level;
+            return leg != Leg.PICKUP && target.equals(key) && client.player == player && client.level == level;
         }
 
         boolean takenOver() {

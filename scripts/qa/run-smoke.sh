@@ -12,6 +12,7 @@ baritone=
 mods=()
 preparation_ipn=()
 unlocked_guest_jei=
+guest_only_quick=false
 modmenu=
 preparation_modmenu=
 add_mods() {
@@ -72,6 +73,9 @@ while (($#)); do
         --unlocked-crafting)
             set_scenario unlocked-crafting "${2:?expected Quick Shulker jar}" "${3:?expected Rhythm of the Racket jar}"
             shift 3 ;;
+        --guest-only-quick)
+            [[ $scenario == unlocked-crafting ]] || { printf '%s requires --unlocked-crafting.\n' --guest-only-quick >&2; exit 2; }
+            guest_only_quick=true; shift ;;
         --guest-jei)
             [[ $scenario == unlocked-crafting ]] || { printf '%s requires --unlocked-crafting.\n' --guest-jei >&2; exit 2; }
             [[ -z $unlocked_guest_jei ]] || { printf 'Specify --guest-jei only once.\n' >&2; exit 2; }
@@ -80,7 +84,7 @@ while (($#)); do
         --preparation-modmenu) preparation_modmenu=${2:?expected Mod Menu jar}; shift 2 ;;
         --cookery) set_scenario cookery "${2:?expected Fabric Cookery jar}"; shift 2 ;;
         --category) set_scenario category "${2:?expected Farmers Delight jar}" "${3:?expected Ubes Delight jar}"; shift 3 ;;
-        *) printf 'Usage: bash %s [--jar finished.jar --baritone-jar baritone.jar] [--loopback] [--xaero world-map.jar minimap.jar xaeroplus.jar | --baritone baritone.jar | --jei jei.jar | --jecharacters jecharacters.jar | --held-actions | --held-actions-restart | --markers | --batch-resume | --pack quickshulker.jar | --preparation quickshulker.jar [--preparation-ipn ipn.jar libipn.jar kotlin.jar] | --preparation-absent | --unlocked-crafting quickshulker.jar rhythm-of-the-racket.jar [--guest-jei jei.jar] | --cookery cookery.jar | --category farmers-delight.jar ubes-delight.jar] [--prepare-only]\n' "$0" >&2; exit 2 ;;
+        *) printf 'Usage: bash %s [--jar finished.jar --baritone-jar baritone.jar] [--loopback] [--xaero world-map.jar minimap.jar xaeroplus.jar | --baritone baritone.jar | --jei jei.jar | --jecharacters jecharacters.jar | --held-actions | --held-actions-restart | --markers | --batch-resume | --pack quickshulker.jar | --preparation quickshulker.jar [--preparation-ipn ipn.jar libipn.jar kotlin.jar] | --preparation-absent | --unlocked-crafting quickshulker.jar rhythm-of-the-racket.jar [--guest-jei jei.jar] [--guest-only-quick] | --cookery cookery.jar | --category farmers-delight.jar ubes-delight.jar] [--prepare-only]\n' "$0" >&2; exit 2 ;;
     esac
 done
 if ((${#preparation_ipn[@]})); then
@@ -128,7 +132,7 @@ cp -- "$root/gradle/compatibility.json" "$stage/gradle/"
 # Keep the historical complex probe on its tested environment, regardless of the new release floors.
 printf '\nminecraft_version=26.2\nloader_version=0.19.5\nfabric_api_version=0.161.0+26.2\n' >> "$stage/gradle.properties"
 cp -- "$qa_dir/isolated-client.gradle" "$qa_dir/headless-java.sh" "$qa_dir/launch-clients.sh" "$stage/"
-cp -- "$qa_dir/"{VanillaSmoke,LoopbackSmoke,HeldActionsSmoke,TransferSmoke,TravelSmoke,XaeroSmoke,BaritoneSmoke,JeiSmoke,CategorySmoke,MarkerSmoke,CookerySmoke,PackSmoke,PreparationSmoke,UnlockedCraftingSmoke,PreparationFileFixture,IpnTransferSmoke,TransferClickProbe}.java \
+cp -- "$qa_dir/"{VanillaSmoke,LoopbackSmoke,HeldActionsSmoke,TransferSmoke,TravelSmoke,XaeroSmoke,BaritoneSmoke,JeiSmoke,CategorySmoke,MarkerSmoke,CookerySmoke,PackSmoke,PreparationSmoke,PhysicalFallbackSmoke,UnlockedCraftingSmoke,PreparationFileFixture,IpnTransferSmoke,TransferClickProbe}.java \
     "$stage/src/gametest/java/dev/stashroute/qa/"
 cp -- "$qa_dir/"{TransferClickMixin,LargeBarrelRecoveryMixin}.java "$stage/src/gametest/java/dev/stashroute/qa/mixin/"
 cp -- "$qa_dir/fabric.mod.json" "$qa_dir/stashroute-qa.mixins.json" "$stage/src/gametest/resources/"
@@ -154,6 +158,7 @@ if [[ -n $scenario ]]; then
         cp -- "${mods[i]}" "$stage/integration/dependency-$i.jar"
     done
 fi
+if $guest_only_quick; then touch -- "$stage/integration/guest-only-quick"; fi
 if [[ -n $unlocked_guest_jei ]]; then
     cp -- "$unlocked_guest_jei" "$stage/integration/guest-jei.jar"
 fi

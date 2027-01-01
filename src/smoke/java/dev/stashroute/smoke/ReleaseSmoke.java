@@ -53,7 +53,7 @@ public final class ReleaseSmoke implements FabricClientGameTest {
             ctx.getInput().pressKey(opts -> opts.keyInventory);
             ctx.waitForScreen(InventoryScreen.class);
             if (!installed.contains("quickshulker")) {
-                PreparationReportSmoke.checkUnavailable(ctx, installed.contains("jei"));
+                PreparationReportSmoke.checkAvailableWithoutQuickShulker(ctx, installed.contains("jei"));
             }
             ctx.clickScreenButton("stashroute.open");
             // StashRoute opens this screen only after binding a real WarehouseStore bucket for the player's world.
@@ -68,7 +68,10 @@ public final class ReleaseSmoke implements FabricClientGameTest {
                 require(installed.contains("quickshulker"), "report fixture requires real Quick Shulker");
                 PreparationReportSmoke.run(ctx, world.getServer(), installed.contains("jei"));
             }
-            if (installed.isEmpty()) WarehouseRoundTrip.run(ctx, world.getServer());
+            if (installed.isEmpty()) {
+                WarehouseRoundTrip.run(ctx, world.getServer());
+                PreparationReportSmoke.runWithoutQuickShulker(ctx, world.getServer());
+            }
             if (installed.contains("modmenu")) {
                 ctx.setScreen(ReleaseSmoke::modMenuConfig);
                 ctx.waitForScreen(StashRouteConfigScreen.class);

@@ -32,6 +32,7 @@ import dev.stashroute.transfer.CraftRecipes;
 import dev.stashroute.transfer.RegionScan;
 import dev.stashroute.transfer.PackWorkflow;
 import dev.stashroute.transfer.PortableShulker;
+import dev.stashroute.transfer.PlacedBlockUse;
 import dev.stashroute.transfer.PortableCrafting;
 import dev.stashroute.transfer.PreparationResult;
 import dev.stashroute.transfer.ProjectionPreparation;
@@ -104,6 +105,7 @@ public final class StashRouteClient implements ClientModInitializer {
     private BatchClassificationClient batch;
     private BaritoneWalker baritone;
     private TransferController transfer;
+    private PlacedBlockUse placement;
     private PortableShulker portable;
     private PackWorkflow packing;
     private PortableCrafting craftMenu;
@@ -140,10 +142,11 @@ public final class StashRouteClient implements ClientModInitializer {
             // The packet send hook records the actual reach-checked vanilla use, including its sequence.
             @Override public void expectOpen(BlockPos clicked) { session.menus.forgetPendingOpen(); }
         }, baritone);
-        portable = new PortableShulker(client);
+        placement = new PlacedBlockUse(client, baritone);
+        portable = new PortableShulker(client, placement);
         packing = new PackWorkflow(client, transfer, portable, this::transferScope, () -> transferCategories,
                 this::canOpenAutomatically);
-        craftMenu = new PortableCrafting(client);
+        craftMenu = new PortableCrafting(client, placement);
         preparation = new ProjectionPreparation(client, transfer, portable, craftMenu, this::transferScope,
                 this::canOpenAutomatically);
         maps = new XaeroBridge(() -> session.bucket, () -> session.level == null ? null : session.level.dimension());
@@ -232,9 +235,8 @@ public final class StashRouteClient implements ClientModInitializer {
 
     private void inventoryButtons(InventoryScreen inventory, int w, int h) {
         var open = Button.builder(text("stashroute.open"), b -> openWarehouse(inventory)).build();
-        boolean prepareInstalled = PortableShulker.installed();
         var prepare = Button.builder(text("stashroute.prepare.open"), b -> openPreparation(inventory)).build();
-        if (!prepareInstalled) prepare.setTooltip(Tooltip.create(reasonText(TransferController.Reason.QUICK_SHULKER_REQUIRED)));
+        if (!QuickOpen.available()) prepare.setTooltip(Tooltip.create(text("stashroute.placement.hint")));
         Runnable update = () -> {
             var recipes = (RecipeScreenLayoutAccessor) (Object) inventory;
             var panel = (ContainerScreenLayoutAccessor) inventory;
@@ -245,7 +247,7 @@ public final class StashRouteClient implements ClientModInitializer {
             GuiCompat.setVisible(open, show);
             GuiCompat.setVisible(prepare, show);
             open.active = show && inventory.getMenu().getCarried().isEmpty();
-            prepare.active = open.active && prepareInstalled;
+            prepare.active = open.active;
         };
         update.run();
         Screens.getWidgets(inventory).add(open);
@@ -278,7 +280,7 @@ public final class StashRouteClient implements ClientModInitializer {
         var data = new PanelContext(() -> session.bucket, () -> session.bucket, () -> session.activeRegion,
                 id -> session.activeRegion = id, this::loaded);
         ClientUi.setScreen(client, new WarehouseScreen(parent, data, this::start, panel -> batch.open(panel, activeCategories()),
-                this::startScan, PortableShulker::installed, () -> portable.available() && !craftMenu.needsReconnect(), this::portableUnavailable, this::startPack));
+                this::startScan, QuickOpen::available, () -> portable.available() && !craftMenu.needsReconnect(), this::portableUnavailable, this::startPack));
     }
 
     private static KeyMapping unbound(String action) {
@@ -439,7 +441,6 @@ public final class StashRouteClient implements ClientModInitializer {
     }
 
     private void openPreparation(InventoryScreen parent) {
-        if (!PortableShulker.installed()) return;
         session.sync();
         var bucket = session.bucket;
         var level = client.level;
@@ -747,6 +748,10 @@ public final class StashRouteClient implements ClientModInitializer {
                 return true;
             });
         }
+        if (self.placement.handlingInventory()) {
+            self.placement.menuContents(packet.containerId(), packet.items());
+            return;
+        }
         if (self.craftMenu.active()) self.craftMenu.onContent(packet.containerId(), packet.stateId(), packet.items(), packet.carriedItem());
         else if (self.portable.active()) {
             if (self.session.menus.menuKey(menu).isPresent()) self.portable.invalidate();
@@ -760,6 +765,10 @@ public final class StashRouteClient implements ClientModInitializer {
         var menu = self.client.player.containerMenu;
         int id = packet.getContainerId();
         if (id > 0 && menu.containerId == id) self.session.menus.onSlotUpdate(menu, id, packet.getSlot(), packet.getItem());
+        if (self.placement.handlingInventory()) {
+            self.placement.menuSlot(id, packet.getSlot(), packet.getItem());
+            return;
+        }
         if (self.craftMenu.active()) self.craftMenu.onSlot(id, packet.getStateId(), packet.getSlot(), packet.getItem());
         else if (self.portable.active()) self.portable.onSlot(id, packet.getStateId(), packet.getSlot(), packet.getItem());
         else self.transfer.onSlot(id, packet.getStateId(), packet.getSlot(), packet.getItem());
@@ -768,6 +777,7 @@ public final class StashRouteClient implements ClientModInitializer {
     public static void cursorContent(ClientPacketListener listener, ClientboundSetCursorItemPacket packet) {
         var self = on(listener);
         if (self != null) {
+            if (self.placement.handlingInventory()) return;
             if (self.craftMenu.active()) self.craftMenu.onCursor(packet.contents());
             else if (self.portable.active()) self.portable.onCursor(packet.contents());
             else self.transfer.onCursor(packet.contents());
@@ -777,6 +787,10 @@ public final class StashRouteClient implements ClientModInitializer {
     public static void inventoryContent(ClientPacketListener listener, ClientboundSetPlayerInventoryPacket packet) {
         var self = on(listener);
         if (self != null) {
+            if (self.placement.handlingInventory()) {
+                self.placement.inventorySlot(packet.slot(), packet.contents());
+                return;
+            }
             if (self.craftMenu.active()) self.craftMenu.onPlayerInventory(packet.slot(), packet.contents());
             else if (self.portable.active()) self.portable.onPlayerInventory(packet.slot(), packet.contents());
             else self.transfer.onPlayerInventory(packet.slot(), packet.contents());
@@ -791,6 +805,7 @@ public final class StashRouteClient implements ClientModInitializer {
     public static void blockChanged(ClientPacketListener listener, BlockPos pos, BlockState state) {
         var self = on(listener);
         if (self != null) {
+            self.placement.blockChanged(pos, state);
             self.batch.onBlockUpdate(pos, state);
             self.session.menus.onBlockUpdate(self.session.level, pos, state);
         }
@@ -799,6 +814,7 @@ public final class StashRouteClient implements ClientModInitializer {
     public static void chunkReceived(ClientPacketListener listener, int x, int z) {
         var self = on(listener);
         if (self != null) {
+            self.placement.chunkReceived(x, z);
             self.batch.onChunkData(x, z);
             self.session.chunk(x, z);
         }
@@ -815,7 +831,10 @@ public final class StashRouteClient implements ClientModInitializer {
             switch (action.getAction()) {
                 case START_DESTROY_BLOCK, ABORT_DESTROY_BLOCK, STOP_DESTROY_BLOCK -> {
                     var self = on(listener);
-                    if (self != null) self.session.menus.onBlockAction(action.getSequence());
+                    if (self != null) {
+                        self.placement.sentAction(action);
+                        self.session.menus.onBlockAction(action.getSequence());
+                    }
                 }
                 default -> { }
             }
@@ -824,7 +843,7 @@ public final class StashRouteClient implements ClientModInitializer {
         if (packet instanceof ServerboundContainerClickPacket || packet instanceof ServerboundContainerClosePacket
                 || packet instanceof ServerboundPlaceRecipePacket || packet instanceof ServerboundContainerButtonClickPacket || QuickOpen.externalRequest(packet)) {
             var self = on(listener);
-            if (self != null && !self.craftMenu.sending() && !self.transfer.sendingMenuInput() && !self.portable.sendingMenuInput()) {
+            if (self != null && !self.placement.sending() && !self.craftMenu.sending() && !self.transfer.sendingMenuInput() && !self.portable.sendingMenuInput()) {
                 if (self.preparation.active()) self.preparation.onManualInteraction();
                 else if (self.packing.active()) self.packing.onManualInteraction();
                 else self.transfer.onManualInteraction();
@@ -835,6 +854,12 @@ public final class StashRouteClient implements ClientModInitializer {
                 || packet instanceof ServerboundInteractPacket)) return;
         var self = on(listener);
         if (self == null || self.client.player == null) return;
+        if (self.placement.sending() && packet instanceof ServerboundUseItemOnPacket use) {
+            // Temporary boxes are not warehouse containers. Still fence the actual use sequence.
+            self.placement.sentUse(GameDataAccess.hit(use).getBlockPos(), GameDataAccess.sequence(use));
+            self.session.menus.onOtherInteraction(GameDataAccess.sequence(use), self.tick);
+            return;
+        }
         boolean manual = !self.transfer.openingAutomatically();
         if (manual && !self.isRouteFacility(packet)) {
             if (self.preparation.active()) self.preparation.onManualInteraction();
@@ -860,6 +885,10 @@ public final class StashRouteClient implements ClientModInitializer {
         return (block instanceof DoorBlock || block instanceof FenceGateBlock) && baritone.usingRouteFacility(client);
     }
 
+    public static boolean recoveringBlock() {
+        return instance != null && instance.placement.mining();
+    }
+
     /** Invoked before vanilla dispatches either hand's use action. */
     public static boolean batchSneakUse() {
         var self = instance;
@@ -868,7 +897,10 @@ public final class StashRouteClient implements ClientModInitializer {
 
     public static void useAcknowledged(ClientPacketListener listener, int sequence) {
         var self = on(listener);
-        if (self != null) self.session.menus.onUseAcknowledged(sequence);
+        if (self != null) {
+            self.placement.acknowledge(sequence);
+            self.session.menus.onUseAcknowledged(sequence);
+        }
     }
 
     public static void statsReceived(ClientPacketListener listener) {

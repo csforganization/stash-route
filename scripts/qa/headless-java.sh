@@ -48,6 +48,7 @@ fi
 # A known gamescope/NVIDIA shutdown crash can occur after the Java child exits.
 # Require the child's actual exit and the test marker (checked by Gradle).
 deadline=180s
+if [[ -f $base/integration/guest-only-quick || -f $base/integration/scenario && $(<"$base/integration/scenario") == preparation-absent ]]; then deadline=360s; fi
 if [[ -d $base/src/smoke ]]; then deadline=360s; fi # Cold CI software renderer, including world creation.
 if [[ -f $base/held-restart.enabled ]]; then deadline=300s; fi
 set +e

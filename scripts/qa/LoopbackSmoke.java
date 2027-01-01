@@ -301,7 +301,11 @@ final class LoopbackSmoke {
     }
 
     static void until(ClientGameTestContext context, java.util.function.BooleanSupplier predicate, String failure) {
-        long deadline = System.nanoTime() + Duration.ofSeconds(55).toNanos();
+        until(context, predicate, failure, 55);
+    }
+
+    static void until(ClientGameTestContext context, java.util.function.BooleanSupplier predicate, String failure, int seconds) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(seconds).toNanos();
         while (!predicate.getAsBoolean()) {
             if (System.nanoTime() - deadline >= 0) throw new AssertionError(failure);
             context.waitTick();

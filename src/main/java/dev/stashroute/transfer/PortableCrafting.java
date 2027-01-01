@@ -67,6 +67,8 @@ public final class PortableCrafting {
     private record PlannedClick(int slot, int button, ContainerInput input, ItemStack before, Evidence evidence) {}
 
     private final Minecraft client;
+    private final PlacedBlockUse placement;
+    private int usedToolSlot = -1;
     private LocalPlayer player;
     private ClientLevel level;
     private ClientPacketListener connection;
@@ -85,7 +87,13 @@ public final class PortableCrafting {
     private Reason stopping;
     private boolean manualRecovery, sending;
 
-    public PortableCrafting(Minecraft client) { this.client = Objects.requireNonNull(client, "client"); }
+    public PortableCrafting(Minecraft client, PlacedBlockUse placement) {
+        this.client = Objects.requireNonNull(client, "client");
+        this.placement = Objects.requireNonNull(placement, "placement");
+    }
+
+    boolean placing() { return active() && placement.active(); }
+    int usedToolSlot() { return usedToolSlot; }
 
     /** Player-inventory indices, not menu slots. The owner serializes opens and excludes locked work slots. */
     boolean start(CraftStation station, int stationSlot, ItemStack output, List<Input> inputs, int repetitions,
@@ -93,18 +101,18 @@ public final class PortableCrafting {
         var current = client.player;
         var world = client.level;
         var listener = client.getConnection();
-        if (active() || needsReconnect() || !client.isWindowActive() || world == null || listener == null
+        if (active() || placement.active() || needsReconnect() || !client.isWindowActive() || world == null || listener == null
                 || client.gameMode == null || current == null || !canOperate(current) || !idle(current)
                 || !playerSlot(stationSlot) || !validStack(output) || repetitions <= 0
                 || inputs == null || inputs.isEmpty() || inputs.size() > CELLS
-                || workSlots == null || workSlots.isEmpty() || workSlots.size() >= PLAYER || !QuickOpen.available()) return false;
+                || workSlots == null || workSlots.isEmpty() || workSlots.size() >= PLAYER) return false;
         var cells = new boolean[CELLS];
         for (var input : inputs) {
             if (input == null || input.cell < 0 || input.cell >= CELLS || cells[input.cell]
                     || !validStack(input.item) || input.item.getCount() != 1) return false;
             cells[input.cell] = true;
-        if (station == CraftStation.STONECUTTER && (inputs.size() != 1 || inputs.getFirst().cell != 0)) return false;
         }
+        if (station == CraftStation.STONECUTTER && (inputs.size() != 1 || inputs.getFirst().cell != 0)) return false;
         var inventory = current.getInventory();
         int selectedSlot = inventory.getSelectedSlot();
         if (!playerSlot(selectedSlot)) return false;
@@ -136,6 +144,13 @@ public final class PortableCrafting {
         manualRecovery = false;
         result = null;
         ticks = WAIT;
+        usedToolSlot = -1;
+        if (!QuickOpen.available()) {
+            var reason = placement.start(stationSlot, tool, workSlots);
+            if (reason != Reason.NONE) finish(reason, false);
+            else beforeOpen[stationSlot] = TransferInventory.stack(tool, tool.getCount() - 1);
+            return true;
+        }
         try {
             QuickOpen.open(menuSlot);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
@@ -166,6 +181,15 @@ public final class PortableCrafting {
     }
 
     public void tick() {
+        if (placing()) {
+            var end = placement.tick();
+            if (end != null) {
+                usedToolSlot = placement.toolSlot();
+                finish(end, !placement.settled());
+                return;
+            }
+            if (placement.handlingInventory()) return;
+        }
         if (!mayRead()) return;
         if (bound == null) {
             if (!openingLive()) invalidate();
@@ -732,7 +756,8 @@ public final class PortableCrafting {
         } finally {
             sending = false;
         }
-        finish(reason, !idle(player));
+        if (placing() && idle(player)) placement.recover(reason, null);
+        else finish(reason, !idle(player));
     }
 
     private boolean mayRead() {
@@ -801,7 +826,8 @@ public final class PortableCrafting {
 
     private void finish(Reason reason, boolean uncertain) {
         // The ordinary open response has no request id to distinguish a late response from a retry.
-        if (bound == null && uncertain) ambiguousOpen = new WeakReference<>(connection);
+        if (bound == null && uncertain && (!placing() || placement.opened())) ambiguousOpen = new WeakReference<>(connection);
+        if (placing()) placement.finish(reason);
         manualRecovery = uncertain || pending != null || bound != null && !emptyTable();
         result = new Result(completed, reason);
         player = null;

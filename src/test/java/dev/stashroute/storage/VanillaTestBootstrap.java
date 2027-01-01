@@ -14,7 +14,7 @@ import net.minecraft.server.Bootstrap;
 
 /** Headless registry fixture for the real 26.2 ItemStack and codec; not included in the mod. */
 public final class VanillaTestBootstrap {
-    private static final Set<String> FIXTURE_ITEMS = Set.of("diamond", "emerald", "ender_pearl", "iron_pickaxe", "stone", "shulker_box", "red_shulker_box", "blue_shulker_box", "bundle", "chest");
+    private static final Set<String> FIXTURE_ITEMS = Set.of("diamond", "emerald", "ender_pearl", "iron_pickaxe", "stone", "shulker_box", "red_shulker_box", "blue_shulker_box", "bundle", "chest", "stonecutter", "crafting_table");
     private static boolean initialized;
 
     private VanillaTestBootstrap() {}

@@ -55,7 +55,8 @@ tasks.named('runClientGameTest', JavaExec) {
         def required = [marker, "STASHROUTE_RELEASE_SEARCH_PASS pinyin=${optional.tokenize(',').contains('jecharacters')}"]
         def output = log.isFile() ? log.getText('UTF-8') : ''
         if (!optional.tokenize(',').contains('quickshulker')) {
-            required << "STASHROUTE_PREP_DISABLED_PASS jei=${optional.tokenize(',').contains('jei')}"
+            required << "STASHROUTE_PREP_NO_QS_PANEL_PASS jei=${optional.tokenize(',').contains('jei')}"
+            if (!optional) required << 'STASHROUTE_PREP_NO_QS_PASS returned=5 placedCraftingTable=true placedShulkerBox=true residue=0'
         }
         if (report) {
             boolean jei = optional.tokenize(',').contains('jei')

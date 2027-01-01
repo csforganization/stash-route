@@ -18,7 +18,7 @@ public final class QuickOpen {
     private QuickOpen() {}
 
     static boolean installed() { return FabricLoader.getInstance().isModLoaded("quickshulker"); }
-    static boolean available() { return installed() && Api.OPEN != null && ClientPlayNetworking.canSend(CHANNEL); }
+    public static boolean available() { return installed() && Api.OPEN != null && ClientPlayNetworking.canSend(CHANNEL); }
     static int menuSlot(int playerSlot) { return playerSlot < 9 ? 36 + playerSlot : playerSlot; }
     static void open(int inventoryMenuSlot) throws ReflectiveOperationException {
         opening = true;

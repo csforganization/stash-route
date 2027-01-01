@@ -84,9 +84,15 @@ tasks.named('runClientGameTest', JavaExec) {
                 requireMarker(hostLog, 'STASHROUTE_QA_PREPARATION_ABSENT_SERVER_PASS')
                 requireMarker(guestLog, 'STASHROUTE_QA_BOUND_HUD_CLIENT_PASS')
                 requireMarker(hostLog, 'STASHROUTE_QA_BOUND_HUD_SERVER_PASS')
+                requireMarker(hostLog, 'STASHROUTE_QA_PHYSICAL_SNEAK_SERVER_PASS')
+                ['PACK', 'REFUSED', 'UNPACK', 'STONECUTTER', 'NO_PICK', 'TABLE', 'BLOCKED'].each { phase ->
+                    requireMarker(guestLog, "STASHROUTE_QA_PHYSICAL_${phase}_CLIENT_PASS")
+                    requireMarker(hostLog, "STASHROUTE_QA_PHYSICAL_${phase}_SERVER_PASS")
+                }
             } else if (scenario == 'unlocked-crafting') {
                 requireMarker(guestLog, 'STASHROUTE_QA_UNLOCKED_CRAFTING_CLIENT_PASS')
                 requireMarker(hostLog, 'STASHROUTE_QA_UNLOCKED_CRAFTING_SERVER_PASS')
+                requireMarker(hostLog, "STASHROUTE_QA_UNLOCKED_BACKEND_PASS physical=${file('integration/guest-only-quick').exists()}")
             } else if (scenario == 'pack') {
                 requireMarker(guestLog, 'STASHROUTE_QA_PORTABLE_CLIENT_PASS')
                 requireMarker(hostLog, 'STASHROUTE_QA_UNPACK_SPACE_PASS fullRetained=10 deposited=5 boxRetained=5 loose=0')

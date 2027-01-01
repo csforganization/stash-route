@@ -30,6 +30,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Container;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -45,8 +49,12 @@ final class PreparationReportSmoke {
 
     private PreparationReportSmoke() {}
 
-    static void checkUnavailable(ClientGameTestContext ctx, boolean jei) {
-        require(!buttonActive(ctx, "stashroute.prepare.open"), "preparation enabled without Quick Shulker");
+    static void checkAvailableWithoutQuickShulker(ClientGameTestContext ctx, boolean jei) {
+        require(buttonActive(ctx, "stashroute.prepare.open"), "preparation unavailable without Quick Shulker");
+        ctx.clickScreenButton(PREFIX + "open");
+        ctx.waitForScreen(PreparationScreen.class);
+        ctx.clickScreenButton("gui.back");
+        ctx.waitForScreen(InventoryScreen.class);
         if (jei) {
             // Loading JEI alone is not proof that it invoked our recipe entrypoint.
             try {
@@ -57,10 +65,37 @@ final class PreparationReportSmoke {
                         "JEI lookup not bound to the joined connection");
             } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
         }
-        LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_DISABLED_PASS jei={}", jei);
+        LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_NO_QS_PANEL_PASS jei={}", jei);
     }
 
-    static void run(ClientGameTestContext ctx, TestServerContext server, boolean jei) {
+    static void runWithoutQuickShulker(ClientGameTestContext ctx, TestServerContext server) {
+        // The earlier round-trip used this same barrel. Reset only the isolated fixture.
+        server.runCommand("clear @a");
+        server.runCommand("kill @e[type=minecraft:chest_minecart]");
+        server.runCommand("kill @e[type=minecraft:item]");
+        ctx.waitTicks(6);
+        setupOak(ctx, server);
+        var result = runJob(ctx);
+        checkOak(result);
+        assertStock(ctx, server, true);
+        server.runOnServer(s -> {
+            var p = s.getPlayerList().getPlayers().getFirst();
+            require(p.getStats().getValue(Stats.BLOCK_MINED, Blocks.CRAFTING_TABLE) > 0
+                    && p.getStats().getValue(Stats.BLOCK_MINED, Blocks.SHULKER_BOX) > 0,
+                    "expected survival mining of the temporary crafting table and box");
+            require(p.getInventory().getItem(19).is(Items.CRAFTING_TABLE)
+                    && p.getMainHandItem().isEmpty() && p.getOffhandItem().isEmpty(), "table or hands not restored");
+            require(s.overworld().getEntitiesOfClass(ItemEntity.class, new AABB(-5, -61, -5, 6, -54, 6)).isEmpty(),
+                    "loose items remain at the work site");
+            for (var pos : BlockPos.betweenClosed(-4, -59, -4, 4, -58, 4)) {
+                if (!BARREL.equals(pos)) require(s.overworld().getBlockState(pos).isAir(), "left a block at " + pos);
+            }
+        });
+        LoggerFactory.getLogger("stashroute-release-smoke").info(
+                "STASHROUTE_PREP_NO_QS_PASS returned=5 placedCraftingTable=true placedShulkerBox=true residue=0");
+    }
+
+    private static void setupOak(ClientGameTestContext ctx, TestServerContext server) {
         // No recipe give, no emulated plugin, no injected stock or simulated menu. Only world fixture commands.
         server.runCommand("fill -3 -60 -3 3 -60 3 minecraft:stone");
         server.runCommand("setblock 0 -59 -2 minecraft:barrel[facing=south]");
@@ -68,7 +103,8 @@ final class PreparationReportSmoke {
         server.runCommand("item replace block 0 -59 -2 container.1 with minecraft:shulker_box");
         server.runCommand("item replace entity @a inventory.10 with minecraft:crafting_table");
         server.runCommand("tp @a 0.5 -59 0.5 180 29");
-        ctx.waitFor(c -> c.hitResult instanceof BlockHitResult hit && BARREL.equals(hit.getBlockPos()));
+        ctx.waitFor(c -> c.hitResult instanceof BlockHitResult hit && BARREL.equals(hit.getBlockPos())
+                && c.player.getInventory().getItem(19).is(Items.CRAFTING_TABLE));
         ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
         ctx.waitForScreen(ContainerScreen.class);
         ctx.waitFor(c -> c.player.containerMenu instanceof ChestMenu menu && menu.getSlot(0).getItem().is(Items.OAK_LOG)
@@ -93,6 +129,10 @@ final class PreparationReportSmoke {
             if (!craft.selected()) craft.onPress(new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
             require(craft.selected(), "auto-crafting was not enabled");
         });
+    }
+
+    static void run(ClientGameTestContext ctx, TestServerContext server, boolean jei) {
+        setupOak(ctx, server);
         // Test both rule states on the same unopened inventory, with and without JEI.
         server.runCommand("gamerule minecraft:limited_crafting true");
         ctx.waitFor(c -> c.player.getDoLimitedCrafting());
@@ -106,6 +146,16 @@ final class PreparationReportSmoke {
         dev.stashroute.transfer.RecipeCoverageProbe.check(ctx, server, jei);
         openPreparation(ctx);
         var r = runJob(ctx);
+        checkOak(r);
+        assertStock(ctx, server, true);
+        if (jei) inspectReport(ctx, true);
+        assertStock(ctx, server, true);
+        if (jei && "26.2".equals(System.getProperty("stashroute.smoke.mc"))) checkLecterns(ctx, server);
+        if (!jei) checkContainers(ctx, server);
+        LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_REPORT_PASS jei={} returned={} lockedAtStart=true", jei, 5);
+    }
+
+    private static void checkOak(PreparationResult r) {
         require(r.request().craft() && r.request().targets().equals(Map.of(item(Items.OAK_SLAB), 5L)), "wrong job: " + r);
         require(r.issue() == PreparationResult.Issue.COMPLETE && r.stored().equals(Map.of(item(Items.OAK_SLAB), 5L))
                 && r.outstanding().isEmpty() && !r.recovery()
@@ -114,12 +164,6 @@ final class PreparationReportSmoke {
         require(r.crafting().stream().anyMatch(s -> s.output().itemType() == Items.OAK_PLANKS && s.confirmed() == 1 && s.yield() == 4)
                 && r.crafting().stream().anyMatch(s -> s.output().itemType() == Items.OAK_SLAB && s.confirmed() == 1 && s.yield() == 6),
                 "missing confirmed oak crafting steps: " + r);
-        assertStock(ctx, server, true);
-        if (jei) inspectReport(ctx, true);
-        assertStock(ctx, server, true);
-        if (jei && "26.2".equals(System.getProperty("stashroute.smoke.mc"))) checkLecterns(ctx, server);
-        if (!jei) checkContainers(ctx, server);
-        LoggerFactory.getLogger("stashroute-release-smoke").info("STASHROUTE_PREP_REPORT_PASS jei={} returned={} lockedAtStart=true", jei, 5);
     }
 
     /** Two locked targets plus a shapeless intermediate, including all vanilla fixed container returns. */
